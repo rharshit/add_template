@@ -1,0 +1,144 @@
+---
+description: Apply when defining or changing an API, a message envelope, a persisted format, or any payload that crosses a boundary - single source of truth, both sides together, versioning and deprecation
+alwaysApply: false
+---
+
+# APIs, contracts, and compatibility
+
+Extends master guidelines §17 (cross-boundary contracts) and §20 (reliability). Read this before
+adding or changing an endpoint, a message action, an event, a queue payload, a persisted file
+format, or a stored schema.
+
+## What counts as a contract
+
+Anything where a **producer** and a **consumer** must agree, and where they can be changed
+separately:
+
+- HTTP or RPC request and response bodies, headers, and status codes;
+- message or event envelopes and their per-action payloads;
+- queue and stream messages;
+- persisted formats - configuration files, on-disk state, caches, database schemas;
+- authentication tokens and their claims;
+- exit codes, and the output format of a command-line interface;
+- the public interface of a published library.
+
+If a change to it can break something you are not editing in the same commit, it is a contract.
+
+## The rules
+
+1. **Single source of truth.** The **workspace-root** [`ARCHITECTURE.md`](../../ARCHITECTURE.md)
+   holds the canonical definition of every cross-product contract - the envelope, per-action or
+   per-endpoint payloads, request and response bodies, error envelope, and the token or claims
+   shape. Each product `ARCHITECTURE.md` mirrors **its own side** (what it sends, what it
+   expects) and must not diverge from root; it summarizes and defers rather than reproducing
+   root's tables verbatim. Where a machine-readable schema exists, it is generated from, or
+   validated against, the root definition rather than maintained by hand in parallel (§19).
+2. **Change the contract and every side together.** Any change to a cross-product payload updates
+   producer code, consumer code, the root contract document, and **both** product
+   `ARCHITECTURE.md` files in the **same change set**. **Never ship one side of a contract
+   change.** A field one side emits and the other does not expect is a defect, not a harmless
+   extra.
+
+   In a superproject this has a concrete consequence: the change spans **three repositories**, so
+   it commits in submodule order - each product first, root last (§14) - and the products must
+   deploy in an order that tolerates skew (see "Compatibility and evolution" below). Two products
+   that are released independently will **always** run mismatched versions during a rollout.
+3. **Agree exactly.** Field names, types, required versus optional, nesting, null semantics,
+   units, encoding, and the envelope itself must match on both sides. "Optional" must mean the
+   same thing to both: absent, null, and empty are three different states (§24).
+4. **Version it.** Give the envelope or contract a version where practical, so a mismatch is
+   detectable rather than silently misread.
+5. **Validate on receipt.** Parse into a typed structure and reject or recover deliberately.
+   Never index into an untyped payload and hope. Validation failure is a first-class, tested,
+   logged path.
+6. **Document persisted formats too.** On-disk state, settings, and caches are documented in the
+   owning package's `ARCHITECTURE.md`. They cross no service boundary, but a format change is
+   still a breaking change - against the previous version of your own software.
+7. **Mark planned versus implemented.** A contract documented before it exists is clearly marked
+   as planned, so nobody codes against a shape that is not there.
+
+## Designing the payload
+
+- **Explicit over implicit.** Name every field; never rely on positional structure or an
+  unlabeled tuple.
+- **State units and precision in the name or the type**: `timeout_ms`, `size_bytes`,
+  `amount_minor`. A bare number is an outage waiting for a unit mismatch (§24).
+- **Timestamps are unambiguous**: an explicit instant in UTC with a documented format, never a
+  local-time string, never a bare number of unspecified precision.
+- **Money carries its currency** and uses an exact representation, never a floating-point number.
+- **Enumerations are closed and documented**, and consumers handle an unknown value deliberately
+  rather than crashing.
+- **Identifiers are opaque.** Never parse meaning out of one, and never assume a format.
+- **Paginate anything that can grow.** An endpoint returning "all" of something is a future
+  outage; define the page size, the cursor, and the ordering.
+- **Keep the error envelope uniform** across every endpoint, per
+  [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc).
+
+## Compatibility and evolution
+
+Classify every contract change before making it:
+
+| Change | Compatible? |
+|--------|-------------|
+| Add an optional field | Backward compatible |
+| Add a new endpoint, action, or enum value | Backward compatible, if consumers tolerate unknowns |
+| Add a required field | **Breaking** |
+| Remove or rename a field, endpoint, or action | **Breaking** |
+| Change a type, unit, or precision | **Breaking** |
+| Tighten validation | **Breaking** |
+| Change the meaning of an existing field | **Breaking**, and the worst kind - it is invisible |
+
+**Rules for evolution:**
+
+1. **Additive first.** Prefer adding an optional field over changing an existing one.
+2. **Never repurpose a field.** Add a new one and retire the old. A field whose meaning silently
+   changed cannot be detected by any consumer.
+3. **Expand, then migrate, then contract.** To make a breaking change safely: add the new shape
+   alongside the old, migrate every consumer, verify none use the old, then remove it. Each step
+   ships separately.
+4. **Deprecate before removing.** Announce it, document the replacement and the migration, keep
+   both working for a stated window, warn on use of the deprecated path, then remove. Record the
+   removal in [`CHANGELOG.md`](../../CHANGELOG.md) as a breaking change.
+5. **Version explicitly when compatibility must break** - in the path, the envelope, or a
+   negotiated header - and state how long the previous version is supported.
+6. **Both directions of skew must work.** During a rollout, a new producer will talk to an old
+   consumer and vice versa. Design so either order is safe, or the deployment is ordered and that
+   ordering is documented.
+
+## Calling out (§20)
+
+Every outbound call to something you do not control:
+
+1. **Has an explicit timeout** - connect and read separately where supported. No unbounded wait.
+2. **Retries only what is safe**: idempotent operations, on transient failures only, with
+   exponential backoff **plus jitter** and a bounded attempt count. Never retry a validation
+   error or an authorization failure.
+3. **Carries an idempotency key** when the operation is not naturally idempotent and retry is
+   possible.
+4. **Fails fast when the dependency is unhealthy** - a circuit breaker or bulkhead prevents one
+   failing dependency from consuming every worker.
+5. **Degrades gracefully.** Decide, per call site, whether failure means fail the request, serve
+   stale data, or continue with reduced function - and make that choice explicit, not incidental.
+6. **Propagates the correlation identifier** so a downstream failure can be traced back.
+7. **Never trusts the response.** Validate it like any other untrusted input (§21).
+
+## Testing contracts
+
+- Round-trip serialization and deserialization of the documented shape, both directions.
+- Rejection of a malformed, truncated, or unexpected payload - deliberately, not by crashing.
+- The documented compatibility rule for unknown fields.
+- The error envelope, including the exact user-facing message per operation.
+- Where both sides live in this repository, **one shared fixture drives both**, so producer and
+  consumer cannot drift apart silently.
+
+## Checklist
+
+- [ ] The contract is defined in the canonical document before the code is written
+- [ ] Producer, consumer, and the contract document change in the same change set
+- [ ] Field names, types, optionality, units, and null semantics agree exactly on both sides
+- [ ] The change was classified as compatible or breaking; breaking changes follow expand-migrate-contract
+- [ ] Deprecation announced with a replacement and a stated window before any removal
+- [ ] Payloads are validated on receipt; the rejection path is implemented, logged, and tested
+- [ ] Every outbound call has a timeout, a safe retry policy, and a documented degradation choice
+- [ ] Contract tests cover round-trip, malformed input, and the error envelope
+- [ ] `CHANGELOG.md` records any breaking change

@@ -1,0 +1,54 @@
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-workspace
+
+# Local environment (never commit; .env.example IS tracked)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# Cursor local state (keep .cursor/rules tracked)
+.cursor/projects/
+
+# Per-prompt agent task ledger (never committed - see .cursor/rules/02-ledger-tracking.mdc)
+.cursor/ledger/
+
+# Agent scratch and session state
+.claude/worktrees/
+.claude/settings.local.json
+.aider*
+.superpowers/
+
+# Product source is NEVER committed here - the root tracks submodule pointers only.
+# Do not add product paths to this file: they are submodules, declared in .gitmodules.
+
+# Dependency directories and build output belong in each PRODUCT's .gitignore, not here.
+# The root has no build of its own.
+
+# Test, coverage, and tool caches
+.coverage
+coverage/
+htmlcov/
+*.cover
+.cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nyc_output/
+
+# Logs and temporary files
+*.log
+tmp/
+temp/

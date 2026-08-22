@@ -1,0 +1,83 @@
+---
+description: Apply to projects with a user interface - maintain LAYOUT.md and a single dimension source of truth; size containers from their components, never from magic numbers
+alwaysApply: false
+---
+
+# Interface layout discipline (`LAYOUT.md`)
+
+Applies to **projects with a user interface only**. This is the geometry counterpart of
+[`20-ui-design.mdc`](20-ui-design.mdc), which owns visual style. Aligns with master guidelines
+§2, §3, and §5.
+
+## What every interface project must have
+
+### 1. A `LAYOUT.md` at the project root
+
+It documents:
+
+- **The overall sizing model** - how a window, screen, or page derives its size, and what the
+  minimum and default are for each state.
+- **Per component**: exact dimensions, padding, border, and margins; minimum and maximum bounds
+  where flexible; and how it absorbs or caps growth.
+- **Complex components** document each child's dimensions, in the same file or a linked one.
+- **A text or visual representation** of what the dimensions render to, per screen and per state.
+  ASCII box diagrams are preferred: they are version-controllable and diffable, so a layout
+  change shows up in review.
+- **Breakpoints and responsive behavior**, where the interface adapts to size class or
+  orientation - what changes at each threshold, not just that it changes.
+
+### 2. A single code source of truth for dimensions
+
+All sizes, margins, padding, spacing, and glyph dimensions live as **named constants in one
+module**, together with the functions that derive per-state container sizes.
+
+- **A thin bridge exposes the dimension constants to the view layer** as read-only values. It is
+  the geometry counterpart of the style bridge and **defines no geometry of its own**.
+- **Views import these. Never hardcode a layout literal** in a view, template, or stylesheet.
+- **Overflow and centering mechanics are expressed declaratively in the view layer** - through
+  the framework's layout, anchor, or constraint primitives - not reimplemented in an imperative
+  helper.
+- **Style does not live here.** Color, radius, and stroke belong to the style source of truth
+  ([`20-ui-design.mdc`](20-ui-design.mdc)).
+
+## Sizing rules
+
+- **Containers are sized from their components**, not from a screen fraction or a magic number.
+  Compute each state's size from the components it contains. That computed size is the minimum
+  and the default.
+- **Declare minimum, maximum, and overflow per flexible component.** On resize, a designated
+  filler absorbs the growth while the others cap at their maximum. When every flexible child is
+  at its maximum and space remains, the surplus becomes blank margin per the project's documented
+  policy - centered, leading, or trailing - rather than stretching a component past its intended
+  size.
+- **Do not lock a window to a fixed size.** Keep it resizable above its minimum unless a
+  component genuinely requires a fixed size, and document why.
+- **Use the spacing scale.** Spacing values come from a defined scale in the dimension module,
+  not from arbitrary numbers chosen per screen.
+- **Content decides, chrome adapts.** Size to the content's natural requirement, then constrain -
+  rather than picking a number and forcing content into it.
+- **Never assume a viewport.** Handle the smallest supported size, the largest, and the
+  orientation changes between them.
+- **Text grows.** Layouts must survive a longer translation and a larger system font scale
+  without clipping or overlapping (§25).
+
+## Keep it in sync (same change set)
+
+Any interface change that alters a dimension, a container size, a breakpoint, or the component
+composition updates the **dimension source of truth** and **`LAYOUT.md`** in the **same change
+set** as the code.
+
+Do not tighten `LAYOUT.md` in a way that makes the code non-compliant without also updating that
+code and its tests in the same change (§3).
+
+## Checklist
+
+- [ ] Dimension change made in the source-of-truth module - no new literals in any view or template
+- [ ] `LAYOUT.md` updated to match: dimensions, minimum and maximum, overflow behavior, diagram
+- [ ] Container size still derives from component sizes; the container stays resizable above its minimum
+- [ ] Minimum, maximum, and overflow policy declared for each flexible component
+- [ ] Spacing values come from the defined scale
+- [ ] Layout verified at the smallest and largest supported sizes, and across orientation changes
+- [ ] Layout survives longer translated text and an increased system font scale
+- [ ] Tests assert the affected sizes and bounds, positive and relational (§4)
+- [ ] `ARCHITECTURE.md` and `CODE_STYLE.md` updated if the layout approach or a convention changed

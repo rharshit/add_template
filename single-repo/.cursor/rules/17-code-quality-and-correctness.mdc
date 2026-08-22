@@ -1,0 +1,142 @@
+---
+description: Apply when writing or reviewing any code - naming, function shape, comments, immutability, fail-fast validation, and the correctness traps around time, money, text, and numbers
+alwaysApply: false
+---
+
+# Code quality and correctness
+
+Extends master guidelines §3 (best practices) and §24 (correctness hygiene). This is the
+in-the-small counterpart to [`10-architecture-and-modularity.mdc`](10-architecture-and-modularity.mdc):
+that rule governs boundaries between modules, this one governs what happens inside them.
+
+## Naming
+
+Names are the primary documentation. A good name removes the need for a comment.
+
+- **Name for intent, not mechanism.** `eligible_for_renewal` beats `check_flag`.
+- **Say the unit and the type when a bare value is ambiguous**: `timeout_ms`, `size_bytes`,
+  `amount_minor`, `ratio`, `is_enabled`. Unitless numbers cause outages.
+- **Length scales with scope.** A loop index may be one character; a module-level constant may
+  not.
+- **Booleans read as assertions**: `is_`, `has_`, `should_`, `can_`. A boolean named for its
+  negative (`not_disabled`) forces the reader to do logic to understand a name.
+- **Avoid `data`, `info`, `manager`, `helper`, `util`, `handler`, `process`, `temp`** as the
+  whole of a name - they say nothing. If you cannot do better, the thing probably lacks a clear
+  purpose (§19).
+- **One word per concept, across the codebase.** Do not mix `fetch`, `get`, `retrieve`, and
+  `load` for the same operation.
+- **Never encode the type in the name** when the language already carries it.
+- **Do not abbreviate** beyond what is universally understood in the domain.
+
+## Functions and modules
+
+- **One reason to exist.** If describing it needs "and", it is probably two functions.
+- **Few parameters.** Beyond three or four, introduce a named structure. A boolean parameter that
+  switches behavior is usually two functions merged too early (§19).
+- **Return early.** Guard clauses at the top beat deep nesting; deep nesting is where bugs hide.
+- **No output parameters and no hidden mutation of arguments.** Return a value.
+- **Keep a function at one level of abstraction.** Do not mix a high-level policy with byte
+  fiddling in the same body.
+- **Command-query separation.** A function either does something or answers something, not both.
+- **No magic values.** Extract to a named constant anything that encodes policy, a protocol, a
+  limit, or a dimension. `0`, `1`, `""`, and `-1` in an obvious idiom are fine; `86400` is not.
+- **No dead code.** No unreachable branches, unused parameters, unused imports, commented-out
+  blocks, or leftover debug output. Version control is the archive.
+
+## Comments
+
+- **Comment the why, never the what.** The code says what; if it does not, fix the code.
+- **Comment the non-obvious**: a workaround and the reason it exists, a deliberate trade-off, a
+  reference to a specification or ADR, an invariant a reader could not infer, a performance
+  choice that looks wrong.
+- **A comment that contradicts the code is worse than none.** Update comments in the same change
+  as the code.
+- **No commented-out code**, no attribution noise, no emojis (§13).
+- **A marker comment must be actionable and tracked** - a bare `TODO` with no owner and no entry
+  in [`TODO.md`](../../TODO.md) or [`issues.md`](../../issues.md) is a wish, not a plan.
+
+## State and immutability
+
+1. **Immutable by default.** Prefer values that cannot change after construction. Most concurrency
+   bugs (§15) are impossible against immutable data.
+2. **Copy on write** rather than mutating a shared structure.
+3. **Never mutate a caller's argument** unless that is the documented contract.
+4. **Do not expose internal mutable state.** Returning a live reference to an internal collection
+   lets a caller corrupt your invariants; return a copy or a read-only view.
+5. **Narrow the scope of everything.** Declare a variable where it is first used; prefer the most
+   restricted visibility that works.
+6. **No global mutable state.** Where something genuinely must be shared, it goes behind an
+   injected, interface-backed single instance (§19), never a free-floating variable.
+
+## Fail fast
+
+1. **Validate at construction** so an object cannot exist in an invalid state. This is stronger
+   than validating at every use, and it means the type itself carries the guarantee.
+2. **Make illegal states unrepresentable** where the type system allows it: a closed enumeration
+   rather than a free string, a dedicated type rather than a raw value, a non-empty collection
+   type rather than a runtime check.
+3. **Assert invariants** the code depends on. An invariant violation is a bug and should be loud,
+   not degraded around (§9).
+4. **Reject early, at the boundary** (§21), so inner code works with values already known valid.
+
+## Correctness traps (§24)
+
+These pass review and fail in production.
+
+### Time
+
+- **Store and compute in UTC.** Convert only at the presentation edge.
+- **Never use local time** for storage, comparison, or arithmetic. Never store a timestamp without
+  its offset or an explicit UTC guarantee.
+- **Use the platform's instant and duration types**, not bare numbers. When a number is
+  unavoidable, name its unit.
+- **Use a monotonic clock for elapsed time.** Wall clocks jump - by daylight saving, by
+  synchronization, by an operator.
+- **Time zones are political data, not arithmetic.** A day is not always 24 hours, a year is not
+  always 365 days, and a local time can be ambiguous or nonexistent during a transition.
+- **Inject the clock** so time-dependent behavior is testable (§23).
+
+### Money and exact quantities
+
+- **Never binary floating point.** Use a decimal type or integers in the smallest unit.
+- **Carry the currency with the amount** - a bare number is meaningless and unconvertible.
+- **Make rounding explicit**: the mode, the precision, and where it happens. Round once, at the
+  defined point, not incidentally at each step.
+- **Never compare monetary values for equality after arithmetic** performed in an inexact type.
+
+### Text and encoding
+
+- **UTF-8 end to end.** Declare the encoding at every boundary: file, network, database,
+  process, terminal.
+- **A byte is not a character, and a character is not a glyph.** Length, slicing, reversal, and
+  truncation on user text are all locale- and encoding-sensitive.
+- **Normalize before comparing** text that came from different sources.
+- **Case conversion is locale-dependent.** Use the case-insensitive comparison the platform
+  provides rather than lowercasing and comparing.
+
+### Numbers and collections
+
+- **Guard against overflow, division by zero, and precision loss** at every conversion boundary.
+- **Never rely on unspecified ordering** from a map, set, or query result. Sort explicitly when
+  order matters.
+- **Distinguish absent, empty, and zero.** Three different states; conflating them is a defect.
+  Never use a sentinel that is also a valid value.
+- **Identifiers are opaque.** Never parse meaning out of one, never assume its format, never
+  assume it is sortable or sequential.
+- **Bound every collection that grows** from an external source (§21).
+
+## Review checklist
+
+Use this on your own diff before asking anyone else to read it.
+
+- [ ] Names state intent, carry units where ambiguous, and use one word per concept
+- [ ] Functions have one reason to exist, few parameters, early returns, and one level of abstraction
+- [ ] No magic values, no dead code, no commented-out blocks, no leftover debug output
+- [ ] Comments explain why, are current, and every marker is tracked in `TODO.md` or `issues.md`
+- [ ] Values are immutable where practical; no internal mutable state is exposed; no global mutable state
+- [ ] Invalid states are unrepresentable or rejected at construction
+- [ ] Time is UTC, uses instant and duration types, and elapsed time uses a monotonic source
+- [ ] Money uses an exact type, carries its currency, and rounds explicitly at one defined point
+- [ ] Text is UTF-8 with declared encodings; no byte-versus-character assumptions
+- [ ] Absent, empty, and zero are distinguished; no sentinel that is also a valid value
+- [ ] No reliance on unspecified ordering; collections from outside are bounded

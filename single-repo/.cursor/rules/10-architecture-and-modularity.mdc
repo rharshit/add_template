@@ -1,0 +1,154 @@
+---
+description: Apply when designing or changing structure - module boundaries, layering, dependency direction, DRY, singleton discipline, and recording decisions as ADRs
+alwaysApply: false
+---
+
+# Architecture and modularity
+
+Extends master guidelines §5 (localized architecture docs), §6 (logical modularity), and §19
+(DRY and singletons). Read this before creating a module, moving responsibility between modules,
+introducing a shared abstraction, or making a decision worth an ADR.
+
+## Boundaries first
+
+Design the system as units that each have **one clear purpose**, communicate through
+**well-defined interfaces**, and can be **understood and tested independently**.
+
+For every unit you should be able to answer, without reading its internals:
+
+1. **What does it do?** One sentence, in domain terms, with no "and".
+2. **How do you use it?** Its public interface, and the contract that interface promises.
+3. **What does it depend on?** Named explicitly, not discovered at runtime.
+
+If a caller must read the internals to use it correctly, the interface is wrong. If you cannot
+change the internals without breaking callers, the boundary is wrong.
+
+A growing file is a signal, not a rule violation on its own - but a module that has accumulated
+several unrelated reasons to change has already lost its boundary.
+
+## Layering and dependency direction
+
+Separate by responsibility. Typical layers, whatever they are named in your stack:
+
+| Layer | Holds | Must not |
+|-------|-------|----------|
+| Entry point | Process startup, wiring, configuration | Contain business rules |
+| Interface / transport | Controllers, handlers, views, CLI parsing | Contain business rules |
+| Application service | Use-case orchestration, transactions | Know about transport formats |
+| Domain | Entities, value objects, invariants, pure rules | Know about I/O, frameworks, or storage |
+| Infrastructure | Storage, network clients, filesystem, external systems | Contain business rules |
+| Shared | Constants, base types, cross-cutting utilities | Depend on any layer above |
+
+**Dependencies point inward.** The domain depends on nothing; infrastructure depends on the
+domain, never the reverse. When an inner layer needs an outer capability, define the interface
+**in the inner layer** and implement it outside.
+
+**No cycles.** A dependency cycle between modules means they are one module pretending to be two.
+Break it by extracting the shared concept or inverting one direction with an interface.
+
+**Do not leak types across boundaries.** A transport-layer payload is not a domain object, and a
+storage row is not a domain object. Map explicitly at the boundary. The mapping code is worth its
+cost: it is what lets the two sides evolve separately, and it is where §17 contract validation
+belongs.
+
+## Keep the interface layer thin (§16)
+
+Business logic, network calls, file and subprocess I/O, cryptography, parsing, and reconciliation
+live in services, never in a controller, widget, component, or event-handler method. Interface
+code calls a service and reacts to a result.
+
+This is not only about responsiveness. Logic embedded in an interface handler cannot be tested
+without instantiating the interface, which is exactly the coupling that makes suites slow and
+brittle.
+
+## DRY, and its counterweight
+
+**Every piece of knowledge has one authoritative representation** - one place that defines a
+rule, constant, format, validation, query, or protocol. Duplicated knowledge drifts, and drifted
+duplicates are silent bugs.
+
+Watch for these forms of duplication, which are easy to miss:
+
+- the same validation expressed in the interface layer and again in the domain;
+- a magic string or number repeated across modules (extract a named constant);
+- a format or schema defined once in code and again in documentation, by hand;
+- parallel `switch` or `if` chains over the same set of cases in different files;
+- a copied test fixture that encodes the same contract as the production mapping.
+
+**The counterweight is equally binding: do not abstract prematurely.** Two similar-looking call
+sites are not duplication if they can evolve independently - that is coincidence, and unifying
+them couples two things that wanted to stay apart. Wait for the **third** occurrence, or for
+proof the shapes are genuinely the same rule.
+
+The naming test: can you name the extracted thing in domain terms, without "helper", "util",
+"manager", "common", "base", or "and"? If not, it is not a real abstraction yet. Prefer
+duplicating a few lines over inventing an abstraction nobody can name.
+
+An abstraction with a boolean parameter that switches between two behaviors is usually two
+functions that were merged too early.
+
+## Singleton discipline (§19)
+
+Use a single shared instance when something genuinely must be unique: a connection pool, a
+cache, a configuration source, a clock, a metrics registry, a scheduler, a device or session
+registry.
+
+When you do:
+
+1. **Put it behind an interface.** Callers depend on the abstraction, not the concrete instance,
+   so the implementation can be swapped - in-memory today, a real backing store later - with no
+   caller changes. **This seam is the entire justification for the pattern.**
+2. **Reach the shared state only through it.** If a singleton owns state, no other code touches
+   that state directly. One owner, one writer path. This is what makes the concurrency model
+   (§15) analyzable at all.
+3. **Inject it; do not reach for it.** Pass the instance in through construction or the
+   framework's dependency injection. A global lookup from deep in a call stack makes the
+   dependency invisible to the reader and the unit untestable.
+4. **Make construction thread-safe and, where possible, eager.** Hand-written lazy
+   double-checked initialization is a classic race; use the language's guaranteed-once primitive.
+5. **Keep it resettable for tests.** A singleton that cannot be replaced or reset leaks state
+   between tests and makes them order-dependent (§23).
+6. **Do not use it as a convenience bag.** A singleton holding unrelated mutable fields is
+   global state wearing a pattern name - precisely what this rule exists to prevent.
+
+If a "singleton" has no shared state and no expensive construction, it does not need to be one:
+a plain value or a set of pure functions is simpler and safer.
+
+## Architecture documentation (§5)
+
+Every significant folder carries an `ARCHITECTURE.md` describing its purpose, the responsibility
+of each subfolder, and its core logic. On every structural change, update it in the **same change
+set**. The shape is defined in [`03-doc-style.mdc`](03-doc-style.mdc).
+
+`## Concurrency` is **required** in a package's `ARCHITECTURE.md` when that package owns shared
+mutable state (§15).
+
+## Architecture Decision Records
+
+`ARCHITECTURE.md` says **what the system is**. An ADR says **why it is that way** - and that is
+the knowledge that is otherwise lost the moment the person who decided moves on.
+
+Write an ADR under [`docs/adr/`](../../docs/adr/) when a decision:
+
+- is expensive to reverse (a datastore, a protocol, a framework, a deployment model);
+- constrains future work (a layering rule, a compatibility policy, a threading model);
+- was contested, or the obvious choice was deliberately rejected;
+- introduces a deliberate trade-off someone will later be tempted to "fix" without the context.
+
+One decision per file, named `NNNN-kebab-title.md`, with `## Status` (proposed, accepted,
+superseded by NNNN), `## Context`, `## Decision`, `## Consequences` - including the negative
+ones - and `## Alternatives considered` with the reason each was rejected.
+
+**ADRs are immutable once accepted.** A decision that changes gets a **new** ADR that supersedes
+the old one; the old file stays, with its status updated. Rewriting history erases the reasoning.
+
+## Checklist
+
+- [ ] Each new or changed unit has one purpose, a stated interface, and named dependencies
+- [ ] Dependencies point inward; no new cycles; no domain type depends on infrastructure
+- [ ] Transport and storage shapes are mapped at the boundary, not leaked through
+- [ ] No business logic added to an interface handler
+- [ ] Duplicated knowledge extracted - or deliberately left duplicated, with the third-occurrence rule applied
+- [ ] Any new shared instance is behind an interface, injected, thread-safe, and resettable in tests
+- [ ] The folder's `ARCHITECTURE.md` updated in the same change set, with `## Concurrency` if it owns shared mutable state
+- [ ] A decision meeting the ADR bar has an ADR

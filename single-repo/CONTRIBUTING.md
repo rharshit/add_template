@@ -1,0 +1,122 @@
+# Contributing
+
+How work gets from an idea to the default branch in this repository, and the bar it must clear
+to get there. Applies to humans and AI agents alike; agents have additional constraints in
+[`AGENTS.md`](AGENTS.md).
+
+## Before you start
+
+1. Complete [`SETUP.md`](SETUP.md) and run its verification step, so you know the tree was green
+   before you touched it.
+2. Read [`CODE_STYLE.md`](CODE_STYLE.md) and the rule in [`.cursor/rules/`](.cursor/rules/) that
+   governs the work.
+3. Check [`TODO.md`](TODO.md) and [`issues.md`](issues.md) - the thing you are about to do may
+   already be tracked, or already known to be broken for a reason.
+4. **If the design choice is not obvious, ask before implementing** (§1). Always ask before
+   creating a new top-level directory, adding a dependency, or changing a contract.
+
+## The loop
+
+1. **Branch** from the default branch: `<type>/<short-kebab-description>`.
+2. **Write the failing test first** and see it fail for the right reason (§4).
+3. **Implement** the minimum that makes it pass.
+4. **Run the full suite** and read the output.
+5. **Update every doc the change invalidated**, in the same change set.
+6. **Run the quality gates** - format, lint, type check, security scan.
+7. **Review your own diff** before asking anyone else to.
+8. **Open a pull request** using the template, and respond to every review comment explicitly.
+
+## Definition of Done
+
+A change is done when **all** of this is true. This is the merge bar.
+
+- [ ] Tests were written first, seen failing, and now pass - positive, negative, and exception cases for every path the unit actually has
+- [ ] The full suite passes locally and in CI, and the output was read
+- [ ] Format, lint, type check, and security scan are clean
+- [ ] Every doc the change invalidated is updated in the **same change set**: `README.md`, root and nested `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, `LAYOUT.md`, `DESIGN.md`
+- [ ] `issues.md` reflects any issue this change introduced, changed, or - with explicit user confirmation - fixed
+- [ ] `CHANGELOG.md` records any user-visible change, under `## [Unreleased]`
+- [ ] An ADR exists if the change made a decision that is expensive to reverse, constrains future work, or was contested
+- [ ] No secret, debug output, dead code, commented-out block, or unused import was introduced
+- [ ] Backward compatibility was assessed; a breaking change follows expand-migrate-contract and the deprecation policy
+- [ ] Concurrency was considered: shared state has an owner, no lock is held across I/O, and no asynchronous work outlives the test that started it
+- [ ] Rollback is possible, or the irreversibility was raised explicitly
+- [ ] No emojis anywhere
+
+## Commits
+
+[Conventional Commits](https://www.conventionalcommits.org/):
+
+```text
+<type>(<optional scope>): <imperative summary, lower case, no trailing period>
+
+<optional body: what changed and why, wrapped at 72 columns>
+<optional footer: BREAKING CHANGE: ..., or a reference to an issue or ADR>
+```
+
+Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `revert`.
+
+- **One concern per commit.** Do not mix a refactor with a behavior change, or a formatting sweep
+  with a fix.
+- **The tree passes at every commit.** Bisect depends on it.
+- **Code, tests, and docs travel together.** Never land code in one commit and its docs in a
+  follow-up.
+- **Explain why** in the body when the reason is not obvious from the diff.
+- **A breaking change** is marked with `!` after the type and carries a `BREAKING CHANGE:` footer
+  describing the migration.
+- **No emojis**, and no transcript or tool attribution noise.
+
+## Pull requests
+
+- **Small and single-purpose.** Reviewer attention is finite: a large diff gets a shallower
+  review, not a longer one. Split mechanical changes - formatting, renames, file moves - into
+  their own pull request so the behavioral diff is readable.
+- Fill in every section of the template: what changed, why, how it was verified, what could break.
+- CI must be green. A red pipeline is never merged as "unrelated" - either it is related, or the
+  pipeline is broken and fixing it is the priority.
+- Address every review comment: fix it, or say why not. Do not silently resolve a thread.
+
+## Reviewing
+
+Review for correctness, boundaries, tests, security, and documentation. **Do not review for
+style** - the formatter and linter already settled it, and style debate in review crowds out the
+things a human is actually needed for.
+
+Ask of every change:
+
+1. Does it do what it says, and only that?
+2. Would the tests fail if the behavior regressed? Are the error paths covered, not just the
+   happy path?
+3. Are the boundaries right - is logic in the layer that should own it?
+4. What happens under concurrency, failure, timeout, and shutdown?
+5. What does an attacker gain? Is every new input validated at the boundary?
+6. Are the docs and contracts updated in this change set?
+7. Could this be simpler?
+
+Be specific and kind. Distinguish "this is wrong" from "I would have done it differently" - the
+second is not a blocker.
+
+## Reporting a defect
+
+A defect that is **not being fixed now** goes in [`issues.md`](issues.md) with a full entry:
+stable ID, severity, status, what it is, `file:line` evidence, and solution options - or the
+explicit `none yet - needs investigation` marker. See
+[`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc).
+
+A fixed entry is removed **only after explicit confirmation**, with the resolving change and the
+test that now covers it shown as evidence.
+
+Planned work, rather than a defect, goes in [`TODO.md`](TODO.md).
+
+Security vulnerabilities are **not** reported here - see [`SECURITY.md`](SECURITY.md).
+
+## For AI agents
+
+Read [`AGENTS.md`](AGENTS.md) first. The constraints that most often get missed:
+
+- **Never commit or push unless explicitly asked in the current request.** Completing the work is
+  not permission.
+- **Maintain the per-prompt ledger** for every prompt, and never commit it.
+- **Evidence before completion claims** - never say tests pass without having run them and read
+  the output in this session.
+- **Never weaken a test or add a suppression** to make a failure disappear.

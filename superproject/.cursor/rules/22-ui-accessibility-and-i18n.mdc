@@ -1,0 +1,111 @@
+---
+description: Apply to projects with a user interface - keyboard operability, assistive-technology support, contrast and scaling, and externalized localizable strings
+alwaysApply: false
+---
+
+# Accessibility and internationalization
+
+Applies to **projects with a user interface only**. Extends master guidelines §25. Aligns with
+[`20-ui-design.mdc`](20-ui-design.mdc) (style tokens) and
+[`21-ui-layout.mdc`](21-ui-layout.mdc) (geometry).
+
+Accessibility is not a late pass. Retrofitting it means rebuilding component structure, focus
+management, and every hardcoded string - which is why it belongs in the same change set as the
+interface it describes.
+
+## Keyboard and focus
+
+1. **Every interactive element is reachable and operable by keyboard alone.** If a pointer can do
+   it, a keyboard must be able to do it. This includes menus, dialogs, drag interactions, custom
+   controls, and anything built from a non-interactive primitive.
+2. **The focus indicator is always visible** and meets the contrast requirement. Never remove it;
+   restyle it through a token if the default is unsuitable
+   ([`20-ui-design.mdc`](20-ui-design.mdc)).
+3. **Tab order follows the visual reading order.** Do not reorder visually in a way that
+   contradicts the traversal order.
+4. **Manage focus on state change.** Opening a dialog moves focus into it and traps it there;
+   closing returns focus to the element that opened it. A destructive or irreversible action does
+   not hold initial focus.
+5. **Escape dismisses** any transient surface - dialog, popover, menu.
+6. **No keyboard trap.** Focus must always be able to leave a region by keyboard alone.
+7. **Provide a skip mechanism** past large repeated regions where the platform expects it.
+
+## Assistive technology
+
+1. **Every control, image, and status region has a programmatic name, role, and value**, so
+   assistive technology can convey what it is, what it does, and its current state.
+2. **Use the platform's semantic primitive** where one exists. A semantically correct control
+   comes with keyboard behavior, roles, and states already correct; a generic element styled to
+   look like one comes with none of it.
+3. **Announce dynamic changes.** A result that appears, a validation error, a loading completion,
+   or a background update must be announced through the platform's live-region or announcement
+   mechanism - a silent visual change is invisible to a screen reader user.
+4. **Label every input**, programmatically associated with its control. A placeholder is not a
+   label - it disappears on input.
+5. **Associate an error with the field it belongs to**, and describe how to fix it, not only that
+   it is wrong.
+6. **Decorative imagery is marked decorative** so it is skipped rather than announced.
+7. **Group related controls** with an accessible group name, so their relationship is conveyed.
+
+## Visual accessibility
+
+1. **Meet the project's stated contrast target** for text, icons, focus indicators, and the
+   boundaries of interactive elements. State the target explicitly in `DESIGN.md`.
+2. **Never encode meaning in color alone.** Pair color with text, an icon, a pattern, or a
+   position - a red border alone does not communicate an error.
+3. **Support text scaling** to the platform's supported maximum without clipping, overlap, or
+   loss of function (§21).
+4. **Support zoom and reflow** where the platform has it, without introducing a second scroll
+   axis.
+5. **Honor reduced-motion**, reduced-transparency, and high-contrast preferences.
+6. **No content that flashes** at a rate known to trigger seizures.
+7. **Touch and pointer targets meet the platform's minimum size**, with adequate spacing between
+   adjacent targets.
+
+## Internationalization
+
+1. **No user-visible string is hardcoded at a call site.** Every string comes from one catalog,
+   referenced by a stable key, so translation and review are possible at all (§19).
+2. **Never build a sentence by concatenating fragments.** Word order differs by language. Use a
+   single parameterized message per sentence, with named placeholders.
+3. **Give translators context.** A key needs a comment describing where it appears and what the
+   placeholders mean; the same word translates differently as a noun and as a verb.
+4. **Handle plurals through the platform's plural mechanism**, never with a conditional on
+   `count == 1`. Languages have between one and six plural forms.
+5. **Format through the locale layer** - dates, times, numbers, percentages, currency, lists, and
+   name ordering. Never format them by hand (§24).
+6. **Never assume text direction.** Use start and end rather than left and right for layout and
+   alignment, and mirror directional icons.
+7. **Never assume length.** Translated text is commonly much longer than the source; layouts must
+   absorb that (§21).
+8. **Never assume the shape of personal data.** Names, addresses, postal codes, and phone numbers
+   vary by locale. Do not require a fixed structure, and do not validate against one country's
+   format.
+9. **Store in a neutral form, present in a local one.** Persist UTC instants and neutral
+   identifiers; convert at the presentation edge only (§24).
+
+## Verification
+
+Automated checks catch a minority of accessibility defects. Both are required:
+
+- **Automated**: run the platform's accessibility linter or scanner in CI (§22).
+- **Manual**: complete the primary flow with the keyboard only; complete it with a screen reader;
+  view it at the maximum supported text scale; view it with a simulated color-vision deficiency;
+  and check it with a pseudo-localized or long-string locale.
+
+Test the accessible name and role of new controls in the interface test suite, so a regression
+fails the build rather than reaching a user (§4).
+
+## Checklist
+
+- [ ] Every interactive element is keyboard reachable and operable, with a visible focus indicator
+- [ ] Tab order matches visual order; focus is managed and restored on dialog open and close; no keyboard trap
+- [ ] Every control, image, and status region has a programmatic name, role, and value
+- [ ] Dynamic changes, validation errors, and loading completions are announced
+- [ ] Every input has an associated label; errors are tied to their field and say how to fix it
+- [ ] Contrast target met; no meaning conveyed by color alone
+- [ ] Layout survives maximum text scale and zoom without clipping or loss of function
+- [ ] Reduced-motion, high-contrast, and font-scale preferences honored
+- [ ] No user-visible string hardcoded; no concatenated sentences; plurals use the plural mechanism
+- [ ] Dates, numbers, and currency formatted through the locale layer; direction-neutral layout
+- [ ] Automated scan clean, and the manual keyboard, screen-reader, scaling, and long-string passes were done

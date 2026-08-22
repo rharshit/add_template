@@ -1,0 +1,105 @@
+---
+description: The per-task execution loop for every code change - ask when unsure, strict TDD, subagent-driven or workflow execution, and the ordered per-task commit sequence (tests, implementation, issue fixes, unresolved-issue records, docs) with task-boundary invariants
+alwaysApply: true
+---
+
+# Task execution workflow (per-task commit sequence)
+
+Extends master guidelines §1 (ask first), §4 (Strict TDD), §10 (commit only when asked), §14
+(commit and push order), and §27 (task execution workflow). This is the single loop every code
+implementation follows: how work is decomposed, how it is executed, and the ordered sequence of
+commits each task produces. The commit-structure invariants it re-scopes are stated in full in
+[`06-git-and-version-control.mdc`](06-git-and-version-control.mdc); this rule is the authoritative
+source for the loop.
+
+## Enforcement (not optional)
+
+A Claude Code `UserPromptSubmit` hook -
+[`.claude/hooks/prompt-guard.sh`](../../.claude/hooks/prompt-guard.sh), registered in
+[`.claude/settings.json`](../../.claude/settings.json) - runs on **every** prompt and injects this
+loop into the agent's context, so compliance does not depend on the agent noticing this file. It is
+the same guard that gives the ledger rule its guarantee
+([`02-ledger-tracking.mdc`](02-ledger-tracking.mdc)) - one consolidated script emits both
+directives - and it converts this always-rule from a soft instruction the agent may skip into a
+hard, every-prompt directive.
+
+The injected directive is **conditional**: the loop governs *code implementation* (a feature,
+enhancement, refactor, or bugfix). A prompt that changes no code - a question, a read-only
+investigation, a docs- or rules-only edit - does not trigger the code/test steps, but the reminder
+still fires so the loop can never be missed the moment code work begins; the ask-when-unsure,
+doc-style, and issue-recording parts still apply. This is why this directive is worded
+conditionally, unlike the ledger directive the same guard emits unconditionally - a ledger applies
+to every prompt.
+
+The hook only injects the directive; it detects nothing and mutates nothing, and always exits 0 so a
+hook problem never blocks a prompt. If it ever fails to fire, this rule stands on its own and must
+still be followed. Agents other than Claude Code have no equivalent hook: for them this file **is**
+the enforcement.
+
+## Applies to every code implementation
+
+Work is broken into **tasks** and executed **one task at a time**. A task is the smallest unit
+that carries its own test cycle and is worth a fresh reviewer's gate. Never begin the next task
+until the current task's full commit sequence (below) has landed.
+
+## Before implementing
+
+- **Ask when a decision genuinely needs one.** If a design, structure, or logic choice is not
+  obvious - architectural, hard to reverse, or one that two reasonable engineers would decide
+  differently - stop and ask, with concrete options and a recommendation (§1,
+  [`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc)). Do the parts that do not depend
+  on the answer first; reserve a fully blocking question for when proceeding under any assumption
+  would be unsafe or waste the work.
+- **Decompose into tasks, then execute them with subagent-driven development** - each independent
+  task carried out by an isolated sub-agent - **unless the work is driven through a workflow** (a
+  single deterministic multi-agent orchestration). These are the two orchestration modes; a harness
+  that supports neither runs the same loop inline. Never let independent tasks race on the same file.
+
+## The per-task commit sequence
+
+For each task, produce these commits **in order**. Each is its own commit; skip one that does not
+apply; never fold two into one commit; never let one commit span two tasks.
+
+1. **Tests** - `test:`. Write the tests first: positive, negative, and every exception path the
+   unit actually has (§4 Strict TDD). Run them and **see them fail for the right reason**, then
+   commit. This commit is **red by design** - see the task-boundary invariants below.
+2. **Implementation** - `feat:` / `fix:` / `refactor:` / `perf:` as fits. Implement the minimum
+   that makes the tests pass. Run the **full suite** in the correct environment and read the
+   output. Commit once green.
+3. **Fix found issues** - `fix:`. Each issue discovered and resolved while doing the task is its
+   own commit, one concern per commit.
+4. **Record unresolved issues** - `docs:`. Each issue discovered but not resolved is written to the
+   correct-level `issues.md` - with proposed fixes, or `none yet - needs investigation` - as its
+   own commit ([`05-issues-tracking.mdc`](05-issues-tracking.mdc)).
+5. **Update docs** - `docs:`, **one document per commit**. Every document the task invalidated
+   (`README.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `CHANGELOG.md`, an ADR,
+   `LAYOUT.md`, `DESIGN.md`) is updated in its **own** `docs:` commit - never two docs in one commit
+   (master §2/§5/§12, [`03-doc-style.mdc`](03-doc-style.mdc)).
+
+Only when every applicable commit above has landed is the task complete and the next task may begin.
+
+## Task-boundary invariants
+
+The split above stays safe because the **task**, not the individual commit, is the atomic unit:
+
+- **The test suite passes at every task boundary.** Intermediate commits within a task - notably
+  the `test:` commit - may be red; the task is the bisectable green unit. An abandoned,
+  never-completed task is the defect, not a red step inside a task still in progress. The style and
+  format gate still passes on **every** commit - the pre-commit hook enforces it and it is never
+  allowed to go red.
+- **A task's tests, code, issue records, and docs travel together within that task's commit
+  sequence.** They are separate commits, but a task's docs and issue records are never deferred to
+  a *later* task.
+- **One concern per commit, one document per `docs:` commit, one task per commit.** No commit mixes
+  two concerns, two docs, or two tasks - this is what makes the phased split reviewable.
+
+## Committing and pushing
+
+- **Standing authorization to commit during approved execution.** When the user authorizes
+  execution of a plan or task list - approves a plan, or says "implement/build this" - that
+  authorization is the explicit ask of §10 for the **per-task commits** produced during that
+  execution: commit each task's sequence without re-asking, for the duration of that execution.
+  Absent such authorization, the default holds - **no commits unless the user explicitly asks**.
+- **Push is never covered by that standing authorization.** `git push` always requires an explicit
+  request, and the commit/push order (§14,
+  [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc)) is unchanged.

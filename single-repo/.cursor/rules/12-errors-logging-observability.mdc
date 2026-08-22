@@ -1,0 +1,143 @@
+---
+description: Apply when handling errors, adding logging, or making a system observable - error taxonomy, one log format with mandatory origin, metrics, traces, and correlation identifiers
+alwaysApply: false
+---
+
+# Errors, logging, and observability
+
+Extends master guidelines §9 (errors and logging), §18 (logging), and §20 (reliability and
+operability). Read this before adding a `catch`, a log line, a metric, or an error type.
+
+## Error handling
+
+### The rules
+
+1. **Never swallow an error.** An empty catch block, a catch-all that continues, a discarded
+   error return value, or a `catch` whose only body is a log-and-continue on a critical path is a
+   defect. If you catch it, you must **handle** it: recover, translate it, or re-raise.
+2. **Catch the narrowest error you intend to handle.** A broad catch-all belongs at exactly one
+   place per boundary (below), never scattered through business logic.
+3. **Never use an error for normal control flow.** A value that is legitimately absent is not an
+   exceptional condition; model it as an explicit result.
+4. **Preserve the cause.** When translating an error, attach the original as the cause so the
+   stack trace survives. Never discard the original and raise a bare new one.
+5. **Fail fast on programmer error.** An invariant violation, an impossible state, or a bad
+   internal call is a bug: crash loudly in development rather than degrading silently.
+6. **Distinguish the four kinds** and handle each differently:
+
+| Kind | Example | Handling |
+|------|---------|----------|
+| User or input error | Malformed request, invalid value | Reject with a clear, actionable message; do not log as an error |
+| Expected environmental failure | Timeout, connection refused, file missing | Retry if safe (§20), degrade, or surface a user-safe message |
+| Programmer error | Null invariant broken, impossible branch | Fail loudly; do not catch and continue |
+| Fatal | Out of memory, corrupt state | Shut down gracefully; do not attempt to continue |
+
+7. **Never leak internals to a user.** Stack traces, exception class names, query text,
+   identifiers, file paths, and internal state are for the log, never the response or screen.
+
+### The boundary pattern (required)
+
+Every request or response path passes through **one** generic exception layer at its boundary -
+the framework's global handler, middleware, or a shared wrapper. Do not scatter ad-hoc handlers
+that return raw errors, and never let an unhandled error reach a user.
+
+1. **Define exactly one application error type** for the project, carrying a **required,
+   user-safe message**.
+2. **The raise site owns the message.** Whoever raises the application error sets the final
+   user-facing string, wrapping the real cause. Never raise with an empty or debug message and
+   expect the handler to invent one.
+3. **The message names the failed operation and nothing else** - the format is
+   `"Error in <operation>"`, for example `"Error in login"`, `"Error in healthcheck"`,
+   `"Error saving device data"`. Different operations produce different messages. The message
+   must be understandable to an end user, not a developer debug string.
+4. **The boundary handler returns that message verbatim** - no substitution, no concatenation of
+   cause text, no mapping to a different string. Messages differ by operation precisely because
+   each raise site set the right one.
+5. **Anything that is not the application error** is caught by the same layer, logged in full,
+   and surfaced as a generic `"Error in operation"` - never its raw message.
+6. **Log internally, return externally.** The handler logs the actual error with a full stack
+   trace and returns only the user-safe message.
+7. **The error envelope is a contract** (§17). Its shape is documented in
+   [`ARCHITECTURE.md`](../../ARCHITECTURE.md); changing it changes producer, consumer, and doc
+   together.
+
+```text
+raise site            ->  AppError("Error in login", cause=originalError)
+boundary handler      ->  log.error(full stack, originalError)
+                      ->  respond { "message": "Error in login" }
+
+unexpected error      ->  log.error(full stack)
+                      ->  respond { "message": "Error in operation" }
+```
+
+Tests must cover all three: the positive path, the application error (its operation-specific
+message returned **verbatim**, not a handler default), and an unexpected error (generic message
+returned, real error logged) - §4.
+
+## Logging
+
+1. **Log what matters:** major actions, state transitions, and every failure or handled error.
+   Do not spam hot paths; do not leave critical paths silent.
+2. **One logging facility per project**, configured once in a shared setup, obtained per module
+   or class by name. Never write application logs to raw standard output. Introducing a second
+   facility requires updating `CODE_STYLE.md` in the same change.
+3. **One consistent format**, defined in [`CODE_STYLE.md`](../../CODE_STYLE.md): the pattern or
+   formatter, the fields, and what each level means. All modules use it through the shared setup,
+   never ad-hoc.
+4. **Origin is mandatory.** Every line identifies where it came from: at minimum the module,
+   class, or function. For errors, also the file and line, or a logged stack trace - pass the
+   error object to the logger rather than only its message string.
+5. **Structured over prose.** Prefer key-value or structured fields over interpolated sentences,
+   so logs are queryable. Keep the field names stable; they are a contract with whoever operates
+   the system.
+6. **No secrets, no personal data, no emojis.** Never log credentials, tokens, keys, session
+   material, or regulated personal data (§7, §13, §21). Redact at the logging call, not in a
+   downstream pipeline.
+7. **Application logging is not user messaging.** A log line is for an operator; a user-facing
+   message is a product surface. Never conflate them.
+
+### Levels
+
+| Level | Means | Rule of thumb |
+|-------|-------|---------------|
+| `error` | Something failed that needs attention | Someone should look at it; include the cause |
+| `warn` | Degraded or unexpected but handled | A retry succeeded, a fallback was used |
+| `info` | A significant state change or action | Startup, shutdown, connection, major transition |
+| `debug` | Detail for diagnosis | Off in production by default |
+| `trace` | Very fine detail | Rarely on; never in a hot loop by default |
+
+A caught-and-handled expected condition is `warn` or `info`, not `error`. Reserve `error` for
+what genuinely needs a human, or alert fatigue makes the level meaningless.
+
+## Observability (§20)
+
+Logs alone cannot answer "is it healthy, is it slow, and where". Add:
+
+1. **Metrics** for the things an operator alerts on: request rate, error rate, latency
+   distribution (percentiles, never only the mean), saturation of every bounded resource - pool,
+   queue depth, worker occupancy - and the domain counters that matter. Keep cardinality bounded:
+   never make a user or request identifier a metric label.
+2. **Traces** across boundaries, so a slow request can be attributed to the span that caused it.
+3. **A correlation identifier** generated at the entry point, propagated through every call,
+   included in every log line, and returned to the caller. Without it, distributed debugging is
+   guesswork.
+4. **Health surfaces**: liveness ("the process is not wedged") and readiness ("dependencies are
+   available and I can serve"). They are different, and conflating them causes restart loops or
+   traffic sent to a cold instance.
+5. **Useful failure context.** When an operation fails, the log should contain what was being
+   attempted, against which resource, with which correlation identifier, and the cause - enough
+   to diagnose without reproducing.
+
+Instrument the boundary and the expensive operations first. Do not instrument everything - noise
+costs money and hides signal.
+
+## Checklist
+
+- [ ] No swallowed errors; every catch handles, translates, or re-raises, preserving the cause
+- [ ] Exactly one catch-all per boundary; the application error type carries a user-safe `"Error in <operation>"` message
+- [ ] The boundary returns the raise-site message verbatim; unexpected errors become the generic message
+- [ ] Full stack traces logged internally; no internals in any user-facing message
+- [ ] Logs use the project's single facility and format, with mandatory origin and no secrets
+- [ ] Levels used correctly; `error` reserved for what needs a human
+- [ ] Metrics, traces, and a propagated correlation identifier exist for new boundaries
+- [ ] Tests cover positive, application-error (verbatim message), and unexpected-error paths

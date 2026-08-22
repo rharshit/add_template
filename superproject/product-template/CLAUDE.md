@@ -1,0 +1,89 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this
+repository.
+
+`<PRODUCT_NAME>` is `<one or two sentences: what this product is and who it serves>`. This
+repository is a **git submodule** of the `<WORKSPACE_NAME>` workspace superproject - the workspace
+root holds the canonical cross-product contracts and the cross-cutting agent rules. **Read those
+before non-trivial or cross-product work.**
+
+Stack: `<LANGUAGES_AND_FRAMEWORKS_WITH_VERSIONS>`.
+
+## Commands
+
+Full setup is in [`SETUP.md`](SETUP.md). Always work inside this product's isolated environment,
+activated in the same shell session.
+
+```bash
+<ENVIRONMENT_CREATE_COMMAND>
+<ENVIRONMENT_ACTIVATION_COMMAND>
+<INSTALL_COMMAND>
+
+<RUN_COMMAND>
+<TEST_COMMAND>
+<SINGLE_TEST_COMMAND>
+<LINT_COMMAND>
+<FORMAT_COMMAND>
+<TYPECHECK_COMMAND>
+<BUILD_COMMAND>
+```
+
+## Architecture and conventions
+
+- **Layout:** `<where entry points, services, domain, persistence, interface, and tests live>`.
+- **Boundaries:** dependencies point inward; the domain depends on nothing; transport and storage
+  shapes are mapped at the boundary, never leaked through (§6).
+- **Errors:** one catch-all per boundary; raise the application error with a user-safe
+  `"Error in <operation>"` message; the handler returns it **verbatim** and logs the full stack.
+- **Logging:** `<the single logging facility>`, obtained per module or class by name. Never raw
+  standard output; never log secrets.
+- **Shared state:** reached only through `<the singleton or service that owns it>`, behind an
+  interface so the backing implementation can be swapped (§19).
+- **Roles and enumerations:** one source of truth; never compare a hardcoded string at a call site.
+- `<Any product-specific convention an agent must not get wrong.>`
+
+See [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md),
+[`CODE_STYLE.md`](CODE_STYLE.md), [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md), and
+[`issues.md`](issues.md). `<State plainly which parts are implemented and which are planned, so
+an agent does not assume code exists.>`
+
+## Workspace rules (from the `<WORKSPACE_NAME>` superproject)
+
+The canonical rules live in the **workspace root** `.cursor/rules/`. Cursor loads rules relative
+to the folder that is open, so opening this product standalone does **not** load them - this
+section is the bridge, and it is not optional reading.
+
+- **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
+  Finishing a feature, passing tests, or "looks good" is not permission.
+- **Submodule order:** this repository commits and pushes **first**; the workspace root records
+  the new gitlink SHA afterwards and pushes **last**. A root pointing at an unpushed SHA here
+  breaks every clone. A submodule checkout is detached by default - check out a branch first.
+- **Maintain the per-prompt ledger** at the workspace root `.cursor/ledger/current.md` for every
+  prompt. Never commit it.
+- **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs.
+- **Strict TDD:** write the failing test first and **see it fail**; cover positive, negative, and
+  every exception path the unit actually has. Never invent tests for errors it never raises.
+- **Docs travel with code**, in the same change set: [`README.md`](README.md),
+  [`ARCHITECTURE.md`](ARCHITECTURE.md), [`CODE_STYLE.md`](CODE_STYLE.md), [`SETUP.md`](SETUP.md),
+  [`TODO.md`](TODO.md), [`issues.md`](issues.md), and any ADR.
+- **Cross-product contract changes** update this product's code, the other product's code, and
+  **every** affected `ARCHITECTURE.md` together - the workspace-root document is the source of
+  truth. Never ship one side.
+- **Keep [`issues.md`](issues.md) a living register:** defects internal to this product live here;
+  cross-product ones live in the workspace-root register. Document any new unfixed issue with
+  proposed fixes, or `none yet - needs investigation`. Remove a fixed entry **only after
+  confirming with the user**.
+- **Ask first** on non-obvious design decisions, and always before creating a new directory or
+  making a structural shift.
+- **Evidence before completion claims:** never say tests pass or a bug is fixed without having run
+  the verification and read its output in this session.
+- **Design so races and deadlocks cannot occur.** If a risk looks unavoidable, stop, warn, and
+  agree an approach before implementing.
+- **Work inside this product's isolated environment**, never a system-wide toolchain, and never
+  the workspace root's.
+
+### Product-local rules
+
+Any `.cursor/rules/*.mdc` in this repository is **additive** to the workspace rules: it may
+tighten one, never relax or contradict it. See [`.cursor/rules/README.md`](.cursor/rules/README.md).

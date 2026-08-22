@@ -1,0 +1,214 @@
+# Local setup - `<PRODUCT_NAME>`
+
+Everything needed to go from a clean clone to a passing test suite for **this product**, with no
+tribal knowledge. If a step here does not work, that is a bug in this document - fix it in the
+same change set that discovers it (§26).
+
+This product is normally checked out as a **submodule** of the `<WORKSPACE_NAME>` workspace. Start
+from the workspace `SETUP.md` if you have not cloned yet; it handles
+`git clone --recurse-submodules` and then sends you here. Everything below also works when this
+repository is cloned standalone.
+
+Every command below must have been **actually run** on a clean machine or container. A setup
+guide assembled from memory is a guess.
+
+## Prerequisites
+
+Install these first. Versions are not suggestions: a different major version will fail in ways
+that are hard to diagnose.
+
+| Tool | Version | Check with | Notes |
+|------|---------|-----------|-------|
+| `<language runtime>` | `<exact version>` | `<version command>` | `<how to install it>` |
+| `<build or package manager>` | `<exact version>` | `<version command>` | |
+| `git` | `<2.x or later>` | `git --version` | |
+| `<datastore, if needed locally>` | `<version>` | `<version command>` | `<or: use the container setup below>` |
+| `<container runtime, if used>` | `<version>` | `<version command>` | |
+
+`<Note any platform differences here: a different install path, a different shell, a different
+activation command on Windows versus macOS and Linux.>`
+
+## Get the code
+
+Normally this directory already exists, populated by the workspace clone. To work on this
+repository standalone:
+
+```bash
+git clone <PRODUCT_REMOTE_URL>
+```
+
+```bash
+cd <PRODUCT_DIRECTORY>
+```
+
+## Environment
+
+**Always work inside the project's isolated environment.** Never install into a system-wide
+interpreter, runtime, or package directory, and never invoke a binary inside the environment
+directory by path as a substitute for activating it - that works once and silently breaks
+anything that shells out.
+
+Create it, if it does not already exist:
+
+```bash
+<ENVIRONMENT_CREATE_COMMAND>
+```
+
+Activate it, in every shell session where you run project commands:
+
+```bash
+<ENVIRONMENT_ACTIVATION_COMMAND>
+```
+
+`<If the activation command differs by platform, give each one here, clearly labelled.>`
+
+Confirm you are in it before continuing:
+
+```bash
+<COMMAND_THAT_PRINTS_THE_ACTIVE_TOOLCHAIN_PATH>
+```
+
+The path printed must be inside the project directory. If it is not, activation did not take
+effect - do not continue.
+
+## Install
+
+```bash
+<INSTALL_COMMAND_INCLUDING_DEVELOPMENT_DEPENDENCIES>
+```
+
+This installs from the committed lockfile, so everyone gets identical versions. If it reports
+that the manifest and lockfile disagree, do not work around it - resolve it, because it means
+someone changed the manifest without updating the lock.
+
+## Configure
+
+Copy the example environment file and fill in the values:
+
+```bash
+cp .env.example .env
+```
+
+`.env` is **never** committed. `.env.example` **always** is, and it carries every key with a
+comment and a non-secret placeholder.
+
+| Variable | Required | What it is | Where to get it |
+|----------|----------|------------|-----------------|
+| `<KEY>` | yes | `<description>` | `<source>` |
+| `<KEY>` | no | `<description, and the default>` | |
+
+`<Any additional configuration: a local datastore to start, a certificate to trust, a service to
+run alongside. Give the commands.>`
+
+## Verify
+
+This is the step that proves the setup works. Run it before making any change, so you know
+whether a later failure is yours.
+
+```bash
+<TEST_COMMAND>
+```
+
+Expected: `<the exact success signal - for example, all tests pass with no failures and no
+errors>`.
+
+```bash
+<RUN_COMMAND>
+```
+
+Expected: `<what a healthy start looks like - the log line, the port, the window, or the health
+response>`.
+
+If both succeed, the setup is complete.
+
+## Everyday commands
+
+### Run
+
+```bash
+<RUN_COMMAND>
+```
+
+### Test
+
+```bash
+<TEST_COMMAND>
+```
+
+```bash
+<SINGLE_TEST_COMMAND>
+```
+
+```bash
+<TEST_WITH_COVERAGE_COMMAND>
+```
+
+### Quality gates
+
+These are the same commands CI runs. Run them before opening a pull request.
+
+```bash
+<FORMAT_COMMAND>
+```
+
+```bash
+<LINT_COMMAND>
+```
+
+```bash
+<TYPECHECK_COMMAND>
+```
+
+```bash
+<SECURITY_SCAN_COMMAND>
+```
+
+### Build
+
+```bash
+<BUILD_COMMAND>
+```
+
+Output lands in `<PATH>`.
+
+## Git hooks
+
+Install the pre-commit gate once, per clone. It checks for emojis, secrets, trailing whitespace,
+tabs, missing trailing newlines, and Conventional Commit format - the mechanical parts of the
+rules, so review can spend its attention on the rest.
+
+```bash
+./tools/install-git-hooks.sh
+```
+
+Hooks live in `.githooks/` and are version controlled, so everyone gets the same checks.
+
+**Hooks are per-repository.** Installing them in the workspace root does **not** install them
+here. Run the command above inside this directory as well.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `<command not found>` | The environment is not activated | Re-run the activation command in this shell |
+| `<wrong version reported>` | A system-wide toolchain is shadowing the project one | Check the toolchain path; deactivate and re-activate |
+| `<install fails resolving dependencies>` | Manifest and lockfile disagree | Do not work around it; regenerate the lock deliberately and review the diff |
+| `<tests fail immediately on a fresh clone>` | Configuration missing | Confirm `.env` exists and every required key has a value |
+| `<tests pass locally but fail in CI>` | An environment assumption: timezone, locale, ordering, or a real network call | See the determinism rules in the workspace-root `.cursor/rules/04-tdd-and-testing.mdc` |
+| `<a test passes alone but fails in the suite>` | Shared state or order dependence | Each test must create what it needs and reset shared singletons |
+| `<intermittent failure>` | A timing assumption or a real race | Stress-loop the file with caching disabled; do not re-run until green |
+| `<hooks do not run>` | Hooks path not configured for this clone | Re-run `./tools/install-git-hooks.sh` |
+
+`<Add the failures your newcomers actually hit. This table is only useful if it reflects real
+experience - add to it every time someone gets stuck.>`
+
+## Next steps
+
+- Read [`README.md`](README.md) for what this product is and [`ARCHITECTURE.md`](ARCHITECTURE.md)
+  for how it is put together.
+- Read [`CODE_STYLE.md`](CODE_STYLE.md) before writing code, and the workspace
+  `CONTRIBUTING.md` before opening a pull request.
+- Read the workspace-root `ARCHITECTURE.md` before touching anything that crosses to another
+  product - it is canonical for those contracts.
+- Check [`TODO.md`](TODO.md) for active work and [`issues.md`](issues.md) for known open defects.
+- If you are an AI agent, start at [`AGENTS.md`](AGENTS.md) or [`CLAUDE.md`](CLAUDE.md).

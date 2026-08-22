@@ -1,0 +1,135 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this
+repository. It is a **thin index** into the canonical rules, not a copy of them.
+
+`<WORKSPACE_NAME>` is a git **superproject**: it holds shared agent context, rules, and system
+documentation, and tracks each product as a **submodule**. Product source is never stored here -
+only `.gitmodules` and gitlink commit SHAs.
+
+| Path | Product | Stack | Role |
+|------|---------|-------|------|
+| `.` (root) | Workspace | Markdown, rules | Docs, rules, submodule pointers |
+| [`<product_a>/`](<product_a>/) | **`<PRODUCT_A>`** | `<stack>` | `<what it does>` |
+| [`<product_b>/`](<product_b>/) | **`<PRODUCT_B>`** | `<stack>` | `<what it does>` |
+
+`<State the communication topology in one line - for example: A talks only to B over its
+documented transport, never peer to peer.>` See [`ARCHITECTURE.md`](ARCHITECTURE.md) for topology
+and the full cross-product contract.
+
+## Rules
+
+**The canonical rules live in [`.cursor/rules/`](.cursor/rules/) and apply to every repository in
+this workspace.** Read the rule that governs your work before starting it. They are shared by
+Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
+
+| Rule | Read before |
+|------|-------------|
+| [`00-master-guidelines.mdc`](.cursor/rules/00-master-guidelines.mdc) | Anything - the §1-§27 spine every other rule extends |
+| [`01-agent-operating-rules.mdc`](.cursor/rules/01-agent-operating-rules.mdc) | Anything - permission boundaries and completion claims |
+| [`02-ledger-tracking.mdc`](.cursor/rules/02-ledger-tracking.mdc) | Every prompt - the per-prompt task ledger |
+| [`03-doc-style.mdc`](.cursor/rules/03-doc-style.mdc) | Writing or editing any Markdown doc |
+| [`04-tdd-and-testing.mdc`](.cursor/rules/04-tdd-and-testing.mdc) | Writing any test or behavior change |
+| [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc) | Introducing, changing, or fixing a known defect |
+| [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc) | Any git operation, especially across submodules |
+| [`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc) | Any code implementation - the per-task loop: ask, TDD, subagent/workflow, ordered per-task commits |
+| [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Creating or moving a module; crossing a product boundary |
+| [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Anything concurrent, asynchronous, or resource-owning |
+| [`12-errors-logging-observability.mdc`](.cursor/rules/12-errors-logging-observability.mdc) | Adding a catch, a log line, or a metric |
+| [`13-api-and-contracts.mdc`](.cursor/rules/13-api-and-contracts.mdc) | Changing any payload that crosses a product boundary |
+| [`14-security-and-secrets.mdc`](.cursor/rules/14-security-and-secrets.mdc) | Touching secrets, auth, untrusted input, or dependencies |
+| [`15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc) | Adding a dependency or changing a toolchain |
+| [`16-delivery-and-ci.mdc`](.cursor/rules/16-delivery-and-ci.mdc) | Changing CI, releasing, or writing a migration |
+| [`17-code-quality-and-correctness.mdc`](.cursor/rules/17-code-quality-and-correctness.mdc) | Writing or reviewing any code |
+| [`20-ui-design.mdc`](.cursor/rules/20-ui-design.mdc) | Any visual style change (interface products) |
+| [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Any dimension or layout change (interface products) |
+| [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Any interface change (interface products) |
+
+### The load-bearing rules, restated
+
+- **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
+  Finishing a feature, passing tests, or "looks good" is not permission (§10).
+- **Submodule commit and push order (§14):** commit inside the changed product(s) **first**, push
+  the product remote(s) **first**, then `git add <product>` at root to bump the gitlink, commit
+  root, and push root **last**. Pushing root before children publishes a parent pointing at a SHA
+  that does not exist on the child's remote and breaks clones. See
+  [`README.md`](README.md#submodule-commit-order). Root-meta-only changes: commit and push root
+  alone.
+- **Every code implementation follows the per-task loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; then per task, each its own commit in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. The suite is green at each **task boundary** (an intermediate `test:` commit may be red); move to the next task only after the current task's sequence lands. Approving a plan or "implement this" authorizes those per-task commits (never `git push`).
+- **Maintain the per-prompt ledger** at `.cursor/ledger/current.md` for **every** prompt,
+  including small ones. A `UserPromptSubmit` hook enforces it. Never commit it.
+- **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs (§13).
+- **Strict TDD** (§4): write the failing test first and **see it fail**; cover positive, negative,
+  and every exception path the unit actually has.
+- **Docs travel with code, at the right level.** Keep `README.md`, the matching
+  `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, and `issues.md` in sync in the
+  **same change set** (§2, §5).
+- **Cross-product contracts (§17):** the root [`ARCHITECTURE.md`](ARCHITECTURE.md) is the
+  **single source of truth**. Any contract change updates producer code, consumer code, and all
+  affected `ARCHITECTURE.md` files together - never ship one side.
+- **Keep `issues.md` a living register** at the right level: product-internal defects in that
+  product's register, cross-product ones at root. Document any new unfixed issue with proposed
+  fixes, or `none yet - needs investigation`. Remove a fixed entry **only after confirming with
+  the user**.
+- **Ask first** on non-obvious design decisions, and always before creating a new directory,
+  adding a product, or making a structural shift (§1).
+- **Evidence before completion claims.** Never say tests pass or a bug is fixed without having run
+  the verification and read its output in this session.
+- **Design so races and deadlocks cannot occur** (§15). If a risk looks unavoidable, stop, warn,
+  and brainstorm before implementing.
+
+## Commands
+
+Workspace setup is in [`SETUP.md`](SETUP.md). Each product has its own toolchain; **always work
+inside that product's isolated environment**, from inside that product's directory.
+
+### `<PRODUCT_A>`
+
+```bash
+cd <product_a>
+<ENVIRONMENT_ACTIVATION_COMMAND>
+<INSTALL_COMMAND>
+<RUN_COMMAND>
+<TEST_COMMAND>
+<LINT_COMMAND>
+<BUILD_COMMAND>
+```
+
+### `<PRODUCT_B>`
+
+```bash
+cd <product_b>
+<ENVIRONMENT_ACTIVATION_COMMAND>
+<INSTALL_COMMAND>
+<RUN_COMMAND>
+<TEST_COMMAND>
+<LINT_COMMAND>
+<BUILD_COMMAND>
+```
+
+### Workspace
+
+```bash
+git submodule status
+git submodule update --init --recursive
+./tools/install-git-hooks.sh
+```
+
+## Architecture and conventions
+
+- **Rule scope:** the guidelines apply **individually** to each product. Treat each product folder
+  as its own project root for docs, tests, manifests, ignore files, and commits. Root commits are
+  for workspace meta and submodule pointers only.
+- **Rule inheritance:** Cursor loads `.cursor/rules/` relative to the open folder, so a product
+  opened standalone does **not** see these rules. Each product's `CLAUDE.md` and `AGENTS.md`
+  carry a `## Workspace rules` section that restates the load-bearing ones. A product may add its
+  own `.cursor/rules/*.mdc`; those are **additive** and may tighten a root rule, never relax it.
+- **Product boundaries:** products communicate only through the documented contract - no shared
+  datastore written by both, no shared file, no assumption about the other's internals.
+- **Contracts:** root [`ARCHITECTURE.md`](ARCHITECTURE.md) is canonical; each product mirrors its
+  own side and defers to root rather than duplicating its tables.
+
+See [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md),
+[`CODE_STYLE.md`](CODE_STYLE.md), [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md),
+[`issues.md`](issues.md), and [`docs/adr/`](docs/adr/). New products start from
+[`product-template/`](product-template/).

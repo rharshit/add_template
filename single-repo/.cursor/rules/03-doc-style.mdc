@@ -1,0 +1,168 @@
+---
+description: The set format for every load-bearing Markdown doc in this repository (structure, markdown style, embedded snippets) and which docs must exist; keep docs in this format and in sync with the code
+alwaysApply: true
+---
+
+# Documentation format (set standard)
+
+The one format every load-bearing Markdown doc in this repository follows, so docs read
+consistently and stay reviewable. Aligns with master guidelines §2 (README source of truth),
+§5 (localized `ARCHITECTURE.md`), §12 (`TODO.md`), and §13 (no emojis).
+
+## The document map
+
+This is a **single-repository** layout, so every document below lives once, at the repository
+root, except `ARCHITECTURE.md`, which also appears inside packages.
+
+| Document | Required | Owns |
+|----------|----------|------|
+| [`README.md`](../../README.md) | always | What the project is, stack, setup pointer, run/test/build, status |
+| [`ARCHITECTURE.md`](../../ARCHITECTURE.md) | always | Topology, module layout, canonical contracts, concurrency model |
+| `<package>/ARCHITECTURE.md` | per significant package | That package's purpose, files, components, concurrency |
+| [`CODE_STYLE.md`](../../CODE_STYLE.md) | always | Conventions, toolchain, canonical `TODO.md` format |
+| [`SETUP.md`](../../SETUP.md) | always | Prerequisites, environment, install, configure, verify, troubleshoot |
+| [`TODO.md`](../../TODO.md) | always | `Contexts` / `Current` / `Later` task and context register |
+| [`issues.md`](../../issues.md) | always | Living register of open defects and risks |
+| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | always | Branch, commit, review, and Definition of Done workflow |
+| [`CHANGELOG.md`](../../CHANGELOG.md) | always | Released and unreleased user-visible changes |
+| [`SECURITY.md`](../../SECURITY.md) | always | Vulnerability reporting and supported versions |
+| [`docs/adr/`](../../docs/adr/) | always | Architecture Decision Records - the "why" |
+| `LAYOUT.md` | interface projects only | Window-size model and per-component dimensions |
+| `DESIGN.md` | interface projects only | Visual design language and design tokens |
+| [`CLAUDE.md`](../../CLAUDE.md) / [`AGENTS.md`](../../AGENTS.md) | always | Thin agent indexes into `.cursor/rules/` |
+
+Every file in this table follows the format below.
+
+**Exempt from this rule:**
+
+- **Spec and scratch documents under `docs/`**, other than `docs/adr/` - design notes, plans,
+  investigation write-ups. They are working material, not load-bearing documentation.
+- **Agent and tooling scratch directories** - the gitignored ledger (which has its own style in
+  [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc)), and any agent workspace such as
+  `.superpowers/`, `.aider*`, or an equivalent directory a tool writes into. These are generated
+  or semi-generated, are frequently gitignored, and are not read as documentation. **Add this
+  project's own scratch directories to this list rather than reformatting their contents.**
+- **Issue and pull-request templates**, which are forms whose headings become another document's
+  body - they keep a single H1 title and use `##` for the prompts a contributor fills in.
+
+The exemption is about **role, not location**: a document that someone is expected to read in
+order to understand or operate the system is load-bearing and in scope, wherever it lives. A
+document produced as a by-product of doing work is not.
+
+## Document structure
+
+- **One H1 (`#`) per file** - the document title, on the first non-blank line. Never a second H1.
+  `CODE_STYLE.md` titles use `# Code Style - <Project>`; other docs use a short descriptive
+  title.
+- **A one-to-three-line purpose statement** immediately under the H1: what the doc is and who it
+  serves. No content before the H1. Two exceptions: `TODO.md` is **exempt** - its H1 goes
+  straight into `## Contexts` - and a doc that genuinely needs scope or methodology up front
+  (`issues.md`, `DESIGN.md`, `LAYOUT.md`, `CLAUDE.md`) **may** carry a short front-matter block
+  of a few paragraphs after the purpose line and before the first `##`. Keep it tight, not a
+  section in disguise.
+- **`##` for sections, `###` for subsections.** Do not skip levels; avoid going deeper than
+  `###` unless a doc genuinely needs it. **A heading is a single line** - never wrap a `##` or
+  `###` across two lines. **Numbering is consistent within a doc:** either number all `##`
+  sections or none, and a section's `###` subsections are either all numbered or all unnumbered.
+- **Summary or reference tables at the end** where a doc enumerates many items (issue registers,
+  contract action lists, folder-responsibility tables), kept in sync with the body.
+
+## Per-document shape
+
+Each shape is a **minimum**, not a closed list. A doc may add role-appropriate sections such as
+`## Non-goals` or `## Concurrency model`.
+
+- **`README.md`** - what the repo is, key tables, setup, run/build commands, workflow. The
+  linked pointers to sibling docs sit **directly under the purpose statement**, as relative
+  Markdown links. Implementation state goes in a role-neutral `## Status` section, never
+  `## Phase N (current)`, which goes stale. Prerequisites may be stated explicitly, with
+  run/test/build grouped as `###` under `## Local setup`. When a contract is documented in
+  `ARCHITECTURE.md`, the README carries at most a short summary that **links** to it, never a
+  second copy of the tables.
+- **`ARCHITECTURE.md`** - purpose, topology and diagrams, module layout, and the canonical
+  cross-boundary contract. Canonical heading names: **`## System topology`** for the topology
+  slot and **`## Module layout`** for the module and package slot. The contract-status
+  subsection is **`### Contract status`**.
+- **Nested `ARCHITECTURE.md`** - H1 is `# <name> package` (the directory or package name); a
+  one-line purpose under it; then `## Purpose` (short bullets naming what the package holds,
+  always present); `## Files` (a `Path` / `Role` table); optional `## Components` or `## Types`
+  with a `###` per notable type where a table is too thin; optional `## Consumers` naming who
+  calls in; and `## Concurrency` **required** when the package owns shared mutable state (§15).
+  A package with a trivial file list may keep `## Files` as its only body section. It mirrors,
+  never contradicts, the parent.
+- **`CODE_STYLE.md`** - conventions; carries the canonical `TODO.md` format and the concrete
+  toolchain. H1 is `# Code Style - <Project>`.
+- **`CLAUDE.md`** and **`AGENTS.md`** - thin indexes. Skeleton: `## Commands` /
+  `## Architecture and conventions` / `## Rules`. They **enumerate and link** the rule files and
+  restate only the load-bearing rules. They never become a second copy of a rule.
+- **`TODO.md`** - exactly the canonical `Contexts` / `Current` / `Later` format defined in
+  `CODE_STYLE.md`; no other top-level sections; no purpose line.
+- **`issues.md`** - the living register defined by
+  [`05-issues-tracking.mdc`](05-issues-tracking.mdc).
+- **`SETUP.md`** - `## Prerequisites`, `## Get the code`, `## Environment`, `## Install`,
+  `## Configure`, `## Verify`, `## Everyday commands`, `## Troubleshooting`.
+- **`LAYOUT.md`** - the window-size model and per-component dimensions, per
+  [`21-ui-layout.mdc`](21-ui-layout.mdc).
+- **`DESIGN.md`** - the visual design language and design tokens, per
+  [`20-ui-design.mdc`](20-ui-design.mdc).
+- **ADR** - one decision per file, `docs/adr/NNNN-kebab-title.md`, with
+  `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`.
+
+## Markdown style
+
+- **Tables** are pipe-delimited with a header row and a `|---|` separator row; align columns for
+  readability where practical.
+- **Backticks** for every code token in prose: file paths, filenames, identifiers, function,
+  class and module names, wire field and action names, commands, environment variables, literals.
+- **Bold** for key terms, labels, and the emphasis of a rule. Do not bold whole paragraphs.
+- **Links** are relative Markdown links to repository files (`[text](path)`); code references use
+  `path:line` (for example `src/service/auth.ts:167`). Cross-reference master guidelines as
+  `§N`. A reference to a sibling doc is a relative Markdown link, **not** a bare backticked
+  filename.
+- **Lists**: `-` for unordered items, `1.` for ordered; nested detail may use `*` sub-bullets,
+  matching the `TODO.md` template. Ordered lists are numbered monotonically - no repeats, no gaps.
+- **No emojis anywhere** (§13) - headings, body, tables, code.
+- **ASCII glyphs (required)**: arrows are `->` and `<->`, never `→` or `↔`; quotes are
+  straight `'` and `"`, never curly; ellipsis is `...`, never a single-character ellipsis.
+  Normalize existing occurrences when editing a doc. Two exceptions are allowed as prose
+  punctuation and are never rewritten: the em-dash and the section sign `§` used for guideline
+  cross-references.
+- **Whitespace**: indent with spaces, never tabs; no trailing whitespace; end the file with a
+  single newline.
+
+## Embedded code snippets
+
+- **Every fenced block carries a language tag** - never a bare fence. Use the tag that matches
+  the content:
+  - `bash` for shell commands;
+  - the language's own tag (`python`, `java`, `typescript`, `go`, `rust`, `sql`, `json`, `yaml`,
+    `toml`) for source or configuration in that language;
+  - `markdown` for a doc or template sample;
+  - `text` for everything that is not a real language: ASCII box and tree diagrams, directory
+    trees, log-format strings, environment-file samples, plain output.
+- **Shell blocks** carry no leading `$` prompt and no interleaved output. Prefer one runnable
+  command per block; a short setup sequence may share one block with one command per line and
+  `#` comments for context.
+- **Inline code** in prose uses single backticks, never a fenced block.
+- **ASCII diagrams** live in `text` fences. A richer diagram format is allowed where ASCII cannot
+  express the structure, but ASCII is the default.
+
+## Keeping docs in sync
+
+**Docs are load-bearing (§2, §5).** Any change to behavior, contracts, or conventions updates
+the affected docs in the **same change set** as the code. A change to a doc's format standard
+updates this rule and `CODE_STYLE.md` together.
+
+Before finishing a change, ask which of these the change invalidated: `README.md`, the root and
+nested `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, an
+ADR, `LAYOUT.md`, `DESIGN.md`. Update every one that applies, in the same change set.
+
+## Checklist (any doc added or edited)
+
+- [ ] Exactly one H1 title, first line, with a short purpose statement under it (except `TODO.md`)
+- [ ] `##`/`###` only, no skipped levels; every heading on a single line; numbering consistent; the doc type's expected sections present
+- [ ] Ordered lists numbered monotonically (`1.`, `2.`, `3.` - no repeats or gaps)
+- [ ] Tables have a header and `|---|` separator; code tokens in backticks; sibling-doc references are links; `path:line` for code refs
+- [ ] Every fenced block is language-tagged (`text` for diagrams, trees, output); shell blocks have no `$` prompt and no output
+- [ ] ASCII arrows (`->`/`<->`), straight quotes, `...` ellipsis; no emojis; spaces not tabs; no trailing whitespace; single trailing newline
+- [ ] Every doc the change invalidated was updated in the same change set

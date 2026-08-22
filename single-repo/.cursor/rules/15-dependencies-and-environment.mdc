@@ -1,0 +1,139 @@
+---
+description: Apply when adding or changing a dependency, the toolchain, or the local environment - manifests as single source of truth, pinning, isolation, and reproducible setup
+alwaysApply: false
+---
+
+# Dependencies, toolchain, and environment
+
+Extends master guidelines §8 (dependencies and infrastructure) and §26 (local setup and
+onboarding). This rule is deliberately **ecosystem-agnostic**: it states the requirement, and the
+concrete tool that satisfies it for this project is recorded in
+[`CODE_STYLE.md`](../../CODE_STYLE.md) under `## Toolchain and environment` and in
+[`SETUP.md`](../../SETUP.md).
+
+## Always work inside the project's isolated environment
+
+**Never install into, or run from, a system-wide interpreter, runtime, or package directory.** A
+global install pollutes the machine, hides version drift, and makes "works on my machine" the
+default outcome.
+
+1. **Activate or enter the project environment first**, in the same shell session, before running
+   any project command - install, build, test, run, lint, or a one-off script.
+2. **Do not bypass activation** by invoking a binary inside the environment directory by path.
+   That works for a single command and silently breaks anything that shells out, resolves a
+   sibling tool, or reads the environment.
+3. **If the environment is missing, create it** the way [`SETUP.md`](../../SETUP.md) specifies.
+   Never fall back to a global toolchain because the isolated one is absent.
+4. **Pin the toolchain version itself**, in whatever file the ecosystem uses for it, and commit
+   that file. The language runtime version is a dependency.
+5. **One environment per project.** Do not share one across projects, and do not use a parent
+   directory's environment for a child project.
+
+The mechanism differs by ecosystem; the requirement does not:
+
+| Ecosystem | Isolation mechanism | Version pin |
+|-----------|--------------------|-------------|
+| Python | Virtual environment, activated | Toolchain version file, manifest constraint |
+| Node | Project-local module directory | Engine field, toolchain version file |
+| Java, Kotlin | Build-tool-managed dependencies, toolchain declaration | Build file toolchain block, wrapper |
+| Go | Module-scoped dependencies | Directive in the module file |
+| Rust | Project-local build directory | Toolchain file |
+| Ruby | Project-local gem path | Version file, lockfile |
+| .NET | Project-local packages | Global tooling version file |
+| Container | The image itself | Pinned base image digest |
+
+Record this project's exact commands in `SETUP.md`. A containerized or dev-container setup
+satisfies this rule fully: the container **is** the isolation.
+
+## Manifests are the single source of truth
+
+1. **Declare every direct dependency** in the project's manifest. Never rely on a transitive
+   dependency you did not declare - it will disappear when the intermediary drops it.
+2. **Separate the groups** the ecosystem supports, and use them correctly:
+   - **runtime** - imported by shipped code;
+   - **development** - tests, linters, formatters, type checkers, local tooling;
+   - **build or packaging** - needed to produce an artifact, not to run it;
+   - **optional** - feature-gated extras.
+   Never ship a development dependency in a runtime group; it inflates the artifact and widens
+   the attack surface.
+3. **Never list the standard library.**
+4. **Remove a dependency the moment nothing needs it** - no import, no script, no configuration,
+   no documentation reference. Stale dependencies are unreviewed risk.
+5. **One manifest, one truth.** Do not maintain a parallel list of the same dependencies in a
+   second file by hand (§19). Generate it if a second format is required.
+
+## Pinning and lockfiles
+
+1. **Pin or constrain every version.** An unconstrained dependency makes the build
+   non-reproducible and pulls upstream changes in without review.
+2. **Commit the lockfile** and treat a change to it as a reviewable event.
+3. **Use the ecosystem's reproducible-install command** in CI - the one that installs exactly the
+   lockfile and fails if the manifest and lockfile disagree - never the one that resolves freely.
+4. **Choose constraint style deliberately**: allow patch updates where the ecosystem's
+   compatibility guarantees are trustworthy, and pin exactly where they are not. Record the
+   convention in `CODE_STYLE.md` and apply it consistently.
+5. **Upgrade deliberately and separately.** A dependency upgrade is its own commit, with its own
+   test run - never folded into a feature change where a regression would be invisible.
+
+## Adding a dependency
+
+Before adding one, ask (§1 - if the answer is unclear, raise it):
+
+- Could a small amount of our own code replace it, with less risk than a new dependency?
+- Is it maintained, and what happens if it stops being maintained?
+- How many transitive dependencies does it bring?
+- Is its license compatible with this project?
+- Does it need privileges, network access, or native code we would rather not grant?
+
+When adding one, in the **same change set**: update the manifest and lockfile, update
+infrastructure files (container, orchestration, CI) if they enumerate dependencies, update
+`SETUP.md` and `README.md` if setup changes, note it in `CODE_STYLE.md` if it establishes a new
+pattern, and **tell the user to refresh their local environment**.
+
+## Reproducible setup and onboarding (§26)
+
+A newcomer - human or agent - must go from a fresh clone to a passing test suite by following
+[`SETUP.md`](../../SETUP.md) alone.
+
+`SETUP.md` must contain, in order:
+
+1. **Prerequisites** with exact versions and how to check each one.
+2. **Get the code** - clone, and any post-clone step.
+3. **Environment** - create and activate the isolated environment.
+4. **Install** - dependencies, including which group.
+5. **Configure** - copy `.env.example` to `.env` and what each value needs.
+6. **Verify** - the command that proves the setup works, and its expected output. This step is
+   not optional; a setup guide without a verification step cannot be known to work.
+7. **Everyday commands** - run, test, lint, format, build, as copy-pasteable blocks.
+8. **Troubleshooting** - the failures newcomers actually hit, each with its fix.
+
+Rules:
+
+- Every command must have been **actually run** on a clean machine or container. A setup guide
+  assembled from memory is a guess.
+- No step may depend on knowledge that is not in the document.
+- Platform differences (shell, path separator, activation command) are called out where they
+  exist.
+- When setup changes, `SETUP.md` and `README.md` are updated in the **same change set** as the
+  change, and the user is told to refresh their environment.
+
+## Infrastructure and build
+
+- Keep container, orchestration, and CI definitions in version control, pinned by digest or exact
+  version, and reviewed like code.
+- Keep the ignore file for each packaging format current (§11), so build context and images do
+  not carry source control metadata, environment files, test artifacts, or the agent ledger.
+- Prefer a build that produces the same artifact from the same input. Record any deliberate
+  source of non-determinism.
+- Make the build fail loudly on a missing or mismatched dependency, never silently substitute.
+
+## Checklist
+
+- [ ] Work was done inside the project's isolated environment, activated in the same shell
+- [ ] Every new direct dependency is declared, in the correct group, with a version constraint
+- [ ] The lockfile is updated and committed; CI uses the reproducible-install command
+- [ ] Unused dependencies removed from every group
+- [ ] The dependency was justified: maintenance, transitive weight, license, privileges
+- [ ] `SETUP.md` and `README.md` updated in the same change set if setup changed
+- [ ] The user was told to refresh their local environment
+- [ ] `SETUP.md` still goes from clean clone to passing tests, verification step included

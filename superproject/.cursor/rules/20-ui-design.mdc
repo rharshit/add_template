@@ -1,0 +1,103 @@
+---
+description: Apply to projects with a user interface - maintain DESIGN.md and a single style-token source of truth; never hardcode a style literal in a view
+alwaysApply: false
+---
+
+# Interface design language (`DESIGN.md`)
+
+Applies to **projects with a user interface only**. A project "has a user interface" when it
+renders windows, screens, widgets, pages, or components. This is the visual-style counterpart of
+[`21-ui-layout.mdc`](21-ui-layout.mdc), which owns geometry, and it aligns with master guidelines
+§2, §3, §5, and §13.
+
+Stack-agnostic by construction: it applies to a native desktop toolkit, a declarative interface
+language, a web component framework, a mobile toolkit, or a terminal interface. The stack in use
+is named in `DESIGN.md`; the requirements below do not change with it.
+
+## What every interface project must have
+
+### 1. A `DESIGN.md` at the project root
+
+It documents the visual design language:
+
+- **The stack and styling system** - which interface toolkit and which styling mechanism
+  (a theme engine, a stylesheet system, a component library, utility classes). Name any variant
+  in use, and if the project mixes stacks during a migration, document how they coexist and which
+  is the target.
+- **How a component is built and styled** - the standard composition, and how a new component
+  should be created so it matches the rest.
+- **The design tokens**: color roles, corner radii, stroke and border weights, elevation and
+  shadow, typography scale, opacity levels, motion durations and easing.
+- **The per-component visual treatment** - enough that the interface can be reproduced
+  consistently by someone who has not seen it.
+- **Theme variants** - light, dark, high contrast - and how a value resolves in each.
+
+### 2. A single code source of truth for style tokens
+
+Every custom color, corner radius, stroke weight, shadow, typography value, and comparable visual
+constant lives as a **named token in one module**.
+
+- **A thin bridge exposes those tokens to the view layer.** It defines **no values of its own** -
+  it only surfaces the token module - and it is the runtime theme authority: changing the theme
+  preference through it re-themes the whole application.
+- **Views and painting code import the tokens.** **Never hardcode a style literal** - a color
+  value, a radius, a pen width, a font size - in a view, template, stylesheet rule, or paint
+  routine.
+- **Tokens are semantic, not literal.** Name them for their role - `surface`, `on-surface`,
+  `danger`, `border-subtle` - not their appearance (`light-grey-3`). A literal name cannot
+  survive a theme change, which is the whole point of tokenizing.
+- **Geometry does not live here.** Sizes, margins, and spacing belong to the layout source of
+  truth ([`21-ui-layout.mdc`](21-ui-layout.mdc)).
+
+## Styling rules
+
+- **Lean on the theme engine.** The base look comes from the styling system in use, themed from
+  the tokens. Do not fight it with per-element overrides. Add custom styling only for what the
+  system cannot express, and keep it theme-neutral or explicitly theme-aware.
+- **No custom border, shadow, or elevation** unless it is added as a documented token and
+  described in `DESIGN.md`.
+- **Painted or generated icons are theme-aware** and re-render on theme change. An icon baked in
+  one theme's colors is a bug the first time the theme changes.
+- **Respect the platform.** Honor the user's system theme preference, reduced-motion setting, and
+  font-scale preference rather than overriding them.
+- **State is visually explicit.** Hover, focus, active, selected, disabled, loading, error, and
+  empty states are all designed and tokenized, not left to the default. The focus indicator is
+  never removed (§25).
+- **Motion is purposeful and bounded.** Animation communicates a change; it does not decorate.
+  Durations come from tokens and are disabled under a reduced-motion preference.
+
+## Boundary with layout
+
+`DESIGN.md` and the style token module own **visual style**: color, stroke, radius, weight,
+shadow, typography, opacity, motion. `LAYOUT.md` and the dimension module own **geometry**: size,
+margin, padding, spacing, window sizing.
+
+Do not duplicate a dimension into `DESIGN.md` or a color into `LAYOUT.md` (§19). A value that is
+both is **split**: a status indicator's diameter is geometry; its color and roundness are style.
+
+One deliberate exception: the coordinate frame a hand-painted or generated glyph is authored on
+belongs with the icon shape system in the style source of truth, because it is part of the shape
+definition rather than an on-screen display dimension.
+
+## Keep it in sync (same change set)
+
+Any interface change that alters a color, corner radius, stroke weight, typography choice, motion
+value, or adds or removes a styled element updates the **style source of truth** and
+**`DESIGN.md`** in the **same change set** as the code.
+
+Do not document a value in `DESIGN.md` that the code does not use, or use a value the code does
+not document. Do not tighten `DESIGN.md` in a way that makes existing views non-compliant without
+updating those views and their tests in the same change (§3).
+
+## Checklist
+
+- [ ] Style change made in the token source-of-truth module - no new literals in any view, template, stylesheet, or paint routine
+- [ ] Tokens are named semantically, by role rather than appearance
+- [ ] `DESIGN.md` updated to match: tokens, per-component treatment, theme variants
+- [ ] The base look still comes from the styling system; no per-element overrides added
+- [ ] No custom border, shadow, or elevation introduced without a documented token
+- [ ] Generated or painted icons re-render correctly on theme change
+- [ ] Hover, focus, active, disabled, loading, error, and empty states are designed and tokenized
+- [ ] System theme, reduced-motion, and font-scale preferences respected
+- [ ] Tests assert the affected token values and mappings, positive and relational (§4)
+- [ ] `ARCHITECTURE.md` and `CODE_STYLE.md` updated if the styling approach or a convention changed

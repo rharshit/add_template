@@ -1,0 +1,68 @@
+# Known issues
+
+The living register of **cross-product** defects and risks that are **not yet fixed**: the
+contract between products, the shared trust and security model, the transport of the
+cross-product channel, and anything spanning more than one product or the superproject itself.
+
+Defects internal to a single product live in **that product's** `issues.md`, even when the impact
+is felt across the wire - the register follows the cause and the remedy, not the symptom.
+
+This is **not a changelog and not a history**. A fixed issue **leaves** this file; it is not
+marked done and kept. Removal requires **explicit user confirmation**, with the resolving change
+and the test that now covers it shown as evidence. The full discipline is in
+[`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc).
+
+Planned work belongs in [`TODO.md`](TODO.md), not here. Accepted architectural limits belong in
+[`ARCHITECTURE.md`](ARCHITECTURE.md) under `## Caveats and known limits`.
+
+ID prefix for this register: `X-NN`. IDs are stable and are **never renumbered** when an entry is
+added or removed. An issue that migrates up from a product keeps its provenance as
+`X-NN (was <old-id>)`.
+
+Each entry here also carries a **`Products:`** field naming which products it spans.
+
+Entries are ordered by **severity descending**, then **ID ascending** within a severity. Above
+roughly 8 open entries, group them under `## High` / `## Medium` / `## Low` bands, demote entries
+to `###`, and add a `Contents:` anchor list at the top of the file.
+
+## Open issues
+
+None are currently tracked. When the first issue is added, replace this line with the entry, and
+replace the placeholder row in the summary table.
+
+The entry format, for reference:
+
+```markdown
+## X-01 - <one-line title>
+
+**Severity:** critical | high | medium | low
+**Status:** confirmed | confirmed-with-adjustment, plus reachability (latent, not-yet-reachable)
+**Products:** `<PRODUCT_A>`, `<PRODUCT_B>`
+
+**What it is.** A precise, self-contained description of the defect or risk. A reader who has
+never seen the code should understand the failure mode.
+
+**Evidence.** `path/to/file.ext:44-58`; how it was reproduced, and where.
+
+**Solution options.**
+1. <Best option.> <Its trade-offs.> Recommended.
+2. <Alternative.> <Why it is worse.>
+```
+
+When no fix has been found or investigated, do **not** leave the section blank or omit it. State
+it explicitly: `**Solution options.** none yet - needs investigation`.
+
+## Severity
+
+| Severity | Means |
+|----------|-------|
+| `critical` | Data loss, security breach, or total unavailability; reachable now |
+| `high` | Incorrect behavior on a main path, or a security or concurrency hazard with a plausible trigger |
+| `medium` | Incorrect or fragile behavior on a secondary path, or a hazard needing an unlikely trigger |
+| `low` | Cosmetic, hygiene, or a risk with negligible blast radius |
+
+## Summary
+
+| ID | Title | Severity | Fix locus |
+|----|-------|----------|-----------|
+| - | - | - | - |

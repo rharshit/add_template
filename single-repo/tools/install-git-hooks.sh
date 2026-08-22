@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+#
+# install-git-hooks.sh - point this clone's git hooks at the version-controlled .githooks/ directory.
+#
+# Git hooks live in .git/hooks/, which is not version controlled, so every clone must opt in once.
+# Using core.hooksPath means the hooks stay in the repository, get reviewed like code, and update
+# for everyone when they change.
+#
+# Run once per clone:  ./tools/install-git-hooks.sh
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  printf 'Not a git repository: %s\n' "$ROOT" >&2
+  exit 1
+fi
+
+if [ ! -d .githooks ]; then
+  printf 'No .githooks/ directory found in %s\n' "$ROOT" >&2
+  exit 1
+fi
+
+chmod +x .githooks/* 2>/dev/null || true
+git config core.hooksPath .githooks
+
+printf 'Git hooks installed. core.hooksPath -> .githooks\n'
+printf 'Active hooks:\n'
+for h in .githooks/*; do
+  [ -f "$h" ] && printf '  %s\n' "$(basename "$h")"
+done
+printf '\nBypass deliberately and rarely with: git commit --no-verify\n'

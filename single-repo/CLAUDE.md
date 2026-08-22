@@ -1,0 +1,99 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this
+repository. It is a **thin index** into the canonical rules, not a copy of them.
+
+`<PROJECT_NAME>` is `<one-or-two-sentence description of what this project is and who it
+serves>`. This is a **single-repository, single-project** layout: the repository root is the
+project root.
+
+Stack: `<LANGUAGES_AND_FRAMEWORKS_WITH_VERSIONS>`.
+
+## Rules
+
+**The canonical rules live in [`.cursor/rules/`](.cursor/rules/). Read the rule that governs your
+work before starting it.** They are shared by Claude Code, Cursor, and every other agent - see
+[`AGENTS.md`](AGENTS.md).
+
+| Rule | Read before |
+|------|-------------|
+| [`00-master-guidelines.mdc`](.cursor/rules/00-master-guidelines.mdc) | Anything - the §1-§27 spine every other rule extends |
+| [`01-agent-operating-rules.mdc`](.cursor/rules/01-agent-operating-rules.mdc) | Anything - permission boundaries and completion claims |
+| [`02-ledger-tracking.mdc`](.cursor/rules/02-ledger-tracking.mdc) | Every prompt - the per-prompt task ledger |
+| [`03-doc-style.mdc`](.cursor/rules/03-doc-style.mdc) | Writing or editing any Markdown doc |
+| [`04-tdd-and-testing.mdc`](.cursor/rules/04-tdd-and-testing.mdc) | Writing any test or behavior change |
+| [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc) | Introducing, changing, or fixing a known defect |
+| [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc) | Any git operation |
+| [`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc) | Any code implementation - the per-task loop: ask, TDD, subagent/workflow, ordered per-task commits |
+| [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Creating or moving a module; adding an abstraction |
+| [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Anything concurrent, asynchronous, or resource-owning |
+| [`12-errors-logging-observability.mdc`](.cursor/rules/12-errors-logging-observability.mdc) | Adding a catch, a log line, or a metric |
+| [`13-api-and-contracts.mdc`](.cursor/rules/13-api-and-contracts.mdc) | Changing any payload that crosses a boundary |
+| [`14-security-and-secrets.mdc`](.cursor/rules/14-security-and-secrets.mdc) | Touching secrets, auth, untrusted input, or dependencies |
+| [`15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc) | Adding a dependency or changing the toolchain |
+| [`16-delivery-and-ci.mdc`](.cursor/rules/16-delivery-and-ci.mdc) | Changing CI, releasing, or writing a migration |
+| [`17-code-quality-and-correctness.mdc`](.cursor/rules/17-code-quality-and-correctness.mdc) | Writing or reviewing any code |
+| [`20-ui-design.mdc`](.cursor/rules/20-ui-design.mdc) | Any visual style change (interface projects) |
+| [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Any dimension or layout change (interface projects) |
+| [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Any interface change (interface projects) |
+
+### The load-bearing rules, restated
+
+These are the ones that most often get missed. The full text is in the rule files above.
+
+- **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
+  Finishing a feature, passing tests, or "looks good" is not permission (§10).
+- **Every code implementation follows the per-task loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; then per task, each its own commit in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. The suite is green at each **task boundary** (an intermediate `test:` commit may be red); move to the next task only after the current task's sequence lands. Approving a plan or "implement this" authorizes those per-task commits (never `git push`).
+- **Maintain the per-prompt ledger** at `.cursor/ledger/current.md` for **every** prompt,
+  including small ones. A `UserPromptSubmit` hook enforces it. Never commit it.
+- **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs (§13).
+- **Strict TDD** (§4): write the failing test first and **see it fail**; cover positive,
+  negative, and every exception path the unit actually has. Never invent tests for errors it
+  never raises.
+- **Docs travel with code.** `README.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`,
+  `TODO.md`, `issues.md`, `CHANGELOG.md`, and any ADR are updated in the **same change set**
+  (§2, §5).
+- **Ask first** on non-obvious design decisions, and always before creating a new top-level
+  directory or making a structural shift (§1).
+- **Keep [`issues.md`](issues.md) a living register.** Document any new unfixed issue with
+  proposed fixes, or `none yet - needs investigation`. Remove a fixed entry **only after
+  confirming with the user**.
+- **Evidence before completion claims.** Never say tests pass, the build works, or a bug is
+  fixed without having run the verification and read its output in this session.
+- **Design so races and deadlocks cannot occur** (§15). If a risk looks unavoidable, stop, warn,
+  and brainstorm before implementing.
+
+## Commands
+
+Full setup is in [`SETUP.md`](SETUP.md). Always work inside the project's isolated environment.
+
+```bash
+<ENVIRONMENT_ACTIVATION_COMMAND>
+<INSTALL_COMMAND>
+<RUN_COMMAND>
+<TEST_COMMAND>
+<SINGLE_TEST_COMMAND>
+<LINT_COMMAND>
+<FORMAT_COMMAND>
+<TYPECHECK_COMMAND>
+<BUILD_COMMAND>
+```
+
+## Architecture and conventions
+
+- **Layout:** `<describe the top-level source layout: where entry points, services, domain,
+  persistence, interface, and tests live>`.
+- **Boundaries:** dependencies point inward; the domain depends on nothing; transport and storage
+  shapes are mapped at the boundary, never leaked through (§6).
+- **Errors:** one catch-all per boundary; raise the project's application error with a user-safe
+  `"Error in <operation>"` message; the handler returns it verbatim and logs the full stack.
+- **Logging:** `<the project's single logging facility>`, obtained per module or class by name.
+  Never raw standard output; never log secrets.
+- **Shared state:** reached only through `<the singleton or service that owns it>`, behind an
+  interface so the backing implementation can be swapped (§19).
+- **Contracts:** [`ARCHITECTURE.md`](ARCHITECTURE.md) is the single source of truth for every
+  payload that crosses a boundary. Change producer, consumer, and the doc together (§17).
+
+See [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md),
+[`CODE_STYLE.md`](CODE_STYLE.md), [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md),
+[`issues.md`](issues.md), and [`docs/adr/`](docs/adr/).

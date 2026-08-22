@@ -1,0 +1,54 @@
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.sublime-workspace
+
+# Local environment (never commit; .env.example IS tracked)
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+
+# Cursor local state (keep .cursor/rules tracked)
+.cursor/projects/
+
+# Per-prompt agent task ledger (never committed - see .cursor/rules/02-ledger-tracking.mdc)
+.cursor/ledger/
+
+# Agent scratch and session state
+.claude/worktrees/
+.claude/settings.local.json
+.aider*
+.superpowers/
+
+# Dependency directories
+# <add this project's dependency directory, e.g. node_modules/, vendor/, .venv/>
+
+# Build output
+# <add this project's build output directory, e.g. dist/, build/, target/, out/>
+
+# Test, coverage, and tool caches
+.coverage
+coverage/
+htmlcov/
+*.cover
+.cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nyc_output/
+
+# Logs and temporary files
+*.log
+tmp/
+temp/

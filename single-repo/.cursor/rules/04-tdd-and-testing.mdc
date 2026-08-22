@@ -1,0 +1,169 @@
+---
+description: Strict test-driven development plus the testing depth that makes a suite trustworthy - required coverage, determinism, the pyramid, flaky-test policy, and contract tests
+alwaysApply: true
+---
+
+# Strict TDD and testing discipline
+
+Extends master guidelines §4 (Strict TDD) and §23 (testing depth). Language- and
+framework-agnostic: it states what must be true of the tests. The concrete runner, assertion
+library, and commands are recorded in [`CODE_STYLE.md`](../../CODE_STYLE.md) and
+[`SETUP.md`](../../SETUP.md).
+
+## The TDD loop (non-negotiable)
+
+For every feature, change, and bug fix:
+
+1. **Write the test first.** Express the intended behavior as an executable assertion before any
+   implementation exists.
+2. **Run it and see it fail** - for the right reason. A test that passes before the
+   implementation is testing nothing; a test that fails on an import error is not yet a test of
+   behavior.
+3. **Implement the minimum** that makes it pass.
+4. **Run the full suite** in the correct environment and read the output.
+5. **Refactor** with the suite green, then run it again.
+
+**Commit cadence.** In the per-task commit sequence
+([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)), step 1-2 above - the failing
+test seen failing - is the task's **first commit** (`test:`, red by design), and step 3 - the
+implementation that makes it pass - is the **second** (`feat:`/`fix:`). The test suite is green at
+the **task boundary**, not at every commit.
+
+For a bug fix, step 1 is a test that **reproduces the bug**. A fix without a reproducing test
+that was seen failing is not a fix - it is a guess that happened to change the symptom.
+
+Never weaken an assertion, add a skip, loosen a tolerance, or delete a test to get to green. Fix
+the root cause in the code or in the test.
+
+## Required coverage: positive, negative, exception
+
+For each unit under test:
+
+1. **Positive** - expected successful inputs and outcomes, including meaningful variants, not
+   just one happy path.
+2. **Negative** - invalid input, unauthorized use, missing data, empty and boundary values, and
+   every other deliberate rejection path that returns an error or non-success **without raising**.
+3. **Exception** - every error the code under test **raises**, **re-raises**, or **deliberately
+   catches and handles**, including mapped and wrapped errors, plus the dependency failure modes
+   it is designed to handle: timeout, connection failure, I/O error, parse error, cancellation,
+   permission denied.
+
+**Do not invent tests for error types the unit never raises or handles.** A test for an
+impossible branch is noise that makes the suite slower and less trustworthy. **Do not skip a
+documented raise or handle path** either - that is the coverage that matters most.
+
+Boundary values deserve explicit attention: empty, one, many; zero, negative, maximum; first,
+last, off-by-one; null versus absent versus empty (§24).
+
+## Determinism (a non-deterministic test is not a test)
+
+1. **No wall-clock sleeps.** Wait on a condition, signal, or event with a bounded timeout. A
+   `sleep` in a test is a race waiting for a slower machine.
+2. **Inject the clock.** Code that reads the current time takes a clock dependency so tests can
+   control it. Never assert on real elapsed time.
+3. **Seed every random source** and log the seed, so a failure is reproducible.
+4. **No real network, no real external services** in unit tests. Use a fake, stub, or in-process
+   double. Integration tests that need a real dependency say so and run in their own tier.
+5. **No shared mutable state between tests.** Each test creates what it needs and cleans up.
+   Singletons and caches are reset between tests (§19).
+6. **No dependence on execution order**, test-name ordering, locale, timezone, filesystem
+   layout, environment variables, or machine speed. Set what you depend on explicitly.
+7. **Use a temporary directory** for anything that touches the filesystem. A test must never
+   write to the user's real data, configuration, or home directory.
+
+## Asynchronous and concurrent work in tests
+
+A background task, worker, thread, timer, or queued callback **must not outlive the test that
+started it**. When it does, it can fire during teardown and touch an object that has already
+been destroyed - a timing-dependent failure that passes locally and fails in CI. Do one of:
+
+1. **Run it inline (preferred).** Patch or configure the dispatch mechanism so the task runs
+   synchronously on the calling thread. This removes the race entirely while still exercising
+   the callback deterministically. Where this applies to many tests, provide it as a shared
+   automatic fixture rather than repeating it.
+2. **Wait for it deterministically.** Block on the completion signal or condition, with a bounded
+   timeout, before the test returns. Use this for tests that specifically verify off-thread
+   behavior, and mark them so they opt out of the inline fixture.
+
+Never write a test that starts asynchronous work and then simply asserts and returns.
+
+A liveness or validity guard in production code before touching a shared object is useful
+defense in depth, but it is **not** the fix - the check-then-use gap remains. Do not rely on it
+to make a flaky test pass.
+
+Concurrency-sensitive behavior deserves direct tests where practical: ordering, double delivery,
+cancellation and overlap, reconnection, and shutdown mid-flight (§15).
+
+## Test shape
+
+**Pyramid, not ice-cream cone:**
+
+| Tier | Proportion | Scope | Speed |
+|------|-----------|-------|-------|
+| Unit | Most | One unit, dependencies doubled | Milliseconds |
+| Integration | Fewer | Real boundary: datastore, transport, filesystem | Seconds |
+| End-to-end | Fewest | Critical user journeys through the real system | Slower, still bounded |
+
+- **Test the contract, not the implementation.** Assert on observable behavior through the
+  public interface, so a refactor that preserves behavior does not break the suite. A test that
+  asserts on private internals or call counts is a change-detector, not a safety net.
+- **One reason to fail per test.** A test that asserts five unrelated things reports one failure
+  and hides four.
+- **Name tests for the behavior**: what is being tested, under what condition, with what expected
+  outcome. The name should tell you what broke without opening the file.
+- **Arrange, act, assert** - visibly separated.
+- **Build test data through builders or factories** with meaningful defaults, so a test states
+  only the values it actually cares about.
+- **No logic in tests.** No conditionals, loops that hide assertions, or computed expected values
+  that reimplement the code under test.
+
+## Contract tests
+
+Any payload that crosses a boundary (§17) has tests that:
+
+- serialize and deserialize the documented shape in both directions;
+- reject a malformed or unexpected payload deliberately rather than silently misreading it;
+- cover the compatibility rule - an unknown field is ignored or rejected, per the documented
+  policy;
+- assert the documented error envelope, including its exact user-facing message
+  ([`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)).
+
+When both sides of a contract live in this repository, one shared fixture drives both, so the
+producer and consumer cannot drift apart silently.
+
+## Flaky tests
+
+A flaky test is **a bug with priority**, not noise.
+
+1. **Never "just re-run it".** A green re-run proves nothing and trains everyone to ignore
+   failures.
+2. **Reproduce it**: run the file or subset in a loop, disabling test caching, several times. It
+   must be green **every** run, not once.
+3. **Quarantine with an owner and a deadline** if it cannot be fixed immediately, and record it
+   in [`issues.md`](../../issues.md) per
+   [`05-issues-tracking.mdc`](05-issues-tracking.mdc).
+4. **Fix the cause**, which is almost always a timing assumption, shared state, ordering
+   dependence, or a real race in the production code. A flaky test frequently means the code is
+   racy, not that the test is bad.
+
+## Coverage and beyond
+
+- **Coverage is a floor, not a goal.** Ratchet the threshold upward and never downward. Never
+  write a test whose only purpose is to move the number.
+- **Uncovered error paths are the point.** High line coverage with untested failure handling is
+  the most common false sense of safety.
+- **Property-based tests** where the input space is large and an invariant is expressible -
+  round-trips, ordering, idempotence, parsers.
+- **Mutation testing** occasionally, to answer whether the suite would actually catch a defect.
+- **Load and soak tests** for anything with throughput or memory-growth requirements.
+
+## Checklist before claiming a change complete
+
+- [ ] The test was written first and **seen failing** for the right reason
+- [ ] Positive, negative, and exception cases cover the paths the unit actually has
+- [ ] Boundary values covered: empty, one, many, zero, negative, maximum, off-by-one
+- [ ] No sleeps, no real network, no shared state, no order dependence; clock injected, randomness seeded
+- [ ] No asynchronous work outlives the test that started it
+- [ ] Cross-boundary payloads have contract tests, including the malformed case
+- [ ] The full suite was run in the correct environment and its output was read
+- [ ] No test was weakened, skipped, or deleted to reach green

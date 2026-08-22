@@ -1,0 +1,44 @@
+# Normalize line endings so a checkout on any platform produces the same bytes, and a diff never
+# shows a whole file as changed because someone opened it on a different operating system.
+
+# Let git detect text files and normalize them to LF in the repository.
+* text=auto eol=lf
+
+# Files that must keep LF even on Windows: shell scripts and hooks break with CRLF.
+*.sh          text eol=lf
+*.bash        text eol=lf
+.githooks/*   text eol=lf
+*.py          text eol=lf
+
+# Files that must keep CRLF.
+*.bat         text eol=crlf
+*.cmd         text eol=crlf
+*.ps1         text eol=crlf
+
+# Binary: never diff, never normalize.
+*.png         binary
+*.jpg         binary
+*.jpeg        binary
+*.gif         binary
+*.ico         binary
+*.pdf         binary
+*.zip         binary
+*.gz          binary
+*.tar         binary
+*.jar         binary
+*.so          binary
+*.dylib       binary
+*.dll         binary
+*.exe         binary
+*.woff        binary
+*.woff2       binary
+*.ttf         binary
+
+# Generated files: collapse in diffs and exclude from language statistics.
+# <add this project's lockfile, e.g.>
+# package-lock.json  linguist-generated=true -diff
+# poetry.lock        linguist-generated=true -diff
+
+# Documentation is always diffable, and is what review reads most.
+*.md          text diff=markdown
+*.mdc         text diff=markdown

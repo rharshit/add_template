@@ -1,0 +1,363 @@
+---
+description: Apply when writing concurrent, asynchronous, or resource-owning code - eliminating races and deadlocks by design, worker-pool sizing, poller discipline, lock and timeout rules, and deterministic resource release
+alwaysApply: false
+---
+
+# Concurrency, races, deadlocks, and resources
+
+Extends master guidelines §15 (concurrency) and §16 (interface responsiveness). Read this before
+introducing a thread, a coroutine, a background job, a timer, a stream or event handler, a
+connection pool, or any state reachable from more than one execution context.
+
+The standard is **design so races and deadlocks cannot occur**, not "test until no race is
+observed". A race that reproduces once in ten thousand runs is not rare; it is a production
+incident with a long fuse.
+
+## Step 1 - map the state before writing code
+
+Before implementing anything concurrent, answer explicitly:
+
+1. **What is the shared mutable state?** Every field, collection, cache, file, connection, and
+   counter reachable from more than one context.
+2. **Who owns each piece?** Which context is allowed to write it, and which may only read.
+3. **What is the completion ordering?** Including the two cases that break naive designs:
+   *N operations complete in unknown order*, and *several messages mutate the same model*.
+4. **What is the lock order**, if locks exist at all?
+5. **What happens on cancellation, timeout, failure, and shutdown** mid-flight?
+
+If you cannot answer these, you are not ready to implement.
+
+## Step 2 - prefer designs with no shared mutable state
+
+In descending order of preference:
+
+1. **Single-writer ownership.** Exactly one context may mutate a given piece of state; everyone
+   else sends it messages or reads an immutable snapshot. No lock needed, because there is no
+   contention to arbitrate.
+2. **Message or queue handoff.** Transfer ownership rather than sharing access. The sender stops
+   touching what it sent.
+3. **Immutable snapshots.** Readers get a consistent value that cannot change underneath them.
+   Publish a new snapshot rather than mutating in place.
+4. **Serial processing on one queue.** All mutations for a given key or entity are processed in
+   order by one consumer - actor-style. This also makes ordering testable.
+5. **Structured concurrency.** Tasks have a defined scope with explicit join points, so nothing
+   outlives its parent unnoticed.
+6. **Locks** - last resort, and only under the discipline below.
+
+Per-entity serialization is often the sweet spot: a striped lock or per-key queue keyed by entity
+identifier gives correctness without serializing the whole system.
+
+## Step 3 - lock discipline, if locks are unavoidable
+
+1. **Document the lock's scope and a global lock order**, in the owning package's
+   `ARCHITECTURE.md`. Every acquisition follows that order. Cycles in lock order are the whole
+   of deadlock.
+2. **Write the order concretely**, outermost to innermost, together with where it must not be
+   held - for example: *"command lock -> per-entity save lock -> store's internal lock; never
+   reversed; never held across a subprocess or network call, only around the snapshot and persist
+   span."* An abstract instruction to "define an order" does not survive the next contributor.
+3. **Never hold a lock across `await`, blocking I/O, a network call, a subprocess, or a callback
+   into unknown code.** The canonical safe shape is: acquire, read or mutate, take a snapshot,
+   **release**, then do the slow thing with the snapshot.
+4. **Hold the smallest region for the shortest time.** A lock around a whole method is usually a
+   lock around too much.
+5. **Do not acquire a second lock while holding the first** unless the global order permits it
+   and it is documented.
+6. **Timeouts only with an explicit recovery path.** A lock timeout that logs and continues
+   silently converts a deadlock into corruption.
+7. **Prefer the highest-level primitive available**: a concurrent collection, an atomic value, a
+   guaranteed-once initializer, or a semaphore over hand-rolled locking.
+8. **Never lock on a shared or interned object** whose identity you do not control.
+9. **A snapshot -> transform -> persist sequence across two calls into a thread-safe service is
+   not atomic.** Each call being individually safe does not make the span safe: two writers can
+   each read the same snapshot and each persist a whole-object write, losing one. Serialize the
+   **entire span** with a lock held by the caller, and make every other writer of that state take
+   the same lock.
+
+Recognize these classic hazards by name:
+
+- **Check-then-act** - testing a condition and acting on it without holding the state stable
+  between the two. Includes "if absent, create" and "if valid, use".
+- **Read-modify-write** - increment, append, or update that is not atomic.
+- **Lost update** - two writers each computing from a stale snapshot.
+- **Lazy double-checked initialization** - use the language's guaranteed-once primitive instead.
+- **Callback re-entrancy** - a callback that re-enters the lock or mutates the collection it is
+  iterating.
+- **Async void, or a fire-and-forget task** - failures vanish, and nothing joins it.
+
+## Background work and worker pools
+
+Before adding any background dispatch, decide which of two shapes the work is.
+
+**Work that ends** - a request, a sweep, a command, a query - belongs on a pool.
+
+**Work that blocks for as long as a feature is open** - a read loop, a tail, a subscription, a
+watch - gets its **own dedicated thread**. A permanently blocked task on a pool occupies one of
+that pool's threads for the entire lifetime of the feature and starves everything queued behind
+it. Own such a thread explicitly and keep the handle so it can be joined.
+
+### Partition and size
+
+1. **Partition pools by class of work, and make every dispatch name its lane.** One shared global
+   pool couples unrelated work, so a slow background sweep delays a user command. Where the
+   platform offers a default shared pool, **ban it** in application code.
+2. **Size a pool by enumerating its submitters, not by host core count.** For each submitter,
+   state an admission bound - the maximum number of its tasks that can be in flight at once - then
+   keep **in-flight <= threads** for that pool. That makes the queue provably empty and starvation
+   unreachable. A submitter with no bound of its own either gets its own pool, or is documented as
+   a bounded-queue residual with a named ceiling.
+3. **Sizes are literals with a written derivation, never a function of core count.** This work is
+   I/O-blocked, so the unit is *simultaneously blocked operations* - a property of the
+   application's own guards, not of the machine. **Adding a background task means re-deriving that
+   lane's bound. Never raise a cap to make room.**
+4. **Write every number's derivation next to the constant - including the absent ones.** A missing
+   ceiling is a decision too and must say why, or the next reader will "tighten it for safety" and
+   break something that depended on its absence.
+5. **Task labels are a log contract:** stable, and equal to the operation name where one exists.
+   A saturation or over-budget warning names the label, so renaming one silently breaks whoever
+   greps for it.
+
+### Dispatch and refusal
+
+6. **Every submit site that sets a guard before dispatching must release it when the dispatch is
+   refused - and release every one of them.** No result is ever coming for a task that never ran.
+   If nothing but the result handler clears that guard, a single refusal silences the component
+   **for the lifetime of the process**: a bounded delay becomes a permanent wedge. Implement the
+   branch even where refusal is unreachable under current policy, so the next contributor to add a
+   ceiling does not have to rediscover the hazard.
+7. **The submit seam reports accepted or refused; it does not return a future or a result
+   handle.** A pooled task therefore cannot express "wait for another submitted task", which makes
+   the classic all-workers-blocked-on-queued-work deadlock **unrepresentable** rather than merely
+   unlikely. Companion rule: never drain or join a pool from a pooled worker - it would wait on
+   the pool that is waiting on it - nor from the interface thread outside shutdown.
+8. **Pools live for the process; a test reset drains without destroying.** Destroying a pool that
+   still holds a wedged task blocks forever in its own teardown, which in a test run looks like a
+   hang rather than a failure. Drain order matters: a lane that dispatches into another must be
+   drained first, or it refills what was just drained.
+
+### Watching
+
+9. **A saturation monitor reports and never mutates.** It must not resize the pool - that papers
+   over a violated bound - and must not clear the queue, which silently drops queued user work.
+   And it must **never dispatch onto the pool it monitors**: a monitor that needs a slot from a
+   saturated pool cannot report the saturation.
+10. **Derive any stall threshold from the sum of that path's documented timeouts**, so a task
+    exceeding it proves a **missing bound** rather than reporting load. That is the entire value
+    of the number. Where a path deliberately has no bound, say so at the threshold.
+
+## Periodic work
+
+A timer that dispatches to a worker needs a guard, or a task slower than the interval lets every
+tick add another until the lane is exhausted and its queue grows without bound.
+
+1. **Keep an in-flight flag and do not dispatch while it is set.**
+2. **Coalesce a request that arrives while busy - do not silently drop it.** Keep a second
+   *pending* flag; when the result handler clears the in-flight flag, it dispatches exactly one
+   follow-up if a request arrived meanwhile. A flag rather than a counter is the point: N requests
+   during one task collapse into one follow-up, so at most one task runs with one queued. Dropping
+   is acceptable **only** where the trigger is a pure timer with no user-initiated path - a
+   swallowed user refresh leaves someone with no feedback for a full interval plus a task
+   duration. Where you do drop, state the derivation at the method, or the next reader will "fix"
+   it into a coalescing poller.
+3. **Release the flags as the first statement of the result handler, ahead of every early
+   return.** These handlers almost always return early on their *common* path, so releasing lower
+   down wedges the poller after its second tick and drops the coalesced request with it.
+4. **Clear both flags on stop**, or a stop/start cycle with a task in flight wedges the poller, or
+   fires a stale poll nobody is waiting for.
+5. **Release the flags when the dispatch is refused, too** - rule 6 above, and release *all* of
+   them, not only the in-flight one.
+6. **Guard the flags with one leaf lock** unless the trigger is provably single-threaded, and hold
+   it only across the flag reads and writes - never across the work itself or the dispatch, so it
+   stays outside the global lock order.
+
+Two properties to prove whenever you write one. **Termination:** the follow-up must not
+self-sustain - make *pending implies in-flight* an invariant and re-dispatch through the
+not-in-flight path, so a follow-up that completes with nothing newly requested ends the chain.
+**Bounded task duration:** this guard trades a saturated lane for a stalled component, so it is
+only correct while the task's own calls are timeout-bounded; an unbounded hang holds the flag and
+silences the component for the process's lifetime.
+
+## Timeouts on blocking work
+
+Extends §20, which requires a timeout on every remote call. Inside a worker the requirement is
+broader.
+
+1. **Every blocking primitive on a worker carries a hard timeout** - not only network calls, but
+   subprocess execution, queue waits, lock acquisition, and any device or file operation that can
+   hang. An unbounded call holds its thread until it returns, and a pool never expires a *queued*
+   task, so everything behind it waits.
+2. **Use an explicit, named constant, and write at the constant what it was derived from.** Size
+   each bound to what that specific call actually waits for and say so, so a difference between
+   two bounds reads as reasoned rather than arbitrary.
+3. **Note deliberately-absent bounds too**, so their absence is not read as an oversight.
+4. **Fold the expiry into the operation's ordinary failure value rather than raising**, where the
+   caller already has a failure path to take.
+5. **Log an expiry at error level, not debug.** A timeout logged below the default level is an
+   invisible hang.
+6. **A retry loop around a blocking call needs a wall-clock deadline, not just an attempt count.**
+   `n` attempts over a call that can block is `n` times that block, not `n` times the sleep
+   interval. Pair the attempt budget with a monotonic deadline and stop on whichever comes first.
+   Inject the clock so tests drive elapsed time instead of waiting on it (§23).
+
+## Reads that can fail
+
+**A read that can fail must not overload its empty success value to report the failure.** "There
+is nothing there" and "I could not tell" are different facts, and a caller that cannot distinguish
+them acts on the first while holding only the second.
+
+- Give the failure **its own value** - a null alongside a real empty collection, or a third state
+  alongside a two-state answer.
+- Every caller answers that value by **preserving what it already believes**, never by treating it
+  as an observation.
+- **Name the non-answers as constants**, so a branch reads as a decision and a test can assert
+  *which* non-answer it got.
+- **Adding a timeout to such a read is the moment to check its return type**, because the bound is
+  what turns the conflation from lossy into dangerous: an expiry that used to be a rare error
+  becomes a routine outcome once the call is capped.
+- The counter-example that shows the rule's shape: a predicate whose false value cannot be
+  mistaken for a positive observation is correctly two-valued, and a third state there is noise.
+
+## Interface threads (§16)
+
+- Mutate interface-owned state **only on the interface thread**.
+- Cross into it via the framework's queued mechanism - never by touching interface objects from
+  a worker.
+- Never block the interface thread: no synchronous network calls, subprocess execution,
+  large-file I/O, sleeps, busy-waits, thread joins, or unbounded loops.
+- Keep worker-to-interface signal carriers owned by the object that will outlive the worker, so a
+  straggling completion cannot target a destroyed target.
+- A queued callback can arrive **after** its target has begun teardown. Guarding with a validity
+  check at the choke point hardens the common case, but the check-then-use gap remains, so it is
+  defense in depth and **not** the fix. The fix is ensuring the callback cannot arrive late: bind
+  the task's lifetime to the target's, and cancel on teardown.
+
+## Cancellation, timeouts, and shutdown
+
+1. **Everything that waits has a bounded timeout** - locks, queues, network calls, subprocesses,
+   futures (§20).
+2. **Cancellation propagates.** A cancelled parent cancels its children; a cancelled operation
+   releases its resources and does not partially apply its effect.
+3. **Cancellation is not failure.** Distinguish "cancelled" from "failed" in results and logs, or
+   shutdown will look like an outage.
+4. **Shut down gracefully:** stop accepting new work, drain or cancel in-flight work within a
+   deadline, flush buffers and logs, release resources, then exit. A hard deadline backstops the
+   drain so shutdown always terminates.
+5. **Idempotency** makes retry and recovery safe. Prefer operations that can be applied twice
+   without a different outcome; where that is impossible, use a deduplication key (§20).
+
+## Resource lifecycle (§20)
+
+Every resource - file handle, socket, connection, lock, cursor, transaction, subprocess,
+temporary file, watcher, subscription, timer - is released **deterministically**, on every path
+including the error path.
+
+1. **Use the language's scope-bound construct** for automatic release. A manual close on the
+   happy path only is a leak the first time an exception is thrown.
+2. **Ownership is explicit.** Exactly one owner closes a resource. A function that receives a
+   resource does not close it unless that is its documented contract.
+3. **Bound every pool**, and define what happens on exhaustion: wait with a timeout, or reject.
+   Never wait forever - that is how a pool leak becomes a total outage.
+4. **Return resources to the pool on the error path too.** Pool exhaustion under load is almost
+   always a missing release in an error branch.
+5. **Unsubscribe and cancel timers on teardown.** A live subscription keeps its target alive and
+   delivers events into a half-destroyed object.
+6. **Never leak a temporary file or directory.** Create it in a managed scope that removes it.
+
+### Ownership beats locking for a resource with a lifetime
+
+**Where a resource is shared across threads, prefer making one thread its sole owner over guarding
+it with a lock.** A lock makes concurrent access *safe*; single ownership makes it *impossible*,
+and only the second removes the whole family of check-then-act windows that no test can enumerate.
+
+Reach for it whenever the resource has a **lifetime as well as a value** - an operating-system
+handle, a descriptor, a connection, a subprocess. A lock protects the *value* while the hazard is
+the *lifetime*: a handle closed on one thread and used on another can land on an identifier the
+system has already recycled for something else entirely, which no amount of locking around the
+contents prevents.
+
+- The test is one sentence: **the thread that releases the resource is the only thread that uses
+  it.**
+- Everyone else gets a **submitting API** - append to a bounded queue, then wake the owner.
+- The direct API **refuses**, with a log, rather than silently redirecting, so a caller who forgets
+  is a logged no-op instead of an operation on something it does not own.
+- **Name the owning thread** in the owning type's documentation, and enumerate the operations that
+  belong to it.
+
+### Waking a blocked owner
+
+When a thread blocked on a wait primitive is woken by a token written to a self-pipe or event
+descriptor, **the token is only an interrupt; the authoritative state is the queue the producer
+appended to.**
+
+- Always append **under the lock**, *then* signal, and **always signal unconditionally**.
+- Let the woken thread drain the queue before blocking again.
+- A "buffer full" error on the signal is **benign** and is swallowed: an unread token already
+  guarantees the next wait returns.
+- Keep the signal path non-blocking at both ends so a poke can never block a producer.
+- The optimisation that looks free - "only signal if the queue was empty" - is exactly how a lost
+  wakeup is created, because the queue can be drained between the emptiness check and the decision
+  not to signal.
+- Prove the property with a test that fills the signal buffer to its error condition and then
+  asserts a subsequently queued item still arrives.
+
+### Joining a dedicated thread
+
+- **Never wait on a worker from the interface thread while it may still be inside a blocking
+  call** - that is precisely the freeze §16 forbids.
+- Join only where the loop has **provably ended** - the worker's own completion callback, which is
+  already back on the owning thread - and always with a **bounded** wait.
+- **If a join times out, keep the thread object referenced and move on.** Destroying a running
+  thread aborts the process, so leaking a detached thread is strictly the lesser evil.
+
+## Enforcing a ban mechanically
+
+Where a rule bans a specific construct - a shared global pool, a direct call on an owned resource,
+a forbidden import - **enforce it with a test that scans the source, not with review**. The
+coupling these rules replace is exactly the kind that grows back silently, one feature at a time,
+and review does not reliably catch a single reintroduced line. A failing test names the file and
+the line; a reviewer's memory does not.
+
+## Escalation - when a race looks unavoidable
+
+If a correct design still appears to require a race window, a lock-cycle risk, or hope that
+ordering works out:
+
+1. **Do not implement.**
+2. **Warn the user explicitly**: name the race or deadlock, what can go wrong, and why it appears
+   unavoidable.
+3. **Brainstorm alternatives**: serialize on one consumer, move ownership, version the state with
+   compare-and-swap, make handlers idempotent, cancel-previous, or accept a documented and
+   bounded staleness.
+4. Proceed only after an agreed approach, and record it in the package's `ARCHITECTURE.md`.
+
+## Verification
+
+- Cover concurrency-sensitive paths in tests where practical: ordering, double delivery,
+  cancellation and overlap, reconnection, shutdown mid-flight (§23).
+- Asynchronous work started by a test must not outlive it - run it inline or wait for it
+  deterministically ([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc)).
+- Stress-check any suspicion of flakiness: loop the affected tests, with caching disabled,
+  several times. Green **every** run, not once.
+- Document the concurrency model in the owning package's `ARCHITECTURE.md`, and record new
+  patterns in `CODE_STYLE.md` in the same change set (§3).
+
+## Checklist
+
+- [ ] Shared mutable state, its owner, and the completion ordering are identified and documented
+- [ ] The design eliminates shared mutable state where possible, rather than guarding it
+- [ ] Any lock has a documented, concrete global order and is never held across I/O or `await`
+- [ ] No check-then-act, read-modify-write, or hand-rolled lazy initialization; multi-call snapshot-transform-persist spans are serialized as a whole
+- [ ] Background work is on the right shape: a pool for work that ends, a dedicated thread for work that blocks as long as a feature is open
+- [ ] Every pool is partitioned, sized from its enumerated submitters with in-flight <= threads, and every number's derivation is written at the constant
+- [ ] Every guard set before a dispatch is released when the dispatch is refused
+- [ ] Periodic work coalesces rather than drops, releases its flags first in the result handler, and clears them on stop
+- [ ] Every blocking primitive has a named, derived timeout; retry loops carry a wall-clock deadline
+- [ ] A read that can fail reports failure distinctly from emptiness, and callers preserve prior belief on a non-answer
+- [ ] Resources with a lifetime have a single named owning thread; the direct API refuses rather than redirecting
+- [ ] Wakeup signals are unconditional and the queue is the authoritative state
+- [ ] Thread joins are bounded and never run on the interface thread while the worker may block
+- [ ] Every resource is released on every path, via a scope-bound construct, with one clear owner
+- [ ] Interface state is mutated only on the interface thread; no worker touches it directly
+- [ ] Any banned construct is enforced by a source-scanning test, not by review
+- [ ] Concurrency tests exist for ordering, overlap, and teardown; suspected flakes were stress-looped
+- [ ] `ARCHITECTURE.md` `## Concurrency` updated in the same change set

@@ -1,0 +1,168 @@
+---
+description: Commit, branch, and pull-request discipline - Conventional Commits, never commit or push unless asked, atomic change sets, and history hygiene
+alwaysApply: true
+---
+
+# Git and version control
+
+Extends master guidelines §10 (Conventional Commits, only when asked), §11 (ignore files), and
+§14 (commit and push order). This is a **single-repository** layout: one commit stream, one
+remote, no submodules.
+
+## The permission rule (absolute)
+
+**Never `git commit` or `git push` unless the user explicitly asks in the current request.**
+
+Finishing a feature, passing tests, ending a turn, or hearing "looks good", "great", "perfect",
+or "ship it" is **not** permission. Permission is per-request: authorization to commit one
+change does not carry to the next. When in doubt, leave the work uncommitted, say what is staged
+or modified, and ask.
+
+**Standing authorization during approved execution (commits only).** When the user authorizes
+execution of a plan or task list - approves a plan, or says "implement/build this" - that approval
+is the explicit ask this rule requires, for the **per-task commits** produced during that
+execution (the ordered sequence in the
+[`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)): commit each task without
+re-asking, until that execution is done. It never extends to **`git push`**, which always needs
+its own explicit request, and it does not carry beyond that execution.
+
+Also never, without an explicit and specific instruction:
+
+- force-push, or rewrite any history that has been pushed;
+- amend a commit that has already been pushed;
+- rebase, reset, or fast-forward a shared branch;
+- delete a branch, tag, or remote reference;
+- run `git clean`, or discard uncommitted work you did not create;
+- create or merge a pull request, or merge into the default branch.
+
+## What a commit must be
+
+A commit is a **logically complete, reviewable unit**. Each commit passes the style and format
+gate; the **task** it belongs to leaves the test suite green at its boundary (item 1).
+
+1. **The test suite passes at every task boundary.** Within a task, an intermediate commit may
+   leave the suite red - notably the `test:` commit that lands the failing tests first (§4,
+   [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)). The **task**, not each
+   individual commit, is the bisectable green unit; an abandoned, never-completed task is the
+   defect, not a red step inside a task still in progress. The **style and format gate still passes
+   on every commit** - the pre-commit hook enforces it and it is never allowed to go red.
+2. **Code, tests, and documentation travel together within a task.** A task's tests (`test:`),
+   implementation, issue records, and doc updates (`docs:`) are **separate commits in one ordered
+   sequence** ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)), not one
+   combined commit - but they all belong to the **same task**, and a task's docs are never deferred
+   to a *later* task. Every doc the task invalidates - `README.md`, root and nested
+   `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, an ADR,
+   `LAYOUT.md`, `DESIGN.md` - is updated within that task's sequence.
+3. **One concern per commit.** Do not mix a refactor with a behavior change, or a formatting
+   sweep with a fix. If a change needs "and" to describe it, it is probably two commits.
+4. **Never commit** generated output, dependency directories, local environment files, editor
+   state, OS noise, coverage artifacts, credentials, or the agent ledger (§11).
+5. **Review your own diff before committing.** `git diff --staged` catches debug output, stray
+   files, and accidental deletions that review will otherwise catch more expensively.
+6. **One document per documentation commit.** A `docs:` commit edits exactly one documentation
+   file. When a change touches several docs, each is its own commit - never combine two docs in one
+   commit ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
+
+## Commit messages
+
+[Conventional Commits](https://www.conventionalcommits.org/), one line of subject, optional body.
+
+```text
+<type>(<optional scope>): <imperative summary, lower case, no trailing period>
+
+<optional body: what changed and why, wrapped at 72 columns>
+<optional footer: BREAKING CHANGE: ..., or a reference to an issue or ADR>
+```
+
+| Type | Use for |
+|------|---------|
+| `feat` | A new user-visible capability |
+| `fix` | A bug fix |
+| `refactor` | A change that alters structure but not behavior |
+| `perf` | A change made for performance |
+| `test` | Adding or correcting tests only |
+| `docs` | Documentation only |
+| `build` | Build system, packaging, or dependency changes |
+| `ci` | Continuous integration configuration |
+| `chore` | Maintenance that fits nothing above |
+| `revert` | Reverting a previous commit |
+
+Rules:
+
+- The subject says **what the change does**, in the imperative: "add retry to the upload client",
+  not "added" or "adding".
+- **Subject length: 90 characters maximum, and shorter is better.** The `commit-msg` hook enforces
+  the ceiling. Treat roughly 50 as the target and 72 as the point to start asking whether the
+  commit is doing two things - the 90 is a hard stop for genuinely compound changes, not a budget
+  to spend. If a subject cannot fit, the usual cause is a commit that should be split (one concern
+  per commit, below); the second most common is detail that belongs in the body.
+- Explain **why** in the body when the reason is not obvious from the diff. The diff already
+  shows what changed; the message is where the reason lives.
+- A breaking change is marked with `!` after the type or scope, **and** a `BREAKING CHANGE:`
+  footer describing the migration.
+- **No emojis** anywhere in the message (§13).
+- No transcript noise: no "as requested", no tool or model attribution unless the user asks for
+  it.
+
+## Branches
+
+- The default branch is **protected**: no direct pushes, and changes land through a reviewed
+  pull request that passes CI.
+- Branch from the current default branch, and name it
+  `<type>/<short-kebab-description>` - for example `feat/device-presence-sweep`,
+  `fix/token-refresh-race`.
+- Keep branches short-lived. A long-running branch accumulates conflicts and hides work from CI.
+- Rebase or merge the default branch into your branch to resolve conflicts; never force-push a
+  branch someone else is working on.
+
+## Pull requests
+
+- **Small and single-purpose.** A reviewer's attention is finite; a large diff gets a shallower
+  review, not a longer one. Split mechanical changes (formatting, renames, moves) from
+  behavioral ones so the behavioral diff is readable.
+- Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md): what
+  changed, why, how it was verified, and what could break.
+- CI must be green before merge. A red pipeline is never merged "because it is unrelated" -
+  either it is related, or the pipeline is broken and that is its own fix.
+- Address every review comment explicitly: fix it, or say why not. Do not silently resolve a
+  thread.
+- The Definition of Done in [`CONTRIBUTING.md`](../../CONTRIBUTING.md) is the merge bar.
+
+## History hygiene
+
+- **Never rewrite published history.** If a bad commit is already pushed, fix it forward with a
+  new commit or a `revert`.
+- **Never commit a secret.** If one lands, treat it as compromised: rotate it first, then purge
+  it from history and force the rotation downstream
+  ([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
+- Keep the default branch's history readable: prefer a squash or a small tidy series over a
+  merge of 40 work-in-progress commits.
+- Tag releases with the version from [`CHANGELOG.md`](../../CHANGELOG.md), per
+  [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc).
+
+## Ignore files (§11)
+
+Maintain `.gitignore` - and `.dockerignore`, `.npmignore`, or the equivalent - as the project
+evolves. At minimum, ignore:
+
+```text
+# Build output and dependency directories
+# Local environment files (.env and variants), never .env.example
+# Editor and IDE state
+# OS noise
+# Test, coverage, and cache artifacts
+# The agent ledger directory (see 02-ledger-tracking.mdc)
+```
+
+`.env.example` is **always tracked**; `.env` is **never** tracked. Rule files under
+`.cursor/rules/` are **always tracked**; the ledger under `.cursor/ledger/` is **never** tracked.
+
+## Checklist before asking to commit
+
+- [ ] The user explicitly asked, in this request, to commit or push
+- [ ] The full test suite was run and passed at the task boundary (an intermediate `test:` commit is red by design), and the output was read
+- [ ] Every doc the change invalidated is updated in the same change set
+- [ ] `issues.md` reflects any issue introduced, changed, or (with confirmation) fixed
+- [ ] `TODO.md` and `CHANGELOG.md` updated where the change warrants it
+- [ ] The staged diff was reviewed: no secrets, no debug output, no stray or generated files
+- [ ] The message follows Conventional Commits, is in the imperative, and has no emojis

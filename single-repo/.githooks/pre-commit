@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+#
+# pre-commit - language-agnostic mechanical gate.
+#
+# Enforces the parts of the rules a machine can check reliably, so code review can spend its
+# attention on the parts it cannot: correctness, boundaries, tests, security, and docs.
+#
+# Checks (staged content only):
+#   1. No emojis anywhere                       (00-master-guidelines.mdc SS13)
+#   2. No committed secrets                     (14-security-and-secrets.mdc)
+#   3. No agent ledger staged                   (02-ledger-tracking.mdc)
+#   4. No environment file staged               (00-master-guidelines.mdc SS7, SS11)
+#   5. No trailing whitespace, no missing final newline
+#   6. Markdown: no tabs, no unicode arrows/curly quotes/ellipsis, no bare code fences
+#   7. No merge-conflict markers; warn on an oversized file
+#
+# Portability: POSIX-ish bash 3.2 (macOS default), no `mapfile`, no bash 4 features. Unicode
+# matching goes through `perl`, because BSD grep has no `-P`. If perl is unavailable, the unicode
+# checks are skipped with a warning rather than failing the commit.
+#
+# Install once per clone:  ./tools/install-git-hooks.sh
+# Bypass (deliberately, and rarely):  git commit --no-verify
+
+set -uo pipefail
+
+RED=''; YEL=''; RST=''
+if [ -t 2 ]; then RED=$'\033[31m'; YEL=$'\033[33m'; RST=$'\033[0m'; fi
+fail() { printf '%spre-commit: %s%s\n' "$RED" "$1" "$RST" >&2; }
+warn() { printf '%spre-commit: %s%s\n' "$YEL" "$1" "$RST" >&2; }
+
+STATUS=0
+HAVE_PERL=0
+command -v perl >/dev/null 2>&1 && HAVE_PERL=1
+[ "$HAVE_PERL" -eq 0 ] && warn "perl not found - skipping emoji and glyph checks"
+
+# Skip binaries and vendored trees. Extend for this project as needed.
+SKIP_RE='(^|/)(node_modules|vendor|dist|build|target|\.venv|venv|__pycache__|\.git)/|\.(png|jpe?g|gif|ico|svg|pdf|zip|gz|tgz|tar|jar|war|class|so|dylib|dll|exe|bin|woff2?|ttf|eot|mp4|mp3|lock)$'
+
+# Documents EXEMPT from the Markdown doc-style checks (tabs, glyphs, fences) - kept in step with
+# the "Exempt from this rule" list in .cursor/rules/03-doc-style.mdc. These are working material
+# and agent/tool scratch, not load-bearing documentation. They are still scanned for emojis,
+# secrets, whitespace, and conflict markers - only the doc-style checks are skipped.
+# Add this project's own scratch directories here rather than reformatting their contents.
+DOC_EXEMPT_RE='(^|/)(docs/(superpowers|plans|specs|scratch)|\.superpowers|\.aider[^/]*|\.cursor/ledger)(/|$)'
+
+# Staged files that still exist, newline-separated (bash 3.2 has no mapfile).
+STAGED="$(git diff --cached --name-only --diff-filter=ACMR)"
+[ -z "$STAGED" ] && exit 0
+
+is_binary() { git diff --cached --numstat -- "$1" | head -1 | grep -q '^-[[:space:]]*-'; }
+
+# Files worth scanning: staged, existing, not skipped, not binary.
+SCAN=""
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  printf '%s' "$f" | grep -qE "$SKIP_RE" && continue
+  [ -f "$f" ] || continue
+  is_binary "$f" && continue
+  SCAN="$SCAN$f
+"
+done <<EOF
+$STAGED
+EOF
+
+# ---- 1. Emojis --------------------------------------------------------------------------------
+# Pictographic characters and regional indicators. Deliberately excludes the em-dash and the
+# section sign, which the doc-style rule permits as prose punctuation.
+if [ "$HAVE_PERL" -eq 1 ]; then
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    case "$f" in *03-doc-style.mdc) continue ;; esac
+    hits="$(perl -CSD -ne 'print "$.: $_" if /[\p{Extended_Pictographic}\x{1F1E6}-\x{1F1FF}\x{FE0F}]/' "$f" 2>/dev/null | head -3)"
+    if [ -n "$hits" ]; then
+      fail "emoji found (rule: no emojis anywhere): $f"
+      printf '%s\n' "$hits" | sed 's/^/    /' >&2
+      STATUS=1
+    fi
+  done <<EOF
+$SCAN
+EOF
+fi
+
+# ---- 2. Secrets -------------------------------------------------------------------------------
+# High-signal patterns only: a noisy gate gets bypassed, which is worse than no gate.
+read -r -d '' SECRET_PL <<'PERL' || true
+my @re = (
+  qr/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  qr/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+  qr/\bgh[pousr]_[A-Za-z0-9]{36,}\b/,
+  qr/\bgithub_pat_[A-Za-z0-9_]{22,}\b/,
+  qr/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
+  qr/\bsk-(?:ant-)?[A-Za-z0-9_-]{24,}\b/,
+  qr/\bAIza[0-9A-Za-z_-]{35}\b/,
+  qr/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./,
+  qr/(?i)(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*["'][^"'\s]{12,}["']/,
+);
+while (<>) {
+  for my $r (@re) { if (/$r/) { print "$.: $_"; last; } }
+}
+PERL
+
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  if [ "$HAVE_PERL" -eq 1 ]; then
+    # `-e`, not `-ne`: the script supplies its own `while (<>)` loop. With `-n`, perl would wrap
+    # it in a second one and the outer loop would swallow the first line unscanned.
+    hits="$(perl -e "$SECRET_PL" "$f" 2>/dev/null | head -3)"
+  else
+    hits="$(grep -nE '^-+BEGIN [A-Z ]*PRIVATE KEY-+|(AKIA|ASIA)[0-9A-Z]{16}' "$f" 2>/dev/null | head -3)"
+  fi
+  if [ -n "$hits" ]; then
+    fail "possible secret detected - if it is real, ROTATE it; unstaging is not enough: $f"
+    printf '%s\n' "$hits" | sed 's/^/    /' >&2
+    STATUS=1
+  fi
+done <<EOF
+$SCAN
+EOF
+
+# ---- 3. Agent ledger --------------------------------------------------------------------------
+while IFS= read -r f; do
+  case "$f" in
+    .cursor/ledger/*)
+      fail "the agent ledger is gitignored and must never be committed: $f"
+      STATUS=1
+      ;;
+  esac
+done <<EOF
+$STAGED
+EOF
+
+# ---- 4. Environment files ---------------------------------------------------------------------
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$(basename "$f")" in
+    .env|.env.local|.env.production|.env.development|.env.*.local)
+      fail "environment file must not be committed (only .env.example is tracked): $f"
+      STATUS=1
+      ;;
+  esac
+done <<EOF
+$STAGED
+EOF
+
+# ---- 5. Whitespace hygiene --------------------------------------------------------------------
+if ! git diff --cached --check; then
+  fail "trailing whitespace or a whitespace error in the staged diff"
+  STATUS=1
+fi
+
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  [ -s "$f" ] || continue
+  if [ "$(tail -c1 "$f" | wc -l | tr -d ' ')" -eq 0 ]; then
+    fail "file does not end with a newline: $f"
+    STATUS=1
+  fi
+done <<EOF
+$SCAN
+EOF
+
+# ---- 6. Markdown doc-style --------------------------------------------------------------------
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in
+    *.md|*.mdc) ;;
+    *) continue ;;
+  esac
+  # The doc-style rule file itself quotes the banned glyphs in order to define them.
+  case "$f" in *03-doc-style.mdc) continue ;; esac
+  # Scratch and spec docs are exempt from doc-style (see DOC_EXEMPT_RE above).
+  printf '%s' "$f" | grep -qE "$DOC_EXEMPT_RE" && continue
+
+  hits="$(grep -n "$(printf '\t')" "$f" 2>/dev/null | head -3)"
+  if [ -n "$hits" ]; then
+    fail "tab in Markdown (indent with spaces): $f"
+    printf '%s\n' "$hits" | sed 's/^/    /' >&2
+    STATUS=1
+  fi
+
+  if [ "$HAVE_PERL" -eq 1 ]; then
+    # Curly quotes, unicode arrows, single-character ellipsis. The em-dash and section sign are
+    # permitted and deliberately absent from this class.
+    hits="$(perl -CSD -ne 'print "$.: $_" if /[\x{2018}\x{2019}\x{201C}\x{201D}\x{2026}\x{2190}-\x{21FF}\x{27F5}-\x{27FF}]/' "$f" 2>/dev/null | head -3)"
+    if [ -n "$hits" ]; then
+      fail "non-ASCII glyph - use -> <-> straight quotes and ...: $f"
+      printf '%s\n' "$hits" | sed 's/^/    /' >&2
+      STATUS=1
+    fi
+  fi
+
+  # Opening fence with no language tag (counts fences, so closers are not flagged).
+  hits="$(awk '
+      /^[[:space:]]*```/ {
+        n++
+        if (n % 2 == 1) {
+          line = $0
+          sub(/^[[:space:]]*```/, "", line)
+          gsub(/[[:space:]]/, "", line)
+          if (line == "") print NR ": bare code fence"
+        }
+      }' "$f" 2>/dev/null | head -3)"
+  if [ -n "$hits" ]; then
+    fail "untagged code fence - use bash, json, text, python, ...: $f"
+    printf '%s\n' "$hits" | sed 's/^/    /' >&2
+    STATUS=1
+  fi
+done <<EOF
+$SCAN
+EOF
+
+# ---- 7. Conflict markers and file size --------------------------------------------------------
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  if grep -nE '^(<<<<<<< |=======$|>>>>>>> )' "$f" >/dev/null 2>&1; then
+    fail "merge conflict marker left in: $f"
+    STATUS=1
+  fi
+  size="$(wc -c < "$f" | tr -d ' ')"
+  if [ "$size" -gt 1048576 ]; then
+    warn "large file staged ($((size / 1024)) KiB): $f - is this meant to be in git?"
+  fi
+done <<EOF
+$SCAN
+EOF
+
+if [ "$STATUS" -ne 0 ]; then
+  printf '\n%spre-commit: commit rejected. Fix the above, or use --no-verify deliberately.%s\n' "$RED" "$RST" >&2
+fi
+
+exit "$STATUS"

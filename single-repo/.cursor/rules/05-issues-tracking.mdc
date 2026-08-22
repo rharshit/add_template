@@ -1,0 +1,151 @@
+---
+description: Keep issues.md a living register of known defects and risks; document new issues with proposed fixes, keep them current, and remove a fixed issue only after user confirmation
+alwaysApply: true
+---
+
+# `issues.md` discipline (living issue register)
+
+This repository keeps an [`issues.md`](../../issues.md) at its root: a **living register** of
+currently-known defects and risks that are **not yet fixed** - bugs, races, lifecycle hazards,
+security and trust concerns, packaging traps, performance cliffs, anti-patterns.
+
+It is **not a changelog and not a history**. A fixed issue **leaves** the file; it is not marked
+"done" and kept. Aligns with master guidelines §1 (ask first), §2 and §5 (docs in sync), and §10
+(commit only when asked).
+
+The register complements, and does not replace, the project's issue tracker. `issues.md` is the
+in-repository, review-visible record that travels with the code and is diffed alongside it, so a
+reviewer sees in one place what this tree currently knows to be wrong.
+
+## What belongs here
+
+Any defect or risk that is real, understood well enough to describe precisely, and **not being
+fixed in the current change**. That explicitly includes:
+
+- a problem a change knowingly introduces or leaves behind;
+- a hazard surfaced by a review, audit, or incident;
+- a latent issue that is not yet reachable but will become reachable;
+- a known limitation of a deliberate trade-off.
+
+It does **not** include: feature requests or planned work, which belong in
+[`TODO.md`](../../TODO.md); issues already fixed; or vague unease with no described failure mode.
+
+## Keep it updated in the same change set
+
+Whenever a change introduces, resolves, or alters the state of an issue, update `issues.md` in
+the **same change set** as the code - the same discipline §2 and §5 apply to `README.md`,
+`ARCHITECTURE.md`, `CODE_STYLE.md`, and `TODO.md`.
+
+1. **New issue identified but not fixed** - a change, review, or audit surfaces a defect or risk
+   that is not being fixed now: **add it** with a full entry in the format below. Never leave a
+   known unfixed issue undocumented.
+2. **State of an existing issue changed** - severity, reachability, blast radius, evidence, or
+   scope moved: **update the entry** to match reality, including its proposed fixes.
+3. **Proposed fixes must stay current** - for any new issue, or any issue whose state changed,
+   reassess the options. Remove or correct a fix that no longer applies; add a newly available
+   one. Every option states its trade-offs.
+4. **No known solution** - if no fix has been found or investigated, do **not** leave the
+   solution section blank or omit it. State it explicitly:
+   `Solution options: none yet - needs investigation`, so it is unmistakably an open item to
+   research rather than an oversight.
+
+**Per-task commit structure ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).**
+When a task surfaces issues, they land as their own commits within that task's sequence, separate
+from the implementation: an issue you **resolve** is its own `fix:` commit; an issue you **do not
+resolve** is recorded here in the correct-level `issues.md` as its own `docs:` commit. Recording an
+unresolved issue and fixing a resolved one are never the same commit, and neither is folded into
+the implementation commit.
+
+## Removing an issue - confirm with the user first
+
+When a change fixes an issue, the entry must be **removed**, because the register holds only
+open issues. Removal requires **explicit user confirmation**:
+
+- Do **not** silently delete an entry as part of the fix.
+- Surface it: state which issue the change fixes, show the evidence that it is resolved - the
+  code change plus, per §4, the test that now covers it - and **ask the user to confirm**.
+- Only after the user confirms, remove the entry, in the same change set as the fix.
+- If the user does not confirm, leave the entry in place, optionally noting that a fix is
+  proposed or in review.
+
+## Entry format
+
+Each issue is a section with a **stable ID**. Do not renumber existing IDs when adding or
+removing others - a stale reference to `R-07` in a commit message or review comment must keep
+resolving. The two bullet fields come first, then the narrative fields render as **bold run-in
+lead-ins**, not `###` headings, in this order:
+
+- **ID and title** - the section heading: a short stable identifier plus a one-line title.
+- **Severity:** - exactly one of `critical`, `high`, `medium`, `low`. No qualifiers in this
+  value; reachability and latency nuance go in `Status:`.
+- **Status:** - for example `confirmed`, `confirmed-with-adjustment`, plus the reachability
+  nuance (`latent`, `not-yet-reachable`) where relevant.
+- **What it is.** - a precise, self-contained description of the defect or risk. A reader who
+  has never seen the code should understand the failure mode.
+- **Evidence.** - `file:line` references that ground the claim, plus the contract, log, or
+  reproduction that demonstrates it.
+- **Solution options.** - all viable fixes, best first, each with its trade-offs; or the explicit
+  `none yet - needs investigation` marker from rule 4.
+
+Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
+`**Refinements.**`) and a trailing `Recommended:` line are allowed after the narrative fields.
+
+### Severity
+
+| Severity | Means |
+|----------|-------|
+| `critical` | Data loss, security breach, or total unavailability; reachable now |
+| `high` | Incorrect behavior on a main path, or a security or concurrency hazard with a plausible trigger |
+| `medium` | Incorrect or fragile behavior on a secondary path, or a hazard needing an unlikely trigger |
+| `low` | Cosmetic, hygiene, or a risk with negligible blast radius |
+
+### Conventions
+
+- **ID scheme.** Pick one prefix for this repository, declared at the top of `issues.md`, and use
+  it consistently - for example `R-01`, `R-02`. When an issue migrates from another register,
+  preserve traceability as `X-NN (was <old-id>)`.
+- **Entry order.** Order entries by **severity descending** - `critical`, `high`, `medium`,
+  `low` - and by **ID ascending** within the same severity. Re-sort on every change that adds an
+  entry or changes a severity, in the same change set.
+- **Navigation.** Above roughly 8 open entries, group them under `## High`, `## Medium`, and
+  `## Low` severity bands, demote entries to `###`, and add a top-of-file `Contents:` anchor
+  list. Smaller registers stay flat with one `##` per entry. Bands carry the primary severity
+  sort; the ID-ascending tie-break still applies within a band.
+- **Summary table.** Keep a short summary table at the end, in the **same row order** as the
+  entries, with columns `ID | Title | Severity`. Code tokens in it are backticked as anywhere
+  else.
+- **Empty register.** A register with no open issues keeps an `## Open issues` section with an
+  explicit line stating that none are tracked, plus a placeholder summary row with em-dash cells.
+  Never delete the structure.
+
+## Example entry
+
+```markdown
+## R-03 - Config cache is rebuilt concurrently on first access
+
+**Severity:** high
+**Status:** confirmed, reachable under concurrent startup
+
+**What it is.** The lazy initializer checks for an empty cache and populates it without
+holding a lock, so two callers arriving together both build the map and the second
+overwrites the first. Any handle obtained from the discarded map is then orphaned.
+
+**Evidence.** `src/config/registry.ts:44-58`; reproduced by starting two request handlers
+before the first completes (`tests/config/registry_race_test.ts:31`).
+
+**Solution options.**
+1. Replace the lazy check with the platform's guaranteed-once initializer. Removes the race
+   entirely; slightly earlier initialization cost. Recommended.
+2. Guard the build with a lock. Correct, but holds a lock across file I/O, which §15 forbids.
+3. Build eagerly at startup. Simplest, but pays the cost even when the cache is never used.
+```
+
+## Checklist (any change that touches issue state)
+
+- [ ] New unfixed issues from this change are documented with a full entry
+- [ ] State changes (severity, reachability, scope, evidence) are reflected in the entry
+- [ ] Proposed fixes reassessed and current; `none yet - needs investigation` where no fix exists
+- [ ] A fixed issue's entry removed **only** after explicit user confirmation, with resolution evidence shown
+- [ ] Entries and, if banded, the `Contents:` list re-sorted: severity descending, ID ascending
+- [ ] Summary table updated and in the same order as the entries
+- [ ] `issues.md` updated in the same change set as the code

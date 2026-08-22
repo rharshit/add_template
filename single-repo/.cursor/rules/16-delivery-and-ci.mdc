@@ -1,0 +1,136 @@
+---
+description: Apply when changing CI, releasing, versioning, migrating data, or defining the review and merge bar - pipeline gates, SemVer, changelog, rollback, and deprecation
+alwaysApply: false
+---
+
+# Delivery, CI, and change management
+
+Extends master guidelines §22. Read this before changing the pipeline, cutting a release, writing
+a migration, or defining what "done" means.
+
+## The pipeline is the gate
+
+CI runs **the same commands a developer runs locally**. If the pipeline needs a special
+invocation, the local workflow is wrong, not the pipeline.
+
+Required stages, in order - each one fails fast:
+
+| Stage | Checks | Why this order |
+|-------|--------|----------------|
+| Format | Formatting is canonical | Cheapest; removes diff noise from review |
+| Lint | Static analysis, style rules | Catches classes of defect before tests |
+| Type check | Static types, where the language has them | Catches contract breakage cheaply |
+| Test | Full suite, with coverage | The correctness gate |
+| Security | Dependency vulnerabilities, secret scan, static analysis | Never optional |
+| Build | Produce the real artifact | Proves it ships |
+
+Rules:
+
+1. **A red pipeline blocks merge.** No exceptions, and never "it is unrelated" - either it is
+   related, or the pipeline is broken and fixing it is the priority.
+2. **No manual step between merge and a reproducible artifact.**
+3. **The pipeline is pinned** (§21): actions, images, and tools by exact version or digest.
+4. **It must be fast enough to be run**, and it must not be flaky. A pipeline people learn to
+   re-run is a pipeline that no longer gates anything (§23).
+5. **Cache deliberately**, and never let the cache hide a broken dependency resolution.
+6. **Fail on new warnings** for categories the project has decided to keep clean, rather than
+   accumulating them.
+
+## Branch protection and review
+
+- The default branch takes no direct pushes; changes land through a reviewed pull request that
+  passes CI.
+- **Pull requests stay small and single-purpose.** Reviewer attention is finite: a large diff
+  gets a shallower review, not a longer one. Split mechanical changes - formatting, renames,
+  moves - from behavioral ones so the behavioral diff is readable.
+- Every review comment gets an explicit response: fixed, or a reason it was not.
+- Review for correctness, boundaries, tests, security, and documentation - not style, which the
+  formatter and linter already settled.
+
+### Definition of Done
+
+A change is done when **all** of the following are true. This is the merge bar, and it is
+restated in [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
+
+- [ ] Tests were written first, seen failing, and now pass - positive, negative, and exception cases (§4)
+- [ ] The full suite passes locally and in CI, and the output was read
+- [ ] Lint, format, type check, and security scan are clean
+- [ ] Every doc the change invalidated is updated in the same change set (§2, §5)
+- [ ] `issues.md` reflects any issue introduced, changed, or - with user confirmation - fixed
+- [ ] `TODO.md` reflects the task state; `CHANGELOG.md` records any user-visible change
+- [ ] An ADR exists if the change made a decision meeting the ADR bar
+- [ ] No secret, debug output, dead code, or commented-out block was introduced
+- [ ] Backward compatibility was assessed; breaking changes follow the deprecation policy (§17)
+- [ ] Rollback is possible, and the plan is stated if it is not trivial
+
+## Versioning and changelog
+
+**[Semantic Versioning](https://semver.org/):** `MAJOR.MINOR.PATCH`.
+
+- **MAJOR** - a breaking change to any public contract (§17).
+- **MINOR** - backward-compatible new capability.
+- **PATCH** - backward-compatible fix.
+
+Before 1.0, breaking changes are expected but still announced. Once a version is published, it is
+**immutable** - never re-tag or republish; release a new version.
+
+**[`CHANGELOG.md`](../../CHANGELOG.md)** follows Keep a Changelog: an `## [Unreleased]` section at
+the top, then one section per released version, newest first, with `### Added`, `### Changed`,
+`### Deprecated`, `### Removed`, `### Fixed`, `### Security` as needed.
+
+- Update it in the **same change set** as the change it describes, under `## [Unreleased]`.
+- Write it for the **user of the software**, not the reader of the diff. "Fixed a crash when the
+  device list refreshed during reconnect" - not "refactored the reconnect handler".
+- Every breaking change is called out explicitly, with the migration.
+- Releasing means moving `## [Unreleased]` to a version heading and tagging that commit.
+
+## Releasing
+
+1. **Release from the default branch**, from a commit CI has fully passed.
+2. **Tag the release** with the version, and build the artifact from that tag.
+3. **The artifact is built once** and promoted through environments unchanged. Never rebuild per
+   environment - that is a different artifact.
+4. **Configuration varies per environment; the artifact does not** (§7).
+5. **Every release has a rollback plan decided before it ships.** If rollback is not possible -
+   an irreversible migration, a one-way external effect - that is a §1 decision to raise
+   explicitly, not a detail to discover during an incident.
+6. **Prefer progressive rollout** where the platform supports it, with a defined signal for
+   proceeding or aborting.
+7. **Verify after release**, not only before: confirm health, error rate, and the specific
+   behavior the release changed.
+
+## Migrations
+
+Any change to a persisted schema or stored data:
+
+1. **Is versioned, ordered, and applied by tooling**, never by hand on a live system.
+2. **Is forward-only.** Do not edit a migration that has run anywhere; add a new one.
+3. **Is reversible** where possible, with the reverse tested. Where it is genuinely irreversible
+   (a destructive drop, a lossy transform), say so explicitly and require confirmation.
+4. **Deploys independently of the code that needs it**, using expand-migrate-contract: add the
+   new structure, deploy code that writes both and reads the new, backfill, verify, then remove
+   the old. Each step is separately deployable and separately reversible.
+5. **Never assumes an empty or small table.** A migration that locks a large table is an outage;
+   batch it.
+6. **Has a verified backup** before anything destructive, and a tested restore path.
+
+## Deprecation
+
+Never remove a public capability without a deprecation cycle:
+
+1. **Announce** in `CHANGELOG.md` and the relevant documentation.
+2. **Provide the replacement** and a concrete migration path.
+3. **Warn on use** of the deprecated path, at runtime or build time.
+4. **Keep both working** for a stated window.
+5. **Remove**, in a MAJOR release, recorded as a breaking change.
+
+## Checklist
+
+- [ ] CI runs the same commands as local development, pinned, and passes on this change
+- [ ] The change is small, single-purpose, and separates mechanical from behavioral edits
+- [ ] Every item in the Definition of Done is satisfied
+- [ ] `CHANGELOG.md` updated under `## [Unreleased]`, written for the user
+- [ ] Version impact classified as MAJOR, MINOR, or PATCH
+- [ ] Any migration is versioned, forward-only, independently deployable, and batched for size
+- [ ] Rollback is possible, or the irreversibility was raised explicitly
+- [ ] Removals went through announce, replace, warn, wait, remove

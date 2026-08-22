@@ -1,0 +1,197 @@
+---
+description: Maintain a private, per-prompt task ledger with cached outputs so work can resume exactly where it left off on "continue"; never commit the ledger
+alwaysApply: true
+---
+
+# Per-prompt task ledger (required, every prompt)
+
+For **every single user prompt**, before doing any work, create a ledger listing the full
+workflow and every task the prompt will require, and keep it updated as work happens. It is
+scaffolding for the agent, readable by the user; it is **never** part of the product and
+**never** committed or pushed.
+
+## Enforcement (not optional)
+
+A `UserPromptSubmit` hook - [`.claude/hooks/prompt-guard.sh`](../../.claude/hooks/prompt-guard.sh),
+registered in [`.claude/settings.json`](../../.claude/settings.json) - runs on **every** prompt
+and injects this protocol (create-if-absent, resume-if-present) into the agent's context, so
+compliance does not depend on the agent noticing this file. That single guard also injects the
+task-execution-workflow directive ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)):
+one hook, both enforcements.
+
+It applies to every prompt, including short or single-step ones - create a minimal one-task
+ledger then, never skip it as "too small". The hook detects state and instructs; the agent still
+writes and maintains the ledger. If the hook does not fire, this rule stands on its own and must
+still be followed.
+
+Agents other than Claude Code have no equivalent hook: for them this file **is** the enforcement,
+and it is listed first in [`AGENTS.md`](../../AGENTS.md) for that reason.
+
+## Location
+
+`.cursor/ledger/` at the repository root. This path is **gitignored** and must stay that way -
+never `git add` anything under it.
+
+- `.cursor/ledger/current.md` - the active ledger for the in-progress prompt.
+- `.cursor/ledger/outputs/<task-id>.md` - the saved output of each completed task, one file per
+  task, named by the task's ledger ID so it can be read back directly. Use `.txt`, `.json`, or
+  another extension when that payload fits better.
+
+Only one ledger is active at a time. Starting a prompt that is **not** a continuation
+**replaces** `current.md`, after the previous session's cleanup has run.
+
+## Ledger format
+
+```markdown
+# Ledger: <one-line imperative description of the prompt>
+
+Started: <when this ledger was created, in relative terms - no fabricated timestamps>
+
+Context:                      # optional; short factual bullets (constraints, prior state, goal)
+- <one bullet each>
+
+## Tasks
+
+- [T1] status: completed | result: pass — <concise imperative title>
+    <fuller description of the task; indented; optional when the title says it all>
+    output: .cursor/ledger/outputs/T1.md - <one-line result summary>
+- [T2] status: started — <concise imperative title>
+    <fuller description>
+    output: (none yet)
+- [T3] status: yet-to-start — <concise imperative title>
+    output: (none yet)
+```
+
+Each task line reads `- [T<n>] status: <status>[ | result: <result>] — <title>`, with the fuller
+description and the `output:` line indented beneath it, so the scannable head of every line runs
+`id` -> `status` -> `result` -> `title`.
+
+- **`status:`** - the lifecycle state, always present - is exactly one of `yet-to-start`,
+  `started`, `completed`, `error`.
+- **`| result: <result>`** - the verdict - is added **only once a verdict exists**, and is one of
+  `pass`, `fail`, `blocked`. Omit the whole ` | result: ...` segment while a task is `yet-to-start`
+  or in flight with no verdict yet. `blocked` pairs with `started` or `error` (a blocked task is
+  never `completed`).
+
+### Rules for the ledger body
+
+1. **Write the plan before acting.** Break the prompt into concrete ordered tasks before
+   executing the first one. If the shape of the work only becomes clear partway through, append
+   newly discovered tasks as soon as they are known - never absorb them silently into "current
+   work".
+2. **Update status as you go**, not in a batch at the end. The moment a task is identified, add
+   it; flip it to `started` immediately before working on it, and to `completed` or `error`
+   immediately after. The ledger reflects reality at all times, never a plan you intend to catch
+   up on.
+3. **On `completed`**, write the task's real, **detailed** output to
+   `.cursor/ledger/outputs/<task-id>.md` - detailed enough that a fresh run reading only the
+   ledger plus outputs knows exactly what was done and can reuse it without re-deriving it -
+   record that path next to the task, and **verify the file was actually written**. Flip to
+   `completed` **only after** that verification. A task whose output is missing or incomplete is
+   **not** completed, however much of the work ran.
+4. **On `error`**, record what actually failed and why - the real error, not a guess - and stop
+   rather than pushing past a failed dependency, unless the failure is genuinely isolated from
+   the remaining tasks.
+
+## Documentation style
+
+The ledger, its task entries, and its output files follow one consistent style, so an interrupted
+run resumes cleanly and the ledger stays skimmable. This is the ledger's **own** style:
+[`03-doc-style.mdc`](03-doc-style.mdc) does **not** govern it, since it is gitignored scaffolding
+outside that rule's scope.
+
+**Task entries** in `## Tasks`:
+
+- **ID** `T<n>`, monotonic from `T1`, **never reused or renumbered**. Append newly discovered
+  tasks at the end as they arise. If execution order differs from ledger order, state the order
+  explicitly rather than renumbering.
+- **`status:` / `result:`**: the tag line leads with `status: <lifecycle>`, then adds ` | result:
+  <verdict>` once a verdict exists (values as above), so state and outcome read at the very start
+  of the line.
+- **Title**: a concise imperative naming the deliverable ("Write X", "Verify Y against the code"),
+  not a vague area, on the tag line after the ` — `.
+- **Description**: the fuller what/how of the task, indented on the line(s) below the tag line;
+  keep it terse, and omit it when the title already says everything.
+- **`output:` line**: indented beneath the task; `(none yet)` until `completed`; then the
+  `outputs/<task-id>.md` path followed by a one-line result summary after ` - `, so the ledger
+  alone is skimmable.
+
+**Output files** follow this template:
+
+```markdown
+# <task-id> - <task title>
+
+<optional one line: what this task was>
+
+## What was done
+- <concrete steps and decisions>
+
+## Result / evidence
+- <the actual outcome: values, `file:line`, command output, PASS/FAIL, links>
+
+## Notes / follow-ups
+- <deferrals, caveats, anything a resume or the next task needs; omit if none>
+```
+
+The `## What was done` / `## Result / evidence` spine is the default for action and verification
+tasks. A small task may collapse to the title plus a few bullets. An output that is itself a
+reference artifact - a spec, an inventory, a design - may use its own role-appropriate `##`
+sections. In every case it keeps the `# <task-id> - <title>` heading and must be detailed enough
+to satisfy rule 3.
+
+**Markdown conventions** for the ledger, task entries, and outputs alike:
+
+- No emojis anywhere.
+- ASCII glyphs: arrows `->` and `<->`, straight quotes, `...` ellipsis. The em-dash is allowed as
+  prose punctuation.
+- Backticks for paths, filenames, identifiers, commands, and task IDs.
+- Plain, terse, factual - it is scaffolding, not prose. No filler.
+- Spaces not tabs; end each file with a single trailing newline.
+
+## Resuming on "continue"
+
+When the user says "continue", or clearly means to resume interrupted work (network failure,
+usage limit, cut off mid-run):
+
+1. Read `.cursor/ledger/current.md` and every file under `.cursor/ledger/outputs/` in full.
+2. Do **not** re-run any task already `completed` - but first **verify its saved output exists
+   and is complete**, then reuse it directly. A `completed` task with a missing or incomplete
+   output is treated as not done and redone; the status was set optimistically.
+3. Resume from the first task that is `started` (interrupted in flight) or `yet-to-start`, in
+   the stated execution order.
+4. Keep updating the same ledger in place. Do not start a fresh one for a continuation.
+5. If the new prompt is a genuinely **different, unrelated** task, the prior session's cleanup
+   was missed: verify that work is truly complete, then replace `current.md` with a fresh ledger
+   and clear stale outputs.
+
+## Session completion and cleanup
+
+A prompt is **complete** only when every task in the ledger has status `completed` - no
+`yet-to-start`, `started`, or `error` remaining. Do not declare the work finished, hand back as
+"done", or stop tracking while any task is outstanding.
+
+Once every task is verified `completed`:
+
+1. Confirm the ledger and the task list agree - nothing left implicit or untracked.
+2. Delete `.cursor/ledger/current.md` and everything under `.cursor/ledger/outputs/`.
+3. Start the next prompt with a clean `.cursor/ledger/`.
+4. **Only after** steps 1 to 3 have actually happened - the deletes were really run, not assumed
+   - print a short closing message confirming it:
+
+   ```text
+   Ledger cleared, outputs cleared, all tasks completed.
+   ```
+
+   This message is the **last** thing in the turn. Never print it, or anything like it, before
+   the deletion has actually been performed: it reports a completed, verified action, not an
+   intention. If any task is not genuinely `completed`, or the delete is skipped or deferred, do
+   not print it - say what is still outstanding instead.
+
+If a session ends with unresolved `error` tasks, **do not delete the ledger** - it is exactly
+what "continue" reads on the next turn, and the closing message must not be printed.
+
+## Git hygiene
+
+`.cursor/ledger/` must be present in the repository root `.gitignore`. Never stage, commit, or
+push anything under it, including accidentally via a broad `git add`. If it ever appears in
+`git status` as trackable, that is a bug in this setup: fix `.gitignore`, not the workflow.
