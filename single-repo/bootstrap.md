@@ -1,0 +1,49 @@
+# Bootstrap
+
+This file guides the **first prompt** on a freshly-seeded, not-yet-initialized project - the state
+where the rules and docs still contain `<PLACEHOLDER>` values. Work through it once, then delete it:
+a bootstrapped project has no `bootstrap.md`.
+
+An agent that opens a project and finds unreplaced `<PLACEHOLDER>` markers is in the **bootstrapping
+state**. Choosing the stack is a `§1` decision - it is architectural and expensive to reverse - so
+**ask the user before choosing one**, then initialize.
+
+## Before touching code
+
+1. **Confirm the stack.** Ask the user for the language(s), framework(s), and versions; the
+   application kind (backend, frontend, desktop, mobile, CLI, library, service); and whether it has
+   a user interface - that gates the `20`/`21`/`22` interface rules and `LAYOUT.md` / `DESIGN.md`.
+   Do not guess.
+2. **Confirm the project identity.** Name, one-line purpose and who it serves, remote URL, and
+   default branch.
+
+## Initialize, one task per commit
+
+Each step below is its own task and its own commit - the task-execution workflow still applies
+([`.cursor/rules/07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc)):
+
+1. **Fill `.cursor/rules/00-master-guidelines.mdc` `## Repository shape`** - replace every
+   `<PLACEHOLDER>` with the confirmed facts, and delete the repository-shape note that does not
+   apply.
+2. **Fill [`README.md`](README.md)** - what the project is, the stack with versions, the sibling-doc
+   links directly under the purpose statement, and a role-neutral `## Status` section.
+3. **Fill [`CODE_STYLE.md`](CODE_STYLE.md) `## Toolchain and environment`** - the concrete language,
+   manifest, and the run / test / lint / format / type-check commands, plus the strict-mode
+   type-checker tool and flags.
+4. **Fill [`SETUP.md`](SETUP.md)** - prerequisites with versions, environment creation, install,
+   configure from `.env.example`, the **verify** command, everyday commands, and troubleshooting -
+   and actually run each command on a clean checkout before writing it down.
+5. **Fill the root [`ARCHITECTURE.md`](ARCHITECTURE.md)** - the intended module layout, and, if the
+   system talks to anything, its `## System topology` and `## Communication`.
+6. **Create the isolated environment** and install dependencies the way `SETUP.md` now says; pin the
+   toolchain and commit the lockfile.
+7. **Prove it runs** - the `SETUP.md` verification command passes, and its output was read (§26,
+   evidence before completion claims).
+8. **Delete this file** (`bootstrap.md`) - the project is initialized.
+
+## What stays
+
+The rules in [`.cursor/rules/`](.cursor/rules/), the empty registers ([`TODO.md`](TODO.md),
+[`issues.md`](issues.md), [`CHANGELOG.md`](CHANGELOG.md)), and the agent indexes
+([`CLAUDE.md`](CLAUDE.md), [`AGENTS.md`](AGENTS.md)) all stay - they are how the project runs from
+here. Only `bootstrap.md` is removed once bootstrapping is done.

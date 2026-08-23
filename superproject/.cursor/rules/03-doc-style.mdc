@@ -32,6 +32,7 @@ document belongs to is not a matter of taste; it is the rule.
 | `LAYOUT.md`, `DESIGN.md` | - | Interface products only |
 | `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section restating the root rules |
 | `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Inherited; a product repo may add its own |
+| `bootstrap.md` | First-prompt workspace-initialization guide; deleted once bootstrapped | Per product: first-prompt product initialization; deleted once bootstrapped |
 
 Every file in this table follows the format below.
 
@@ -160,7 +161,11 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc). H1 `# Security policy`; then
   `## Reporting a vulnerability` (the private channel and what to include), `## Supported versions`
   (a version / supported table), `## Handling a leaked secret`, and `## Scope` (what is in and out
-  of scope). It lives at the workspace root for the whole system; a product's is optional and
+  of scope).
+- **`bootstrap.md`** - the first-prompt initialization guide (§26,
+  [`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc)); present only until
+  the project (or product) is initialized, then **deleted**. H1 `# Bootstrap`; a short purpose line;
+  then `## Before touching code`, `## Initialize, one task per commit`, and `## What stays`. It lives at the workspace root for the whole system; a product's is optional and
   usually links to root.
 
 ## Markdown style

@@ -604,6 +604,10 @@ A newcomer - human or agent - must get from a fresh clone to a passing test suit
    [`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc).
 6. Maintain the per-prompt agent ledger described in
    [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc), and keep its directory gitignored (§11).
+7. A freshly-seeded, uninitialized project - rules and docs still full of `<PLACEHOLDER>` - is
+   brought up on its **first prompt** via [`bootstrap.md`](../../bootstrap.md): the stack is a §1
+   decision, and `bootstrap.md` is deleted once initialization is done
+   ([`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc)).
 
 ## 27. Task execution workflow (phases, tasks, and per-task commits)
 

@@ -32,6 +32,7 @@ root, except `ARCHITECTURE.md`, which also appears inside packages.
 | `DESIGN.md` | interface projects only | Visual design language and design tokens |
 | [`CLAUDE.md`](../../CLAUDE.md) / [`AGENTS.md`](../../AGENTS.md) | always | Thin agent indexes into `.cursor/rules/` |
 | [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) | always | The pull-request prompts: what changed, why, how verified, what could break |
+| [`bootstrap.md`](../../bootstrap.md) | until initialized | First-prompt initialization guide; deleted once the project is bootstrapped |
 
 Every file in this table follows the format below.
 
@@ -145,6 +146,10 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   `## Reporting a vulnerability` (the private channel and what to include), `## Supported versions`
   (a version / supported table), `## Handling a leaked secret`, and `## Scope` (what is in and out
   of scope).
+- **`bootstrap.md`** - the first-prompt initialization guide (§26,
+  [`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc)); present only until
+  the project is initialized, then **deleted**. H1 `# Bootstrap`; a short purpose line; then
+  `## Before touching code`, `## Initialize, one task per commit`, and `## What stays`.
 
 ## Markdown style
 

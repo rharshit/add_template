@@ -1,0 +1,36 @@
+# Bootstrap
+
+This file guides the **first prompt** on a freshly-seeded, not-yet-initialized **workspace
+superproject** - the state where the workspace docs still contain `<PLACEHOLDER>` values. Work
+through it once, then delete it: a bootstrapped workspace has no `bootstrap.md`.
+
+The workspace root holds shared rules, cross-product contracts, and submodule pointers - **no
+product source**. Adding a product, choosing the cross-product transport, or setting the topology is
+a `§1` decision - **ask the user before choosing**.
+
+## Before touching code
+
+1. **Confirm the workspace identity**: name, purpose, remote URL, default branch.
+2. **Confirm the products** it will track: for each, its name, purpose, stack, remote URL, and role;
+   and the **communication topology** between them (who talks to whom, over what transport).
+
+## Initialize, one task per commit
+
+Each step is its own task and its own commit
+([`.cursor/rules/07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc)):
+
+1. **Fill [`README.md`](README.md)** and [`CLAUDE.md`](CLAUDE.md) / [`AGENTS.md`](AGENTS.md) - the
+   product table and the one-line topology statement.
+2. **Fill the workspace-root [`ARCHITECTURE.md`](ARCHITECTURE.md)** - `## System topology`, the
+   cross-product `## Communication`, and the canonical contract.
+3. **Fill [`SETUP.md`](SETUP.md)** - submodule bootstrap (`git submodule update --init
+   --recursive`), the git-hooks install, and how to run the whole system locally (§26,
+   [`.cursor/rules/15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc)).
+4. **Add each product as a submodule** (a `§1` decision each), starting each from
+   [`product-template/`](product-template/); initialize each product through its own `bootstrap.md`.
+5. **Delete this file** (`bootstrap.md`) once the workspace and its first products are initialized.
+
+## What stays
+
+The rules, the empty root registers, and the agent indexes stay. [`product-template/`](product-template/)
+stays - it is the seed for future products. Only `bootstrap.md` is removed.

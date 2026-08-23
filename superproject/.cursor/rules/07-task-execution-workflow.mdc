@@ -81,6 +81,10 @@ leaves the suite red on purpose; the **phase**, not the task, is the green unit 
 
 ## Before implementing
 
+- **On an uninitialized project, bootstrap first.** If the rules and docs still carry
+  `<PLACEHOLDER>` values, the first prompt is a bootstrapping prompt: confirm the stack with the user
+  (§1) and follow `bootstrap.md` before any feature work
+  ([`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc)).
 - **Ask when a decision genuinely needs one.** If a design, structure, or logic choice is not
   obvious - architectural, hard to reverse, or one that two reasonable engineers would decide
   differently - stop and ask, with concrete options and a recommendation (§1,
