@@ -99,8 +99,9 @@ commit span two tasks.
    correct-level `issues.md` - with proposed fixes, or `none yet - needs investigation` - as its
    **own task** ([`05-issues-tracking.mdc`](05-issues-tracking.mdc)).
 5. **Update docs** - `docs:`, **one document per task**. Every document the phase invalidated
-   (`README.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `CHANGELOG.md`, an ADR,
-   `LAYOUT.md`, `DESIGN.md`) is updated as its **own** `docs:` task - never two docs in one
+   (`README.md`, `ARCHITECTURE.md`, a package's `API.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`,
+   `CHANGELOG.md`, an ADR, `LAYOUT.md`, `DESIGN.md`) is updated as its **own** `docs:` task - never
+   two docs in one
    (master §2/§5/§12, [`03-doc-style.mdc`](03-doc-style.mdc)).
 
 When several models, schemas, or types change, **each model is its own group of tasks** - its test,

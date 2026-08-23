@@ -5,7 +5,8 @@ alwaysApply: false
 
 # Concurrency, races, deadlocks, and resources
 
-Extends master guidelines §15 (concurrency) and §16 (interface responsiveness). Read this before
+Extends master guidelines §15 (concurrency), §16 (interface responsiveness), and §20 (reliability -
+graceful shutdown and deterministic resource release). Read this before
 introducing a thread, a coroutine, a background job, a timer, a stream or event handler, a
 connection pool, or any state reachable from more than one execution context.
 

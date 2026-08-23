@@ -217,6 +217,7 @@ Every outbound call to something you do not control:
 - [ ] Every communication channel is documented in `ARCHITECTURE.md` `## Communication`: transport, connection/polling model, per-scenario data, and delivery semantics
 - [ ] Producer, consumer, and the contract document change in the same change set
 - [ ] Field names, types, optionality, units, and null semantics agree exactly on both sides
+- [ ] Payload design holds: collections that can grow are paginated and bounded; units explicit; money exact; timestamps UTC; enums closed; identifiers opaque
 - [ ] The change was classified as compatible or breaking; breaking changes follow expand-migrate-contract
 - [ ] Deprecation announced with a replacement and a stated window before any removal
 - [ ] Payloads are validated on receipt; the rejection path is implemented, logged, and tested

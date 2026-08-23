@@ -53,9 +53,9 @@ These are the ones that most often get missed. The full text is in the rule file
 - **Strict TDD** (§4): write the failing test first and **see it fail**; cover positive,
   negative, and every exception path the unit actually has. Never invent tests for errors it
   never raises.
-- **Docs travel with code.** `README.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`,
-  `TODO.md`, `issues.md`, `CHANGELOG.md`, and any ADR are updated in the **same change set**
-  (§2, §5).
+- **Docs travel with code.** `README.md`, `ARCHITECTURE.md`, a package's `API.md`, `CODE_STYLE.md`,
+  `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, and any ADR are updated in the **same change
+  set** (§2, §5).
 - **Ask first** on non-obvious design decisions, and always before creating a new top-level
   directory or making a structural shift (§1).
 - **Keep [`issues.md`](issues.md) a living register.** Document any new unfixed issue with

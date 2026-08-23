@@ -67,8 +67,8 @@ section is the bridge, and it is not optional reading.
 - **Strict TDD:** write the failing test first and **see it fail**; cover positive, negative, and
   every exception path the unit actually has. Never invent tests for errors it never raises.
 - **Docs travel with code**, in the same change set: [`README.md`](README.md),
-  [`ARCHITECTURE.md`](ARCHITECTURE.md), [`CODE_STYLE.md`](CODE_STYLE.md), [`SETUP.md`](SETUP.md),
-  [`TODO.md`](TODO.md), [`issues.md`](issues.md), and any ADR.
+  [`ARCHITECTURE.md`](ARCHITECTURE.md), a package's `API.md`, [`CODE_STYLE.md`](CODE_STYLE.md),
+  [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md), [`issues.md`](issues.md), and any ADR.
 - **Cross-product contract changes** update this product's code, the other product's code, and
   **every** affected `ARCHITECTURE.md` together - the workspace-root document is the source of
   truth. Never ship one side.

@@ -31,6 +31,7 @@ root, except `ARCHITECTURE.md`, which also appears inside packages.
 | `LAYOUT.md` | interface projects only | Window-size model and per-component dimensions |
 | `DESIGN.md` | interface projects only | Visual design language and design tokens |
 | [`CLAUDE.md`](../../CLAUDE.md) / [`AGENTS.md`](../../AGENTS.md) | always | Thin agent indexes into `.cursor/rules/` |
+| [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) | always | The pull-request prompts: what changed, why, how verified, what could break |
 
 Every file in this table follows the format below.
 
@@ -117,7 +118,25 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
 - **`DESIGN.md`** - the visual design language and design tokens, per
   [`20-ui-design.mdc`](20-ui-design.mdc).
 - **ADR** - one decision per file, `docs/adr/NNNN-kebab-title.md`, with
-  `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`.
+  `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`. The
+  `docs/adr/` directory also carries a `README.md` index of records and a `TEMPLATE.md` to copy for
+  a new one.
+- **`CONTRIBUTING.md`** - how work reaches the default branch and the bar it must clear. Canonical
+  sections: `## Before you start`, `## The loop`, `## Definition of Done` (the merge-bar checklist),
+  `## Commits`, `## Pull requests`, `## Reviewing`, `## Reporting a defect`, and `## For AI agents`.
+  Its Definition of Done is the merge bar referenced by
+  [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) and
+  [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc).
+- **`CHANGELOG.md`** - Keep a Changelog format, per
+  [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc): a `## [Unreleased]` section on top, then one
+  `## [version] - date` section per release, newest first, each grouping entries under `### Added`,
+  `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security` as needed. Written for
+  the user of the software, updated in the same change set.
+- **`SECURITY.md`** - the vulnerability-disclosure policy, per
+  [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc). H1 `# Security policy`; then
+  `## Reporting a vulnerability` (the private channel and what to include), `## Supported versions`
+  (a version / supported table), `## Handling a leaked secret`, and `## Scope` (what is in and out
+  of scope).
 
 ## Markdown style
 

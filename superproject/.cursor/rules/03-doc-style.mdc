@@ -31,6 +31,7 @@ document belongs to is not a matter of taste; it is the rule.
 | `docs/adr/` | Cross-product decisions | Decisions internal to that product |
 | `LAYOUT.md`, `DESIGN.md` | - | Interface products only |
 | `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section restating the root rules |
+| `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Inherited; a product repo may add its own |
 
 Every file in this table follows the format below.
 
@@ -132,7 +133,27 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
 - **`DESIGN.md`** - the visual design language and design tokens, per
   [`20-ui-design.mdc`](20-ui-design.mdc).
 - **ADR** - one decision per file, `docs/adr/NNNN-kebab-title.md`, with
-  `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`.
+  `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`. The
+  `docs/adr/` directory also carries a `README.md` index of records and a `TEMPLATE.md` to copy for
+  a new one.
+- **`CONTRIBUTING.md`** - how work reaches the default branch and the bar it must clear. Canonical
+  sections: `## Before you start`, `## The loop`, `## Definition of Done` (the merge-bar checklist),
+  `## Commits`, `## Pull requests`, `## Reviewing`, `## Reporting a defect`, and `## For AI agents`.
+  Its Definition of Done is the merge bar referenced by
+  [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) and
+  [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc). At root it covers the submodule commit and
+  push order; a product's `CONTRIBUTING.md` is optional and adds only product specifics.
+- **`CHANGELOG.md`** - Keep a Changelog format, per
+  [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc): a `## [Unreleased]` section on top, then one
+  `## [version] - date` section per release, newest first, each grouping entries under `### Added`,
+  `### Changed`, `### Deprecated`, `### Removed`, `### Fixed`, `### Security` as needed. Written for
+  the user of the software, updated in the same change set.
+- **`SECURITY.md`** - the vulnerability-disclosure policy, per
+  [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc). H1 `# Security policy`; then
+  `## Reporting a vulnerability` (the private channel and what to include), `## Supported versions`
+  (a version / supported table), `## Handling a leaked secret`, and `## Scope` (what is in and out
+  of scope). It lives at the workspace root for the whole system; a product's is optional and
+  usually links to root.
 
 ## Markdown style
 

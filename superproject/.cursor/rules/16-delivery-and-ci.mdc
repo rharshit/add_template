@@ -131,6 +131,6 @@ Never remove a public capability without a deprecation cycle:
 - [ ] Every item in the Definition of Done is satisfied
 - [ ] `CHANGELOG.md` updated under `## [Unreleased]`, written for the user
 - [ ] Version impact classified as MAJOR, MINOR, or PATCH
-- [ ] Any migration is versioned, forward-only, independently deployable, and batched for size
+- [ ] Any migration is versioned, forward-only, independently deployable, and batched for size; its reverse is tested (or the irreversibility stated and confirmed), with a verified backup and a tested restore path before anything destructive
 - [ ] Rollback is possible, or the irreversibility was raised explicitly
 - [ ] Removals went through announce, replace, warn, wait, remove

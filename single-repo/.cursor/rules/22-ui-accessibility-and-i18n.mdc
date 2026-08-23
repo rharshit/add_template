@@ -54,7 +54,7 @@ interface it describes.
 2. **Never encode meaning in color alone.** Pair color with text, an icon, a pattern, or a
    position - a red border alone does not communicate an error.
 3. **Support text scaling** to the platform's supported maximum without clipping, overlap, or
-   loss of function (§21).
+   loss of function (§25).
 4. **Support zoom and reflow** where the platform has it, without introducing a second scroll
    axis.
 5. **Honor reduced-motion**, reduced-transparency, and high-contrast preferences.
@@ -77,7 +77,7 @@ interface it describes.
 6. **Never assume text direction.** Use start and end rather than left and right for layout and
    alignment, and mirror directional icons.
 7. **Never assume length.** Translated text is commonly much longer than the source; layouts must
-   absorb that (§21).
+   absorb that (§25).
 8. **Never assume the shape of personal data.** Names, addresses, postal codes, and phone numbers
    vary by locale. Do not require a fixed structure, and do not validate against one country's
    format.

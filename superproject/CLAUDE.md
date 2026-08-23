@@ -65,8 +65,8 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 - **Strict TDD** (§4): write the failing test first and **see it fail**; cover positive, negative,
   and every exception path the unit actually has.
 - **Docs travel with code, at the right level.** Keep `README.md`, the matching
-  `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, and `issues.md` in sync in the
-  **same change set** (§2, §5).
+  `ARCHITECTURE.md`, a package's `API.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, and `issues.md`
+  in sync in the **same change set** (§2, §5).
 - **Cross-product contracts (§17):** the root [`ARCHITECTURE.md`](ARCHITECTURE.md) is the
   **single source of truth**. Any contract change updates producer code, consumer code, and all
   affected `ARCHITECTURE.md` files together - never ship one side.

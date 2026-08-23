@@ -538,7 +538,9 @@ wrong.
 7. **Make operations observable.** Emit the metrics and traces an operator needs to answer "is
    it healthy, is it slow, and where" without attaching a debugger.
 
-Depth in [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc) and
+Depth in [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc) (graceful shutdown
+and deterministic resource release),
+[`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc), and
 [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc).
 
 ## 21. Security and supply chain
