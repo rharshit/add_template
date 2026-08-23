@@ -44,8 +44,11 @@ Every implementation is split into **phases**, each phase into **tasks**, and ea
 or more **commits**. Three levels, one hierarchy:
 
 - A **phase** is a coherent, independently reviewable slice of the implementation that leaves the
-  test suite **green at its boundary** - the bisectable unit and a fresh reviewer's gate. A
-  non-trivial implementation has several phases; order them so each builds on the last.
+  test suite **green at its boundary** - the bisectable unit and a fresh reviewer's gate. **Size a
+  phase as one vertical slice**: a single endpoint, one model together with the wiring that makes it
+  usable, one migration, one screen - large enough to be coherent and leave the suite green at its
+  end, small enough to review in one sitting. A non-trivial implementation has several phases; order
+  them so each builds on the last.
 - A **task** is the **smallest** step inside a phase - as small as it can be while still being one
   nameable piece of work. Make **as many small tasks as possible**; prefer many tiny tasks over a
   few broad ones.
