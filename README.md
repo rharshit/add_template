@@ -218,18 +218,22 @@ tools/check-variant-sync.sh   Asserts rule parity across the two variants
 tools/tests/              Self-tests, portable bash, no dependencies
 ```
 
-Two self-tests guard the enforcement machinery. Run them after editing `apply.sh`, either variant's
-`.claude/hooks/prompt-guard.sh`, or `.claude/settings.json`:
+Three self-tests guard the enforcement machinery. Run them after editing `apply.sh`, either
+variant's `.claude/hooks/prompt-guard.sh` or `.claude/settings.json`, or the lock protocol in
+`.cursor/rules/02-ledger-tracking.mdc`:
 
 ```bash
-bash template/tools/tests/test_prompt_guard.sh && bash template/tools/tests/test_apply.sh
+bash template/tools/tests/test_prompt_guard.sh && bash template/tools/tests/test_apply.sh && bash template/tools/tests/test_ledger_locks.sh
 ```
 
 `test_prompt_guard.sh` asserts the single consolidated guard emits both the ledger and
 task-execution-workflow directives on the first-prompt and existing-prompts paths and always exits
 0, and that both variants ship an identical guard and settings. `test_apply.sh` drives `apply.sh` against throwaway
 projects to check the copy, the `template/` ignore entry, hook installation, the best-effort plugin
-step, staging without committing, and the refuse-without-`--force` guard.
+step, staging without committing, and the refuse-without-`--force` guard. `test_ledger_locks.sh`
+exercises the atomic file-edit lock lifecycle the ledger rule documents - key derivation, atomic
+acquire, mutual exclusion including a concurrent race, heartbeat and TTL staleness, reclaim,
+release, and the registry and commit mutexes - and asserts the rule still documents that mechanism.
 
 ## Conventions worth knowing before you edit
 
