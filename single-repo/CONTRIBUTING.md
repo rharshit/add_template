@@ -58,9 +58,11 @@ Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`
 
 - **One concern per commit.** Do not mix a refactor with a behavior change, or a formatting sweep
   with a fix.
-- **The tree passes at every commit.** Bisect depends on it.
-- **Code, tests, and docs travel together.** Never land code in one commit and its docs in a
-  follow-up.
+- **The tree passes at every phase boundary.** The phase, not each commit, is the bisectable green
+  unit; within a phase an intermediate failing-test task may be red. Bisect depends on the phase
+  boundaries being green.
+- **Code, tests, and docs travel together within a phase.** They are separate tasks and separate
+  commits (one task per commit), but a phase's docs are never deferred to a later phase.
 - **Explain why** in the body when the reason is not obvious from the diff.
 - **A breaking change** is marked with `!` after the type and carries a `BREAKING CHANGE:` footer
   describing the migration.

@@ -1,16 +1,18 @@
 ---
-description: The per-task execution loop for every code change - ask when unsure, strict TDD, subagent-driven or workflow execution, and the ordered per-task commit sequence (tests, implementation, issue fixes, unresolved-issue records, docs) with task-boundary invariants
+description: The phased execution loop for every code change - ask when unsure, strict TDD, subagent-driven or workflow execution, work split into phases then the smallest possible tasks, and the ordered per-phase task sequence (tests, implementation, edge-case fixes, unresolved-issue records, docs) committed one task at a time with phase-boundary invariants
 alwaysApply: true
 ---
 
-# Task execution workflow (per-task commit sequence)
+# Task execution workflow (phases, tasks, and per-task commits)
 
 Extends master guidelines §1 (ask first), §4 (Strict TDD), §10 (commit only when asked), §14
 (commit and push order), and §27 (task execution workflow). This is the single loop every code
-implementation follows: how work is decomposed, how it is executed, and the ordered sequence of
-commits each task produces. The commit-structure invariants it re-scopes are stated in full in
+implementation follows: how work is **decomposed into phases and then the smallest possible
+tasks**, how those tasks are executed, and the ordered sequence in which each task's commits land.
+The commit-structure invariants it re-scopes are stated in full in
 [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc); this rule is the authoritative
-source for the loop.
+source for the loop, and [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc) records the same phases
+and tasks in the per-prompt ledger.
 
 ## Enforcement (not optional)
 
@@ -38,9 +40,31 @@ the enforcement.
 
 ## Applies to every code implementation
 
-Work is broken into **tasks** and executed **one task at a time**. A task is the smallest unit
-that carries its own test cycle and is worth a fresh reviewer's gate. Never begin the next task
-until the current task's full commit sequence (below) has landed.
+Every implementation is split into **phases**, each phase into **tasks**, and each task into one
+or more **commits**. Three levels, one hierarchy:
+
+- A **phase** is a coherent, independently reviewable slice of the implementation that leaves the
+  test suite **green at its boundary** - the bisectable unit and a fresh reviewer's gate. A
+  non-trivial implementation has several phases; order them so each builds on the last.
+- A **task** is the **smallest** step inside a phase - as small as it can be while still being one
+  nameable piece of work. Make **as many small tasks as possible**; prefer many tiny tasks over a
+  few broad ones.
+- A **commit** carries exactly one task - the whole task, or a **partial slice** of it - and never
+  spans two tasks. A single task may span **as many commits as needed**; there is no limit.
+
+**Make each of these its own task** - never fold two together:
+
+- writing the tests for a unit (the failing tests, §4);
+- implementing the behavior that makes them pass;
+- **each** issue or edge case found and fixed - one per task;
+- **each model, schema, or type updated - one per task**, never several in one;
+- updating **each** document - one document, one task;
+- every other discrete step ("everything else"): a migration, a config change, a rename.
+
+Execute **one task at a time**, in phase order, and never begin the next task until the current
+one's commits have landed. A task carries no green guarantee of its own - a lone failing-test task
+leaves the suite red on purpose; the **phase**, not the task, is the green unit (see
+"Phase-boundary invariants").
 
 ## Before implementing
 
@@ -50,48 +74,56 @@ until the current task's full commit sequence (below) has landed.
   [`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc)). Do the parts that do not depend
   on the answer first; reserve a fully blocking question for when proceeding under any assumption
   would be unsafe or waste the work.
-- **Decompose into tasks, then execute them with subagent-driven development** - each independent
-  task carried out by an isolated sub-agent - **unless the work is driven through a workflow** (a
-  single deterministic multi-agent orchestration). These are the two orchestration modes; a harness
-  that supports neither runs the same loop inline. Never let independent tasks race on the same file.
+- **Decompose into phases, then the smallest tasks, then execute the tasks with subagent-driven
+  development** - each independent task carried out by an isolated sub-agent - **unless the work is
+  driven through a workflow** (a single deterministic multi-agent orchestration). These are the two
+  orchestration modes; a harness that supports neither runs the same loop inline. Never let
+  independent tasks race on the same file.
 
-## The per-task commit sequence
+## The per-phase task sequence
 
-For each task, produce these commits **in order**. Each is its own commit; skip one that does not
-apply; never fold two into one commit; never let one commit span two tasks.
+Within each phase, carry out these **tasks in order**. Each is its own task, and each task is its
+own commit or several; skip one that does not apply; never fold two tasks into one; never let one
+commit span two tasks.
 
 1. **Tests** - `test:`. Write the tests first: positive, negative, and every exception path the
    unit actually has (§4 Strict TDD). Run them and **see them fail for the right reason**, then
-   commit. This commit is **red by design** - see the task-boundary invariants below.
+   commit. This task's commits are **red by design** - see the phase-boundary invariants below.
 2. **Implementation** - `feat:` / `fix:` / `refactor:` / `perf:` as fits. Implement the minimum
    that makes the tests pass. Run the **full suite** in the correct environment and read the
-   output. Commit once green.
-3. **Fix found issues** - `fix:`. Each issue discovered and resolved while doing the task is its
-   own commit, one concern per commit.
+   output; the suite goes green here. Split a large implementation into several tasks (or several
+   commits within a task) rather than growing one task.
+3. **Fix found issues** - `fix:`. Each issue or edge case discovered and resolved is its **own
+   task**, one concern at a time.
 4. **Record unresolved issues** - `docs:`. Each issue discovered but not resolved is written to the
    correct-level `issues.md` - with proposed fixes, or `none yet - needs investigation` - as its
-   own commit ([`05-issues-tracking.mdc`](05-issues-tracking.mdc)).
-5. **Update docs** - `docs:`, **one document per commit**. Every document the task invalidated
+   **own task** ([`05-issues-tracking.mdc`](05-issues-tracking.mdc)).
+5. **Update docs** - `docs:`, **one document per task**. Every document the phase invalidated
    (`README.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `CHANGELOG.md`, an ADR,
-   `LAYOUT.md`, `DESIGN.md`) is updated in its **own** `docs:` commit - never two docs in one commit
+   `LAYOUT.md`, `DESIGN.md`) is updated as its **own** `docs:` task - never two docs in one
    (master §2/§5/§12, [`03-doc-style.mdc`](03-doc-style.mdc)).
 
-Only when every applicable commit above has landed is the task complete and the next task may begin.
+When several models, schemas, or types change, **each model is its own group of tasks** - its test,
+its change, its doc - never merged with another model's. Only when every applicable task above has
+landed is the **phase** complete and the next phase may begin.
 
-## Task-boundary invariants
+## Phase-boundary invariants
 
-The split above stays safe because the **task**, not the individual commit, is the atomic unit:
+The split above stays safe because the **phase**, not the task or the individual commit, is the
+atomic green unit:
 
-- **The test suite passes at every task boundary.** Intermediate commits within a task - notably
-  the `test:` commit - may be red; the task is the bisectable green unit. An abandoned,
-  never-completed task is the defect, not a red step inside a task still in progress. The style and
-  format gate still passes on **every** commit - the pre-commit hook enforces it and it is never
-  allowed to go red.
-- **A task's tests, code, issue records, and docs travel together within that task's commit
-  sequence.** They are separate commits, but a task's docs and issue records are never deferred to
-  a *later* task.
-- **One concern per commit, one document per `docs:` commit, one task per commit.** No commit mixes
-  two concerns, two docs, or two tasks - this is what makes the phased split reviewable.
+- **The test suite passes at every phase boundary.** Intermediate tasks within a phase - notably
+  the failing-test task - and intermediate commits within a task may be red; the **phase** is the
+  bisectable green unit. An abandoned, never-completed phase is the defect, not a red step inside a
+  phase still in progress. The style and format gate still passes on **every** commit - the
+  pre-commit hook enforces it and it is never allowed to go red.
+- **A phase's tests, code, issue records, and docs travel together within that phase.** They are
+  separate tasks and separate commits, but a phase's docs and issue records are never deferred to a
+  *later* phase.
+- **One task per commit; one concern per commit; one document per `docs:` commit.** A commit
+  carries exactly one task - the whole task or a **partial slice** of it - and **never spans two
+  tasks**; a single task may split across **as many commits as needed**, with no upper limit. This
+  one-task-per-commit mapping is what keeps every commit a small, reviewable, logical part.
 
 ## Committing and pushing
 

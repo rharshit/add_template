@@ -94,21 +94,23 @@ pulling root.
 ## What a commit must be
 
 A commit is a **logically complete, reviewable unit**. Each commit passes the style and format
-gate; the **task** it belongs to leaves the test suite green at its boundary (item 1).
+gate; the **phase** it belongs to leaves the test suite green at its boundary (item 1).
 
-1. **The test suite passes at every task boundary.** Within a task, an intermediate commit may
-   leave the suite red - notably the `test:` commit that lands the failing tests first (§4,
-   [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)). The **task**, not each
-   individual commit, is the bisectable green unit; an abandoned, never-completed task is the
-   defect, not a red step inside a task still in progress. The **style and format gate still passes
-   on every commit** - the pre-commit hook enforces it and it is never allowed to go red.
-2. **Code, tests, and documentation travel together within a task.** A task's tests (`test:`),
-   implementation, issue records, and doc updates (`docs:`) are **separate commits in one ordered
-   sequence** ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)), not one
-   combined commit - but they all belong to the **same task**, and a task's docs are never deferred
-   to a *later* task. Every doc the task invalidates - `README.md`, root and nested
-   `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, an ADR,
-   `LAYOUT.md`, `DESIGN.md` - is updated within that task's sequence.
+1. **The test suite passes at every phase boundary.** Work is split into **phases**, each into the
+   smallest **tasks**, each task into one or more commits. Within a phase, an intermediate task or
+   commit may leave the suite red - notably the failing-test task that lands first (§4,
+   [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)). The **phase**, not the task
+   or each individual commit, is the bisectable green unit; an abandoned, never-completed phase is
+   the defect, not a red step inside a phase still in progress. The **style and format gate still
+   passes on every commit** - the pre-commit hook enforces it and it is never allowed to go red.
+2. **Code, tests, and documentation travel together within a phase.** A phase's tests (`test:`),
+   implementation, issue records, and doc updates (`docs:`) are **separate tasks and separate
+   commits in one ordered sequence** ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)),
+   not one combined commit - each its **own task, one task per commit** - but they all belong to the
+   **same phase**, and a phase's docs are never deferred to a *later* phase. Every doc the phase
+   invalidates - `README.md`, root and nested `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`,
+   `TODO.md`, `issues.md`, `CHANGELOG.md`, an ADR, `LAYOUT.md`, `DESIGN.md` - is updated within that
+   phase's sequence.
 3. **One concern per commit.** Do not mix a refactor with a behavior change, or a formatting
    sweep with a fix. If a change needs "and" to describe it, it is probably two commits.
 4. **Never commit** generated output, dependency directories, local environment files, editor
@@ -216,7 +218,7 @@ evolves. At minimum, ignore:
 ## Checklist before asking to commit
 
 - [ ] The user explicitly asked, in this request, to commit or push
-- [ ] The full test suite was run and passed **in each changed repository** at the task boundary (an intermediate `test:` commit is red by design), and the output was read
+- [ ] The full test suite was run and passed **in each changed repository** at the phase boundary (an intermediate failing-test task/commit is red by design), and the output was read
 - [ ] Every doc the change invalidated is updated in the same change set, **at the right level**
 - [ ] `issues.md` at the correct level reflects any issue introduced, changed, or (with confirmation) fixed
 - [ ] `TODO.md` and `CHANGELOG.md` updated where the change warrants it

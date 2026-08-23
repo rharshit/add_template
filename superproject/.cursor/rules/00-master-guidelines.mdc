@@ -83,7 +83,7 @@ attaches by relevance; Tier 3 applies only to products with a user interface.
 | [`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc) | 1 | Strict TDD and testing depth | §4, §23 |
 | [`05-issues-tracking.mdc`](05-issues-tracking.mdc) | 1 | `issues.md` living register | §2, §5 |
 | [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) | 1 | Commits, branches, pull requests | §10, §11, §14 |
-| [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc) | 1 | Per-task execution loop and commit sequence | §4, §10, §27 |
+| [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc) | 1 | Phased execution loop: phases, tasks, and per-task commits | §4, §10, §27 |
 | [`10-architecture-and-modularity.mdc`](10-architecture-and-modularity.mdc) | 2 | Boundaries, DRY, singletons, ADRs | §5, §6, §19 |
 | [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc) | 2 | Races, deadlocks, resource lifecycle | §15, §16 |
 | [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc) | 2 | Errors, logs, metrics, traces | §9, §18, §20 |
@@ -315,13 +315,15 @@ that gate is a safety net, not a licence to rely on it.
 
 ## 14. Submodule commit and push order (required)
 
-Commit in **logically complete, reviewable units**. The atomic unit is the **task**, not the
-individual commit: the test suite is green at every **task boundary**, while within a task an
-intermediate commit may leave the suite red - notably the `test:` commit that lands the failing
-tests first - and the style and format gate still passes on **every** commit. Within a task,
-code, its tests, its issue records, and every doc the change invalidates travel **together** as
-an **ordered sequence of separate commits** that never spans two tasks, and a task's docs are
-never deferred to a *later* task ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
+Commit in **logically complete, reviewable units**. Work is split into **phases**, each phase into
+the smallest **tasks**, each task into one or more **commits**. The atomic green unit is the
+**phase**, not the task or the individual commit: the test suite is green at every **phase
+boundary**, while within a phase an intermediate task or commit may leave the suite red - notably
+the failing-test task that lands first - and the style and format gate still passes on **every**
+commit. Within a phase, code, its tests, its issue records, and every doc the change invalidates
+travel **together** as an **ordered sequence of tasks and commits** - one task per commit, a commit
+never spanning two tasks - and a phase's docs are never deferred to a *later* phase
+([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
 
 This workspace is a **git superproject** with product **submodules**. The root stores gitlinks -
 commit SHAs only. **Order matters**, and getting it wrong creates a parent commit pointing at a
@@ -665,10 +667,10 @@ product's toolchain.
 6. Maintain the per-prompt agent ledger described in
    [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc), and keep its directory gitignored (§11).
 
-## 27. Task execution workflow (per-task commit sequence)
+## 27. Task execution workflow (phases, tasks, and per-task commits)
 
-Every code implementation follows one loop, stated in full in [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc): ask when a decision is not obvious (§1); decompose the work and execute it with **subagent-driven development unless using a workflow**; then deliver **each task as an ordered sequence of commits** - `test:` (failing tests first, §4) -> implementation -> `fix:` for each issue found and resolved -> `docs:` recording each issue found but not resolved in `issues.md` -> `docs:` for every other doc the task invalidated. Each item is its own commit; **one concern per commit, one document per `docs:` commit, one task per commit**; move to the next task only after the current task's sequence has landed.
+Every code implementation follows one loop, stated in full in [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc): ask when a decision is not obvious (§1); decompose the work into **phases, then the smallest possible tasks** (writing tests, implementing, fixing each edge case, updating **each** model, updating **each** doc - each its own task), and execute them with **subagent-driven development unless using a workflow**; then within each phase deliver the tasks in order - `test:` (failing tests first, §4) -> implementation -> `fix:` for each issue or edge case found and resolved -> `docs:` recording each issue found but not resolved in `issues.md` -> `docs:` for every other doc the phase invalidated. **One task per commit** - the whole task or a partial slice, never spanning two tasks - and a task may span as many commits as needed; **one concern per commit, one document per `docs:` commit**; move to the next task only after its commits land, and to the next phase only after the phase lands green.
 
-The atomic unit is the **task**, not the individual commit: the test suite is green at every **task boundary** (an intermediate `test:` commit is red by design), while the style/format gate still passes on every commit. A task's tests, code, issue records, and docs travel together **within that task's sequence** rather than in one combined commit. This re-scopes the "green at every commit" and "docs in the same commit" invariants in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) to the task boundary.
+The atomic green unit is the **phase**, not the task or the individual commit: the test suite is green at every **phase boundary** (an intermediate failing-test task or commit is red by design), while the style/format gate still passes on every commit. A phase's tests, code, issue records, and docs travel together **within that phase** rather than in one combined commit. This re-scopes the "green at every commit" and "docs in the same commit" invariants in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) to the **phase** boundary.
 
 Committing stays gated by §10, with one carve-out: authorizing execution of a plan or task list ("implement/build this", or approving a plan) authorizes the **per-task commits** during that execution without re-asking. It never authorizes `git push`, which always needs an explicit request, and the submodule order in §14 is unchanged.

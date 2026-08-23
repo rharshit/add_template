@@ -69,12 +69,12 @@ the **same change set** as the code - the same discipline §2 and §5 apply to `
    `Solution options: none yet - needs investigation`, so it is unmistakably an open item to
    research rather than an oversight.
 
-**Per-task commit structure ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).**
-When a task surfaces issues, they land as their own commits within that task's sequence, separate
-from the implementation: an issue you **resolve** is its own `fix:` commit; an issue you **do not
-resolve** is recorded here in the correct-level `issues.md` as its own `docs:` commit. Recording an
-unresolved issue and fixing a resolved one are never the same commit, and neither is folded into
-the implementation commit.
+**Per-phase task structure ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).**
+When a phase surfaces issues, each lands as its **own task** (its own commit, or several), separate
+from the implementation task: an issue you **resolve** is its own `fix:` task; an issue you **do
+not resolve** is recorded here in the correct-level `issues.md` as its own `docs:` task. Recording
+an unresolved issue and fixing a resolved one are never the same task, and neither is folded into
+the implementation.
 
 ## Removing an issue - confirm with the user first
 

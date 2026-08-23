@@ -66,7 +66,7 @@ for variant in single-repo superproject; do
   # EXISTING path: a prompt ledger already exists in its own folder.
   root="$(make_project "$variant")"
   mkdir -p "$root/.cursor/ledger/implement-feature-a-q29b/outputs"
-  printf -- '- [T1] status: started\n    a task\n' \
+  printf -- '## Phases and tasks\n\n### [P1] status: started\n- [P1.T1] status: started\n    a task\n' \
     > "$root/.cursor/ledger/implement-feature-a-q29b/current.md"
   out="$(run_guard "$root")"; code=$?
   [ "$code" -eq 0 ] && pass "$variant/existing: exit 0" || fail "$variant/existing: exit 0 (got $code)"

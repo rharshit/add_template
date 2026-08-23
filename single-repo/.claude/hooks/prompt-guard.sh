@@ -12,7 +12,7 @@
 #            whether ANY prompt ledgers exist yet (FIRST vs EXISTING) and tells the agent to ADOPT
 #            the prompt it continues or CREATE a new one - NEVER to replace or delete another.
 #   Part 2 - the per-prompt TASK-EXECUTION-WORKFLOW directive
-#            (.cursor/rules/07-task-execution-workflow.mdc). Conditional in wording: the per-task
+#            (.cursor/rules/07-task-execution-workflow.mdc). Conditional in wording: the phased
 #            loop governs code implementation; a question or docs-only prompt skips its code steps.
 #
 # Consolidating the two former guards (ledger-guard.sh + task-workflow-guard.sh) into one file keeps
@@ -144,7 +144,7 @@ cat <<'EOF'
 
 === MANDATORY: PER-PROMPT TASK-EXECUTION WORKFLOW (enforced by the UserPromptSubmit hook) ===
 If THIS prompt involves ANY code implementation - a new feature, an enhancement, a refactor, a
-bugfix, or any change to code - you MUST follow the per-task loop in
+bugfix, or any change to code - you MUST follow the phased loop in
 .cursor/rules/07-task-execution-workflow.mdc. No exceptions, not even for a "small" or single-step
 change. If the prompt is purely a question, a read-only investigation, or a docs/rules-only edit
 with no code, the loop's code/test steps do not apply - but still apply the parts that do (ask when
@@ -154,28 +154,32 @@ Before implementing:
   1. ASK when a decision is genuinely non-obvious - give concrete options plus a recommendation
      (master 1). Do the parts that do not depend on the answer first; block only when proceeding
      under any assumption would be unsafe or waste the work.
-  2. DECOMPOSE the work into tasks and execute them with SUBAGENT-DRIVEN development - one isolated
-     sub-agent per task - UNLESS the work is driven through a WORKFLOW (a single deterministic
-     multi-agent orchestration). Those are the two modes. Never let independent tasks race on one file.
+  2. DECOMPOSE the work into PHASES, then each phase into the SMALLEST possible TASKS (writing the
+     tests, implementing, fixing each edge case, updating EACH model/schema/type, updating EACH doc
+     - each its OWN task), and execute them with SUBAGENT-DRIVEN development - one isolated sub-agent
+     per task - UNLESS driven through a WORKFLOW (a single deterministic multi-agent orchestration).
+     Those are the two modes. Never let independent tasks race on one file.
   3. STRICT TDD: for each unit write the tests FIRST - positive, negative, and every exception path
      the unit actually has - see them FAIL for the right reason, then implement the minimum that
      makes them pass (master 4). Do not invent tests for exceptions the unit never raises.
 
-Per-task COMMIT SEQUENCE - each item is its OWN commit, in THIS order; skip one that does not apply;
-NEVER fold two into one commit; NEVER let one commit span two tasks:
-  1. `test:`  the failing tests, first. This commit is RED by design.
+Per-PHASE TASK SEQUENCE - each item is its OWN task (its own commit, or several), in THIS order;
+skip one that does not apply; NEVER fold two tasks into one; NEVER let one commit span two tasks:
+  1. `test:`  the failing tests, first. This task's commits are RED by design.
   2. impl     `feat:`/`fix:`/`refactor:`/`perf:` - the minimum to make the tests pass; suite green.
-  3. `fix:`   each issue found AND resolved while doing the task - one concern per commit.
+  3. `fix:`   each issue or edge case found AND resolved - its OWN task, one concern at a time.
   4. `docs:`  each issue found but NOT resolved -> the correct-level `issues.md` (proposed fix, or
-              "none yet - needs investigation").
-  5. `docs:`  every other doc the task invalidated - ONE DOCUMENT PER `docs:` COMMIT (03-doc-style.mdc).
+              "none yet - needs investigation") - its OWN task.
+  5. `docs:`  every other doc the phase invalidated - ONE DOCUMENT PER `docs:` TASK (03-doc-style.mdc).
 
 Invariants:
-  - ONE task per commit; ONE concern per commit; ONE document per `docs:` commit.
-  - The test suite is green at every TASK BOUNDARY (an intermediate `test:` commit may be red).
-  - A task's tests, code, issue records, and docs travel together WITHIN that task's sequence -
-    never deferred to a later task.
-  - Move to the NEXT task only after the current task's full sequence has landed.
+  - ONE task per commit (the whole task or a PARTIAL slice of it); a task MAY span multiple commits,
+    with no limit; a commit NEVER spans two tasks. ONE concern per commit; ONE doc per `docs:` commit.
+  - The test suite is green at every PHASE BOUNDARY (an intermediate failing-test task/commit may be red).
+  - A phase's tests, code, issue records, and docs travel together WITHIN that phase - never
+    deferred to a later phase.
+  - Move to the NEXT task only after the current task's commits land; to the NEXT phase only after
+    the whole phase has landed green.
   - Committing during authorized execution of a plan/task list is covered by that authorization
     (master 10); a plain question or ad-hoc edit is NOT authorization. `git push` ALWAYS needs an
     explicit request, and the submodule commit/push order (master 14) is unchanged.

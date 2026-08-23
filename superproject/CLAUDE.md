@@ -32,7 +32,7 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 | [`04-tdd-and-testing.mdc`](.cursor/rules/04-tdd-and-testing.mdc) | Writing any test or behavior change |
 | [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc) | Introducing, changing, or fixing a known defect |
 | [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc) | Any git operation, especially across submodules |
-| [`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc) | Any code implementation - the per-task loop: ask, TDD, subagent/workflow, ordered per-task commits |
+| [`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc) | Any code implementation - the phased loop: ask, TDD, subagent/workflow, phases then smallest tasks, one task per commit |
 | [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Creating or moving a module; crossing a product boundary |
 | [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Anything concurrent, asynchronous, or resource-owning |
 | [`12-errors-logging-observability.mdc`](.cursor/rules/12-errors-logging-observability.mdc) | Adding a catch, a log line, or a metric |
@@ -55,7 +55,7 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
   that does not exist on the child's remote and breaks clones. See
   [`README.md`](README.md#submodule-commit-order). Root-meta-only changes: commit and push root
   alone.
-- **Every code implementation follows the per-task loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; then per task, each its own commit in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. The suite is green at each **task boundary** (an intermediate `test:` commit may be red); move to the next task only after the current task's sequence lands. Approving a plan or "implement this" authorizes those per-task commits (never `git push`).
+- **Every code implementation follows the phased loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; split the work into **phases**, each into the **smallest tasks** (tests, implementation, each edge-case fix, **each** model, **each** doc - each its own task), then run the tasks in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. **One task per commit** (a task may span several commits; a commit never spans two tasks). The suite is green at each **phase boundary** (an intermediate failing-test task may be red); move to the next phase only after it lands green. Approving a plan or "implement this" authorizes those commits (never `git push`).
 - **Maintain a per-prompt ledger** for **every** prompt, including small ones. Each prompt gets its
   own folder `.cursor/ledger/<prompt-id>/current.md` at the workspace root, registered in
   `.cursor/ledger/prompts.md`, so several sessions can run at once without colliding. Before editing

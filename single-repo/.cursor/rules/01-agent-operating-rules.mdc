@@ -113,11 +113,12 @@ different task.
    `ARCHITECTURE.md`.
 2. **Maintain the ledger** for every prompt, per [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc).
 3. **Follow Strict TDD** (§4): failing test first, then implementation.
-4. **Keep the tree valid at every task boundary.** A task's tests, code, issue records, and docs
-   travel together as an ordered commit sequence within that task
-   ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)); a task's docs are never
-   deferred to a later task. An intermediate commit within a task may be red (the failing-tests
-   commit); the task is the green unit.
+4. **Keep the tree valid at every phase boundary.** Work is split into phases, each into the
+   smallest tasks; a phase's tests, code, issue records, and docs travel together as an ordered
+   sequence of tasks and commits - one task per commit
+   ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)); a phase's docs are never
+   deferred to a later phase. An intermediate task or commit within a phase may be red (the
+   failing-test task); the **phase** is the green unit.
 5. **Prefer the smallest correct change.** Match the surrounding code's idiom, comment density,
    and naming rather than importing a personal style.
 6. **When debugging, find the root cause.** Do not paper over a symptom, add a retry to hide a

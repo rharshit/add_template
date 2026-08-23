@@ -144,7 +144,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `04-tdd-and-testing.mdc` | always | Strict TDD, determinism, the pyramid, flaky-test policy |
 | `05-issues-tracking.mdc` | always | The `issues.md` living register |
 | `06-git-and-version-control.mdc` | always | Commits, branches, pull requests, submodule order |
-| `07-task-execution-workflow.mdc` | always | The per-task execution loop: ask, strict TDD, subagent/workflow, and the ordered per-task commit sequence |
+| `07-task-execution-workflow.mdc` | always | The phased execution loop: ask, strict TDD, subagent/workflow, work split into phases then the smallest tasks, and the ordered per-phase task sequence (one task per commit) |
 | `10-architecture-and-modularity.mdc` | on relevance | Boundaries, layering, DRY, singletons, ADRs |
 | `11-concurrency-and-resources.mdc` | on relevance | Races, deadlocks, cancellation, resource lifecycle |
 | `12-errors-logging-observability.mdc` | on relevance | Error taxonomy, the boundary pattern, logs, metrics, traces |
@@ -167,7 +167,7 @@ Three layers, deliberately, because a rule nobody reads is not a rule.
 
 | Layer | Mechanism | Catches |
 |-------|-----------|---------|
-| Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned per-prompt ledger (each concurrent prompt in its own folder, with file claims), and a code change that skips the per-task loop (strict TDD, subagent/workflow, one commit per task, docs and issues per task) |
+| Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned per-prompt ledger (each concurrent prompt in its own folder, with file claims), and a code change that skips the phased loop (strict TDD, subagent/workflow, phases then smallest tasks, one task per commit, docs and issues as their own tasks) |
 | Every commit | `.githooks/pre-commit` and `commit-msg` | Emojis, secrets, staged `.env` or ledger, trailing whitespace, missing final newline, tabs and bad glyphs in Markdown, untagged code fences, conflict markers, non-Conventional commit messages |
 | Every merge | `.github/workflows/ci.yml` | Format, lint, types, tests, coverage, security scan, build |
 

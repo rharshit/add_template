@@ -1,12 +1,13 @@
 ---
-description: Maintain private, per-prompt task ledgers - one folder per concurrent prompt, a shared prompt registry, and atomic file-edit locks - so several sessions can work the same project in parallel without colliding, and any prompt resumes exactly where it left off on "continue"; never commit the ledger
+description: Maintain private, per-prompt task ledgers structured as phases and tasks - one folder per concurrent prompt, a shared prompt registry, and atomic file-edit locks - so several sessions can work the same project in parallel without colliding, and any prompt resumes exactly where it left off on "continue"; never commit the ledger
 alwaysApply: true
 ---
 
 # Per-prompt task ledgers (required, every prompt)
 
-For **every single user prompt**, before doing any work, create a **ledger** listing the full
-workflow and every task the prompt will require, and keep it updated as work happens. It is
+For **every single user prompt**, before doing any work, create a **ledger** breaking the work into
+**phases and their tasks** - the full workflow and every task the prompt will require - and keep it
+updated as work happens. It is
 scaffolding for the agent, readable by the user; it is **never** part of the product and
 **never** committed or pushed.
 
@@ -147,7 +148,8 @@ only under the registry lock - see `.cursor/rules/02-ledger-tracking.mdc`.
 
 ## The per-prompt ledger - `<prompt-id>/current.md`
 
-Each prompt's own ledger. The `## Tasks` block is the task breakdown; `## Files in progress` lists
+Each prompt's own ledger. The `## Phases and tasks` block is the phase-and-task breakdown (per
+[`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)); `## Files in progress` lists
 the paths this prompt currently holds a lock on (mirrored in `claims.md`).
 
 ```markdown
@@ -159,29 +161,39 @@ Started: <when this ledger was created, in relative terms - no fabricated timest
 Context:                      # optional; short factual bullets (constraints, prior state, goal)
 - <one bullet each>
 
-## Tasks
+## Phases and tasks
 
-- [T1] status: completed | result: pass — <concise imperative title>
+### [P1] status: started — <concise phase title>
+
+- [P1.T1] status: completed | result: pass — <concise imperative task title>
     <fuller description of the task; indented; optional when the title says it all>
-    output: outputs/T1.md - <one-line result summary>
-- [T2] status: started — <concise imperative title>
+    output: outputs/P1.T1.md - <one-line result summary>
+- [P1.T2] status: started — <concise imperative task title>
     <fuller description>
     output: (none yet)
-- [T3] status: yet-to-start — <concise imperative title>
+
+### [P2] status: yet-to-start — <concise phase title>
+
+- [P2.T1] status: yet-to-start — <concise imperative task title>
     output: (none yet)
 
 ## Files in progress
 
-- `src/auth/session.ts` - locked for T2 (editing)
-- `src/auth/session_test.ts` - locked for T1 (staged)
+- `src/auth/session.ts` - locked for P1.T2 (editing)
+- `src/auth/session_test.ts` - locked for P1.T1 (staged)
 ```
 
-Each task line reads `- [T<n>] status: <status>[ | result: <result>] — <title>`, with the fuller
-description and the `output:` line indented beneath it, so the scannable head of every line runs
-`id` -> `status` -> `result` -> `title`.
+Each phase heading reads `### [P<n>] status: <status> — <title>`; each task line beneath it reads
+`- [P<n>.T<m>] status: <status>[ | result: <result>] — <title>`, with the fuller description and
+the `output:` line indented under the task, so the scannable head of every task line runs
+`id` -> `status` -> `result` -> `title`. Tasks run one at a time in order; the suite is green at
+each **phase** boundary, not after every task
+([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
 
 - **`status:`** - the lifecycle state, always present - is exactly one of `yet-to-start`,
-  `started`, `completed`, `error`.
+  `started`, `completed`, `error`. A **phase** heading carries the same set (never a `result:`); a
+  phase is `completed` only when every task under it is `completed` and the suite is green at its
+  boundary.
 - **`| result: <result>`** - the verdict - is added **only once a verdict exists**, and is one of
   `pass`, `fail`, `blocked`. Omit the whole ` | result: ...` segment while a task is `yet-to-start`
   or in flight with no verdict yet. `blocked` pairs with `started` or `error` (a blocked task is
@@ -195,9 +207,10 @@ description and the `output:` line indented beneath it, so the scannable head of
 
 ### Rules for the ledger body
 
-1. **Write the plan before acting.** Break the prompt into concrete ordered tasks before executing
-   the first one. If the shape of the work only becomes clear partway through, append newly
-   discovered tasks as soon as they are known - never absorb them silently into "current work".
+1. **Write the plan before acting.** Break the prompt into ordered **phases, then the smallest
+   tasks** ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)) before executing the
+   first one. If the shape of the work only becomes clear partway through, append newly discovered
+   phases or tasks as soon as they are known - never absorb them silently into "current work".
 2. **Update status as you go**, not in a batch at the end. The moment a task is identified, add it;
    flip it to `started` immediately before working on it, and to `completed` or `error` immediately
    after. Refresh this prompt's `updated:` line in `prompts.md` as it progresses. The ledger
@@ -348,16 +361,20 @@ scaffolding outside that rule's scope.
 
 - **Prompt ids** `<intent-slug>-<token>`: lowercase kebab-case slug, 4 to 6 base36 token, unique,
   stable, never reused.
-- **Task ids** `T<n>`, monotonic from `T1` within a prompt, **never reused or renumbered**. Append
-  newly discovered tasks at the end. Task ids are scoped to their prompt - two prompts may each have
-  a `T1`, and they do not collide because each lives in its own folder.
+- **Phase ids** `P<n>`, monotonic from `P1` within a prompt, **never reused or renumbered**; append
+  a newly discovered phase at the end.
+- **Task ids** `P<n>.T<m>`, monotonic from `T1` **within their phase**, **never reused or
+  renumbered**; append a newly discovered task at the end of its phase. Ids are scoped to their
+  prompt - two prompts may each have a `P1.T1`, and they do not collide because each lives in its
+  own folder.
 - **Lock keys** `file-<key>` where `<key>` is the 16-hex SHA-1 prefix of the ledger-root-relative
   path, as above; `registry` and `commit` are fixed names.
 - **Registry keys** - a prompt entry in `prompts.md` and a claim row in `claims.md` reference a
   prompt by its `[<prompt-id>]` in square brackets, exactly as written on its folder.
 
-**Task entries** in a ledger's `## Tasks`:
+**Phase and task entries** in a ledger's `## Phases and tasks`:
 
+- **Phase heading**: `### [P<n>] status: <status> — <title>`; its tasks are listed beneath it.
 - **`status:` / `result:`**: the tag line leads with `status: <lifecycle>`, then adds ` | result:
   <verdict>` once a verdict exists, so state and outcome read at the very start of the line.
 - **Title**: a concise imperative naming the deliverable, on the tag line after the ` — `.
@@ -374,7 +391,8 @@ of this prompt", "after T2") - never an invented clock time. The **only** real t
 - No emojis anywhere.
 - ASCII glyphs: arrows `->` and `<->`, straight quotes, `...` ellipsis. The em-dash is allowed.
 - Backticks for paths, filenames, identifiers, commands, task ids, and claim paths.
-- Square brackets for prompt ids and task ids in a tag line (`[refactor-auth-module-7f3k]`, `[T2]`).
+- Square brackets for prompt ids, phase ids, and task ids in a tag line
+  (`[refactor-auth-module-7f3k]`, `[P1]`, `[P1.T2]`).
 - Pipe tables with a header and `|---|` separator row for the `## Summary` table.
 - Plain, terse, factual - it is scaffolding, not prose. No filler.
 - Spaces not tabs; end each file with a single trailing newline.
@@ -425,7 +443,8 @@ When the user says "continue", or clearly means to resume interrupted work:
 
 ## Prompt completion and cleanup
 
-A prompt is **complete** only when every task in **its** ledger has status `completed` and it holds
+A prompt is **complete** only when every task in **its** ledger - across all phases - has status
+`completed` and it holds
 **no locks** (every edit committed, `## Files in progress`, its `claims.md` rows, and its
 `locks/file-*` directories all empty). Do not declare the work finished while any task is outstanding
 or any lock is held.

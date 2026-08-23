@@ -23,11 +23,12 @@ For every feature, change, and bug fix:
 4. **Run the full suite** in the correct environment and read the output.
 5. **Refactor** with the suite green, then run it again.
 
-**Commit cadence.** In the per-task commit sequence
+**Commit cadence.** In the per-phase task sequence
 ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)), step 1-2 above - the failing
-test seen failing - is the task's **first commit** (`test:`, red by design), and step 3 - the
-implementation that makes it pass - is the **second** (`feat:`/`fix:`). The test suite is green at
-the **task boundary**, not at every commit.
+test seen failing - is the **tests task** (`test:`, red by design), and step 3 - the implementation
+that makes it pass - is the **implementation task** (`feat:`/`fix:`); each is its own task and its
+own commit or several. The test suite is green at the **phase boundary**, not at every task or
+commit.
 
 For a bug fix, step 1 is a test that **reproduces the bug**. A fix without a reproducing test
 that was seen failing is not a fix - it is a guess that happened to change the symptom.
