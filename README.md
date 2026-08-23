@@ -139,7 +139,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 |------|------|---------|
 | `00-master-guidelines.mdc` | always | The §1-§27 spine every other rule extends |
 | `01-agent-operating-rules.mdc` | always | Agent permission boundaries, when to ask, evidence before completion claims |
-| `02-ledger-tracking.mdc` | always | The per-prompt task ledger and resume protocol |
+| `02-ledger-tracking.mdc` | always | Per-prompt task ledgers - one folder per concurrent prompt, the file-claim registry, and the resume protocol |
 | `03-doc-style.mdc` | always | Markdown format and the document map |
 | `04-tdd-and-testing.mdc` | always | Strict TDD, determinism, the pyramid, flaky-test policy |
 | `05-issues-tracking.mdc` | always | The `issues.md` living register |
@@ -167,7 +167,7 @@ Three layers, deliberately, because a rule nobody reads is not a rule.
 
 | Layer | Mechanism | Catches |
 |-------|-----------|---------|
-| Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned task ledger, and a code change that skips the per-task loop (strict TDD, subagent/workflow, one commit per task, docs and issues per task) |
+| Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned per-prompt ledger (each concurrent prompt in its own folder, with file claims), and a code change that skips the per-task loop (strict TDD, subagent/workflow, one commit per task, docs and issues per task) |
 | Every commit | `.githooks/pre-commit` and `commit-msg` | Emojis, secrets, staged `.env` or ledger, trailing whitespace, missing final newline, tabs and bad glyphs in Markdown, untagged code fences, conflict markers, non-Conventional commit messages |
 | Every merge | `.github/workflows/ci.yml` | Format, lint, types, tests, coverage, security scan, build |
 
@@ -226,8 +226,8 @@ bash template/tools/tests/test_prompt_guard.sh && bash template/tools/tests/test
 ```
 
 `test_prompt_guard.sh` asserts the single consolidated guard emits both the ledger and
-task-execution-workflow directives on the create and resume paths and always exits 0, and that both
-variants ship an identical guard and settings. `test_apply.sh` drives `apply.sh` against throwaway
+task-execution-workflow directives on the first-prompt and existing-prompts paths and always exits
+0, and that both variants ship an identical guard and settings. `test_apply.sh` drives `apply.sh` against throwaway
 projects to check the copy, the `template/` ignore entry, hook installation, the best-effort plugin
 step, staging without committing, and the refuse-without-`--force` guard.
 

@@ -39,10 +39,12 @@ knows you worked without the full rule set.
    new gitlink SHA only afterwards and pushes **last**. Never ask the root to point at a commit
    that is not yet pushed here. A submodule checkout is detached by default - check out a branch
    before working, or the commit will be hard to find.
-3. **Maintain the per-prompt ledger** at the workspace root `.cursor/ledger/current.md`, for every
-   prompt, before any other work. Cache each completed task's detailed output under
-   `.cursor/ledger/outputs/<task-id>.md` and verify the write before marking it complete. Never
-   commit it.
+3. **Maintain a per-prompt ledger** for every prompt, before any other work, at the **workspace
+   root**: each prompt owns its own folder `.cursor/ledger/<prompt-id>/current.md` (registered in
+   `.cursor/ledger/prompts.md`), so several concurrent sessions never collide. Cache each completed
+   task's detailed output under that prompt's `outputs/<task-id>.md` and verify the write before
+   marking it complete. Before editing a file, claim it in `.cursor/ledger/claims.md` and release
+   the claim when it commits. Never commit it.
 4. **Strict TDD.** Write the test first, run it, **see it fail**, then implement. Cover positive,
    negative, and every exception path the unit actually has.
 5. **No emojis** anywhere - interface strings, code, comments, docs, commits, branches, logs.

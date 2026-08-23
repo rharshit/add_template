@@ -45,11 +45,13 @@ If you read nothing else, read this list. Every item has full text in the rules 
    Completing work is not permission. Never force-push, rewrite pushed history, or delete a
    branch without a specific instruction.
 2. **Every code implementation follows the per-task loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc)): ask when unsure; strict TDD; subagent-driven development unless using a workflow; then per task, each its own commit in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. The suite is green at each **task boundary** (an intermediate `test:` commit may be red); move to the next task only after the current task's sequence lands. Approving a plan or "implement this" authorizes those per-task commits (never `git push`).
-3. **Maintain the per-prompt ledger** at `.cursor/ledger/current.md`, for **every** prompt,
-   before any other work. Cache each completed task's detailed output under
-   `.cursor/ledger/outputs/<task-id>.md` and verify the write before marking the task complete.
-   The directory is gitignored; never commit it. Claude Code has a hook that enforces this; other
-   agents do not, so this file is your enforcement.
+3. **Maintain a per-prompt ledger** for **every** prompt, before any other work. Each prompt owns
+   its own folder `.cursor/ledger/<prompt-id>/current.md` (registered in
+   `.cursor/ledger/prompts.md`), so several concurrent sessions never collide. Cache each completed
+   task's detailed output under that prompt's `outputs/<task-id>.md` and verify the write before
+   marking the task complete. Before editing a file, claim it in `.cursor/ledger/claims.md` and
+   release the claim when it commits. The directory is gitignored; never commit it. Claude Code has
+   a hook that enforces this; other agents do not, so this file is your enforcement.
 4. **Strict TDD.** Write the test first, run it, **see it fail**, then implement. Cover positive,
    negative, and every exception path the unit actually has.
 5. **No emojis** anywhere - interface strings, code, comments, docs, commits, branches, logs.

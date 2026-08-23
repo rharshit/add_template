@@ -44,8 +44,11 @@ These are the ones that most often get missed. The full text is in the rule file
 - **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
   Finishing a feature, passing tests, or "looks good" is not permission (§10).
 - **Every code implementation follows the per-task loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; then per task, each its own commit in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. The suite is green at each **task boundary** (an intermediate `test:` commit may be red); move to the next task only after the current task's sequence lands. Approving a plan or "implement this" authorizes those per-task commits (never `git push`).
-- **Maintain the per-prompt ledger** at `.cursor/ledger/current.md` for **every** prompt,
-  including small ones. A `UserPromptSubmit` hook enforces it. Never commit it.
+- **Maintain a per-prompt ledger** for **every** prompt, including small ones. Each prompt gets its
+  own folder `.cursor/ledger/<prompt-id>/current.md`, registered in `.cursor/ledger/prompts.md`, so
+  several sessions can run against this project at once without colliding. Before editing a file,
+  claim it in `.cursor/ledger/claims.md`; release the claim when it commits. A `UserPromptSubmit`
+  hook enforces this. Never commit anything under `.cursor/ledger/`.
 - **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs (§13).
 - **Strict TDD** (§4): write the failing test first and **see it fail**; cover positive,
   negative, and every exception path the unit actually has. Never invent tests for errors it

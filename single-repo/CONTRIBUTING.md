@@ -116,7 +116,8 @@ Read [`AGENTS.md`](AGENTS.md) first. The constraints that most often get missed:
 
 - **Never commit or push unless explicitly asked in the current request.** Completing the work is
   not permission.
-- **Maintain the per-prompt ledger** for every prompt, and never commit it.
+- **Maintain a per-prompt ledger** for every prompt - each prompt in its own folder under
+  `.cursor/ledger/` so concurrent sessions do not collide - and never commit it.
 - **Evidence before completion claims** - never say tests pass without having run them and read
   the output in this session.
 - **Never weaken a test or add a suppression** to make a failure disappear.

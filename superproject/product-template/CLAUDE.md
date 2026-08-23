@@ -59,8 +59,10 @@ section is the bridge, and it is not optional reading.
 - **Submodule order:** this repository commits and pushes **first**; the workspace root records
   the new gitlink SHA afterwards and pushes **last**. A root pointing at an unpushed SHA here
   breaks every clone. A submodule checkout is detached by default - check out a branch first.
-- **Maintain the per-prompt ledger** at the workspace root `.cursor/ledger/current.md` for every
-  prompt. Never commit it.
+- **Maintain a per-prompt ledger** for every prompt, at the **workspace root**: each prompt gets its
+  own folder `.cursor/ledger/<prompt-id>/current.md`, registered in `.cursor/ledger/prompts.md`, so
+  several concurrent sessions never collide. Before editing a file, claim it in
+  `.cursor/ledger/claims.md` and release the claim when it commits. Never commit it.
 - **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs.
 - **Strict TDD:** write the failing test first and **see it fail**; cover positive, negative, and
   every exception path the unit actually has. Never invent tests for errors it never raises.

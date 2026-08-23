@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #
 # test_prompt_guard.sh - assert the consolidated per-prompt guard emits BOTH the ledger and the
-# task-execution-workflow directives, on both the CREATE and RESUME paths, and always exits 0.
+# task-execution-workflow directives, on both the FIRST-prompt and EXISTING-prompts paths, and
+# always exits 0.
 #
-# The guard lives at each variant's .claude/hooks/prompt-guard.sh. Because it resolves its project
-# root from its own location (../..), the test copies it into a throwaway project tree so it can
-# toggle whether a ledger exists at that root.
+# The ledger now supports several concurrent prompts, each in its own .cursor/ledger/<prompt-id>/
+# folder. The guard branches on whether ANY such folder exists. Because it resolves its ledger root
+# from its own location (../..), the test copies it into a throwaway project tree so it can toggle
+# whether a prompt ledger exists at that root.
 #
 # Run:  bash template/tools/tests/test_prompt_guard.sh   (exits 0 on pass, 1 on fail)
 
@@ -50,24 +52,30 @@ for variant in single-repo superproject; do
   [ ! -f "$TEMPLATE_ROOT/$variant/.claude/hooks/task-workflow-guard.sh" ] \
     && pass "$variant: task-workflow-guard.sh removed" || fail "$variant: task-workflow-guard.sh removed"
 
-  # CREATE path: no ledger present.
+  # FIRST path: no prompt ledgers present.
   root="$(make_project "$variant")"
   out="$(run_guard "$root")"; code=$?
-  [ "$code" -eq 0 ] && pass "$variant/create: exit 0" || fail "$variant/create: exit 0 (got $code)"
-  assert_contains "$variant/create: has ledger directive"   "$out" "$LEDGER_HEADER"
-  assert_contains "$variant/create: has workflow directive" "$out" "$WORKFLOW_HEADER"
-  assert_contains "$variant/create: shows CREATE path"      "$out" "NO LEDGER EXISTS"
+  [ "$code" -eq 0 ] && pass "$variant/first: exit 0" || fail "$variant/first: exit 0 (got $code)"
+  assert_contains "$variant/first: has ledger directive"   "$out" "$LEDGER_HEADER"
+  assert_contains "$variant/first: has workflow directive" "$out" "$WORKFLOW_HEADER"
+  assert_contains "$variant/first: shows FIRST path"       "$out" "NO PROMPT LEDGERS EXIST"
+  assert_contains "$variant/first: names claim registry"   "$out" "claims.md"
+  assert_contains "$variant/first: names atomic lock dir"  "$out" "locks/file"
   rm -rf "$root"
 
-  # RESUME path: a ledger already exists.
+  # EXISTING path: a prompt ledger already exists in its own folder.
   root="$(make_project "$variant")"
-  mkdir -p "$root/.cursor/ledger/outputs"
-  printf -- '- [T1] status: started\n    a task\n' > "$root/.cursor/ledger/current.md"
+  mkdir -p "$root/.cursor/ledger/implement-feature-a-q29b/outputs"
+  printf -- '- [T1] status: started\n    a task\n' \
+    > "$root/.cursor/ledger/implement-feature-a-q29b/current.md"
   out="$(run_guard "$root")"; code=$?
-  [ "$code" -eq 0 ] && pass "$variant/resume: exit 0" || fail "$variant/resume: exit 0 (got $code)"
-  assert_contains "$variant/resume: has ledger directive"   "$out" "$LEDGER_HEADER"
-  assert_contains "$variant/resume: has workflow directive" "$out" "$WORKFLOW_HEADER"
-  assert_contains "$variant/resume: shows RESUME path"      "$out" "A LEDGER ALREADY EXISTS"
+  [ "$code" -eq 0 ] && pass "$variant/existing: exit 0" || fail "$variant/existing: exit 0 (got $code)"
+  assert_contains "$variant/existing: has ledger directive"   "$out" "$LEDGER_HEADER"
+  assert_contains "$variant/existing: has workflow directive" "$out" "$WORKFLOW_HEADER"
+  assert_contains "$variant/existing: shows EXISTING path"    "$out" "PROMPT LEDGERS ALREADY EXIST"
+  assert_contains "$variant/existing: lists the prompt id"    "$out" "implement-feature-a-q29b"
+  assert_contains "$variant/existing: names claim registry"   "$out" "claims.md"
+  assert_contains "$variant/existing: names atomic lock dir"  "$out" "locks/file"
   rm -rf "$root"
 done
 
