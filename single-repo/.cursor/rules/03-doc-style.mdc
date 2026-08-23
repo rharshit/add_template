@@ -19,6 +19,7 @@ root, except `ARCHITECTURE.md`, which also appears inside packages.
 | [`README.md`](../../README.md) | always | What the project is, stack, setup pointer, run/test/build, status |
 | [`ARCHITECTURE.md`](../../ARCHITECTURE.md) | always | Topology, module layout, canonical contracts, concurrency model |
 | `<package>/ARCHITECTURE.md` | per significant package | That package's purpose, files, components, concurrency |
+| `<package>/API.md` | per package that exposes or calls an API | That package's endpoints, contracts, request/response, and per-field meaning |
 | [`CODE_STYLE.md`](../../CODE_STYLE.md) | always | Conventions, toolchain, canonical `TODO.md` format |
 | [`SETUP.md`](../../SETUP.md) | always | Prerequisites, environment, install, configure, verify, troubleshoot |
 | [`TODO.md`](../../TODO.md) | always | `Contexts` / `Current` / `Later` task and context register |
@@ -90,6 +91,12 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   calls in; and `## Concurrency` **required** when the package owns shared mutable state (§15).
   A package with a trivial file list may keep `## Files` as its only body section. It mirrors,
   never contradicts, the parent.
+- **`API.md`** - the API surface of the package it sits in, per
+  [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc). H1 `# <name> API`; a one-line purpose;
+  `## Authentication`; `## Endpoints` with a `###` per endpoint or action, each carrying a request
+  field table and a response field table (name, type, required/optional, meaning) plus its status
+  and error codes; and `## Versioning`. A parent package's `API.md` **links** to nested `API.md`
+  files rather than copying them.
 - **`CODE_STYLE.md`** - conventions; carries the canonical `TODO.md` format and the concrete
   toolchain. H1 is `# Code Style - <Project>`.
 - **`CLAUDE.md`** and **`AGENTS.md`** - thin indexes. Skeleton: `## Commands` /
@@ -154,8 +161,9 @@ the affected docs in the **same change set** as the code. A change to a doc's fo
 updates this rule and `CODE_STYLE.md` together.
 
 Before finishing a change, ask which of these the change invalidated: `README.md`, the root and
-nested `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, an
-ADR, `LAYOUT.md`, `DESIGN.md`. Update every one that applies, in the same change set.
+nested `ARCHITECTURE.md`, a package's `API.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`,
+`CHANGELOG.md`, an ADR, `LAYOUT.md`, `DESIGN.md`. Update every one that applies, in the same change
+set.
 
 ## Checklist (any doc added or edited)
 

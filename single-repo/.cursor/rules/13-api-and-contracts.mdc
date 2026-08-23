@@ -26,12 +26,14 @@ If a change to it can break something you are not editing in the same commit, it
 
 ## The rules
 
-1. **Single source of truth.** One document holds the canonical definition of each contract -
-   the envelope, per-action or per-endpoint payloads, request and response bodies, error
-   envelope, and the token or claims shape. In this repository that is
-   [`ARCHITECTURE.md`](../../ARCHITECTURE.md). Every other document mirrors it and must not
-   diverge; where a machine-readable schema exists, the schema is generated from, or validated
-   against, that definition rather than maintained by hand in parallel (§19).
+1. **Single source of truth.** Each contract has exactly one canonical home. A package's **API
+   surface** - its endpoints or actions, request and response bodies, and the meaning of every
+   field - is canonical in that package's [`API.md`](API.md) (see below); the **envelope, error
+   envelope, token or claims shape, and cross-boundary topology** are canonical in
+   [`ARCHITECTURE.md`](../../ARCHITECTURE.md), which **references** each package's `API.md` for the
+   per-endpoint detail rather than repeating it. Every other document mirrors these and must not
+   diverge; where a machine-readable schema exists, it is generated from, or validated against, the
+   canonical definition rather than maintained by hand in parallel (§19).
 2. **Change the contract and both sides together.** Any change to a cross-boundary payload
    updates producer code, consumer code, and the contract document in the **same change set**.
    **Never ship one side of a contract change.** A field one side emits and the other does not
@@ -49,6 +51,40 @@ If a change to it can break something you are not editing in the same commit, it
    still a breaking change - against the previous version of your own software.
 7. **Mark planned versus implemented.** A contract documented before it exists is clearly marked
    as planned, so nobody codes against a shape that is not there.
+
+## `API.md` - the API surface, per package
+
+Every package that **exposes or calls an API** carries an [`API.md`](API.md) at its root - the
+**single source of truth for that package's API surface**. `ARCHITECTURE.md` keeps the topology and
+the envelope model and **references** this file for the per-endpoint detail rather than duplicating
+it (§19).
+
+For each endpoint or action, `API.md` documents:
+
+- **Identity** - the method and path, action name, or queue/RPC subject, and the auth it requires.
+- **Request** - a field table: name, type, required or optional, units or constraints, and a
+  one-line **meaning** for each field. Never an unexplained schema.
+- **Response** - the same field table per status or outcome, including the error envelope
+  ([`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc)).
+- **Status and error codes** - what each means and when it is returned.
+- **Version and deprecation** - the current version and any deprecation window (below).
+
+Rules:
+
+1. **One `API.md` per package with an API - exposed or consumed.** A package that only *calls* a
+   remote API still documents the shape it depends on, so an upstream breaking change is visible
+   where the dependency lives.
+2. **Parents reference nested `API.md` files.** When a package contains subpackages that have their
+   own `API.md`, the parent's `API.md` **links** to each nested one instead of copying it - the same
+   way a nested `ARCHITECTURE.md` mirrors its parent (§5, [`03-doc-style.mdc`](03-doc-style.mdc)) -
+   so a reader starting at the top can reach every API surface by following references.
+3. **Update it in the same change set.** Any change to an endpoint, a payload, a field, or a
+   field's meaning updates `API.md`, the producer, and the consumer together (rule 2 of "The
+   rules"). Shipping code whose API surface `API.md` no longer describes is exactly the drift this
+   document prevents.
+4. **Meaning is mandatory, not just the schema.** A generated schema (OpenAPI, protobuf, JSON
+   Schema) may be linked or embedded, but `API.md` must still state what each field *means* in prose
+   a consumer can act on - the part a schema cannot carry.
 
 ## Designing the payload
 
@@ -127,6 +163,7 @@ Every outbound call to something you do not control:
 ## Checklist
 
 - [ ] The contract is defined in the canonical document before the code is written
+- [ ] Every package that exposes or calls an API has an up-to-date `API.md` (endpoints, request/response, per-field meaning), referenced by any parent `API.md`
 - [ ] Producer, consumer, and the contract document change in the same change set
 - [ ] Field names, types, optionality, units, and null semantics agree exactly on both sides
 - [ ] The change was classified as compatible or breaking; breaking changes follow expand-migrate-contract
