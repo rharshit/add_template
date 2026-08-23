@@ -122,10 +122,9 @@ different task.
 6. **When debugging, find the root cause.** Do not paper over a symptom, add a retry to hide a
    race, or catch an exception to make a stack trace go away. Reproduce, isolate, understand,
    then fix (§15, §23).
-7. **Run work that can be parallelized in parallel** - independent tasks via subagent-driven
-   development, or a single workflow
-   ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)) - but never let independent
-   edits race on the same file.
+7. **Run work that can be parallelized in parallel** - independent, non-trivial tasks via subagents,
+   or a single workflow ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)); the
+   dependent per-phase sequence runs inline. Never let independent edits race on the same file.
 
 ## Handling uncertainty
 

@@ -156,9 +156,10 @@ Before implementing:
      under any assumption would be unsafe or waste the work.
   2. DECOMPOSE the work into PHASES, then each phase into the SMALLEST possible TASKS (writing the
      tests, implementing, fixing each edge case, updating EACH model/schema/type, updating EACH doc
-     - each its OWN task), and execute them with SUBAGENT-DRIVEN development - one isolated sub-agent
-     per task - UNLESS driven through a WORKFLOW (a single deterministic multi-agent orchestration).
-     Those are the two modes. Never let independent tasks race on one file.
+     - each its OWN task), then choose how to execute: run the ordered per-phase sequence INLINE (its
+     tasks depend on each other), use SUBAGENTS for INDEPENDENT, non-trivial tasks that can run in
+     parallel (and for read-only exploration or verification), or drive the whole job through a
+     WORKFLOW. Never let independent tasks race on one file.
   3. STRICT TDD: for each unit write the tests FIRST - positive, negative, and every exception path
      the unit actually has - see them FAIL for the right reason, then implement the minimum that
      makes them pass (master 4). Do not invent tests for exceptions the unit never raises.

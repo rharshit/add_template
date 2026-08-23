@@ -1,5 +1,5 @@
 ---
-description: The phased execution loop for every code change - ask when unsure, strict TDD, subagent-driven or workflow execution, work split into phases then the smallest possible tasks, and the ordered per-phase task sequence (tests, implementation, edge-case fixes, unresolved-issue records, docs) committed one task at a time with phase-boundary invariants
+description: The phased execution loop for every code change - ask when unsure, strict TDD, inline / subagent / workflow execution, work split into phases then the smallest possible tasks, and the ordered per-phase task sequence (tests, implementation, edge-case fixes, unresolved-issue records, docs) committed one task at a time with phase-boundary invariants
 alwaysApply: true
 ---
 
@@ -92,11 +92,13 @@ leaves the suite red on purpose; the **phase**, not the task, is the green unit 
   [`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc)). Do the parts that do not depend
   on the answer first; reserve a fully blocking question for when proceeding under any assumption
   would be unsafe or waste the work.
-- **Decompose into phases, then the smallest tasks, then execute the tasks with subagent-driven
-  development** - each independent task carried out by an isolated sub-agent - **unless the work is
-  driven through a workflow** (a single deterministic multi-agent orchestration). These are the two
-  orchestration modes; a harness that supports neither runs the same loop inline. Never let
-  independent tasks race on the same file.
+- **Decompose into phases, then the smallest tasks, then choose how to execute them.** Run the
+  ordered per-phase sequence (tests -> implementation -> fixes -> docs) **inline** - those tasks
+  depend on each other and do not parallelize. Reach for **subagents where they earn their keep**:
+  independent, **non-trivial** tasks that can genuinely run in parallel, plus read-only exploration
+  and verification - one isolated sub-agent per such task, never for a one-line or dependent step. A
+  **workflow** (a single deterministic multi-agent orchestration) is the alternative when the whole
+  job is better run as one orchestration. Never let independent tasks race on the same file.
 
 ## The per-phase task sequence
 
