@@ -111,7 +111,7 @@ Work through them in this order:
 ## What is in a variant
 
 ```text
-.cursor/rules/          19 rule files - the canonical, agent-agnostic rule set
+.cursor/rules/          21 rule files - the canonical, agent-agnostic rule set
 .claude/                Claude Code settings, the single per-prompt guard hook, and the
                         enabled-plugins declaration
 .githooks/              pre-commit and commit-msg gates (portable bash, no dependencies)
@@ -185,7 +185,7 @@ Install them per clone, and **per submodule** - git hooks are not inherited:
 
 ## Keeping the two variants in sync
 
-The variants are self-contained by design, so 13 of the 19 rule files exist twice, byte for byte.
+The variants are self-contained by design, so 15 of the 21 rule files exist twice, byte for byte.
 That duplication will drift unless something checks it:
 
 ```bash

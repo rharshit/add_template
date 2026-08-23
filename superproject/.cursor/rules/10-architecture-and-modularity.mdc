@@ -213,6 +213,7 @@ the old one; the old file stays, with its status updated. Rewriting history eras
 - [ ] No business logic added to an interface handler
 - [ ] Searched for an existing implementation before adding a function; a real duplicate was consolidated into one shared place (or deliberately left duplicated, per the third-occurrence rule)
 - [ ] Any new shared instance is behind an interface, injected, thread-safe, and resettable in tests
+- [ ] Cross-product interaction goes only through the documented contract; no product's internal types cross the wire (§17)
 - [ ] The folder's `ARCHITECTURE.md` updated in the same change set, with `## Concurrency` if it owns shared mutable state
 - [ ] Any architecture or state diagram that would aid understanding is present and updated to match the change (§5)
 - [ ] A decision meeting the ADR bar has an ADR
