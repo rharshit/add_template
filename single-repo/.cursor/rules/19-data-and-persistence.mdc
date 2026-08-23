@@ -51,7 +51,9 @@ state beyond it, and it has its own version of every hazard.
    - **Pessimistic** - lock the rows for the duration of the transaction (a select-for-update).
      Best when contention is high and a retry loop would thrash. It reintroduces lock-ordering and
      hold-time discipline, so keep the transaction short.
-   Never rely on the default of "last write wins" for data where a lost update matters (§24).
+   Never rely on the default of "last write wins" for data where a lost update matters (§24). Where
+   the right level of control is not obvious and the user has not specified it, **raise it (§1)**
+   rather than guessing - name the conflict and the options, and let the user decide.
 3. **Know the isolation level you actually run at**, and pick it per use-case rather than accepting
    the default blindly. A read-modify-write that must be safe needs an isolation level or a lock
    that prevents the lost update or write skew; state which, and why, where it is not obvious.

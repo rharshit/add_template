@@ -77,7 +77,9 @@ a complexity increase with no proven benefit.
 
 A cache trades memory and staleness for speed. Each of those costs is a defect if it is not
 bounded and deliberate. Before adding a cache, confirm the measurement justifies it: a cache with
-a low hit rate adds latency, memory, and an invalidation problem for no benefit.
+a low hit rate adds latency, memory, and an invalidation problem for no benefit. **If you judge a
+cache is warranted but the user has stated no requirement for one, raise it (§1)** - name what you
+would cache, its key, the staleness cost, and the expected benefit - and add it only once agreed.
 
 1. **The system is correct with the cache empty or disabled.** A cache is an optimization, never a
    source of truth. Cold start, eviction, and a cleared cache must all still produce correct
@@ -134,6 +136,10 @@ Parallelism is a performance tool, bounded by the correctness rules that govern 
 If a stated performance target genuinely cannot be met without a design change that crosses a
 boundary, changes a contract, or adds a dependency or datastore, that is a §1 decision: stop,
 present the trade-off with its measurement, and agree the approach before implementing.
+
+Likewise, when you judge that a **cache, a performance budget, or added concurrency** is warranted
+but the user has **stated no requirement** for it, do not add it silently - **raise it (§1)**, name
+the case and the trade-off, and let the user decide whether it is needed now, later, or not at all.
 
 ## Checklist
 
