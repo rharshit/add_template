@@ -64,6 +64,15 @@ or more **commits**. Three levels, one hierarchy:
 - updating **each** document - one document, one task;
 - every other discrete step ("everything else"): a migration, a config change, a rename.
 
+**Write a test for every task whose unit has testable behavior - and only those.** A task that adds
+or changes behavior gets its failing `test:` task first (§4): logic, validation, an invariant, an
+error path, or a serialization/deserialization the API relies on - round-trip a model both ways when
+the wire contract depends on it (§17, [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)). A task
+with nothing observable to assert - a pure structural type or field with no logic, a rename, a config
+value, or a doc - has **no** test task; do not invent one (§4 forbids tests for behavior a unit does
+not have). The test of a test: if you can state an input and the output or effect to assert, it is
+testable and must have a test; if there is nothing to assert, it does not.
+
 Execute **one task at a time**, in phase order, and never begin the next task until the current
 one's commits have landed. A task carries no green guarantee of its own - a lone failing-test task
 leaves the suite red on purpose; the **phase**, not the task, is the green unit (see

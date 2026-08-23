@@ -56,6 +56,12 @@ documented raise or handle path** either - that is the coverage that matters mos
 Boundary values deserve explicit attention: empty, one, many; zero, negative, maximum; first,
 last, off-by-one; null versus absent versus empty (§24).
 
+**A task with no testable behavior has no test.** A pure structural type or field with no logic, a
+rename, a config value, or a doc adds nothing to assert - do not invent a test for it. Conversely,
+where a model's serialization or deserialization is part of an API contract, a round-trip **is**
+behavior: write it (§17, [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)). The test of a test
+is whether you can state an input and the output or effect to assert.
+
 ## Determinism (a non-deterministic test is not a test)
 
 1. **No wall-clock sleeps.** Wait on a condition, signal, or event with a bounded timeout. A
