@@ -29,6 +29,8 @@ document belongs to is not a matter of taste; it is the rule.
 | `CHANGELOG.md` | Workspace meta changes | That product's user-visible changes |
 | `SECURITY.md` | Vulnerability reporting for the whole system | Optional; usually links to root |
 | `docs/adr/` | Cross-product decisions | Decisions internal to that product |
+| `docs/` | Cross-product auxiliary docs (system vision, workspace good-to-knows); add or remove only with approval | That product's auxiliary docs; add or remove only with approval |
+| `docs/docs.md` | Index of the root `docs/` folder | Index of that product's `docs/` folder |
 | `LAYOUT.md`, `DESIGN.md` | - | Interface products only |
 | `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section restating the root rules |
 | `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Inherited; a product repo may add its own |
@@ -38,8 +40,9 @@ Every file in this table follows the format below.
 
 **Exempt from this rule:**
 
-- **Spec and scratch documents under `docs/`**, other than `docs/adr/` - design notes, plans,
-  investigation write-ups. They are working material, not load-bearing documentation.
+- **Documents under `docs/` are auxiliary documentation, not scratch** - they follow this format
+  and are indexed by `docs.md` (see "The `docs/` folder (auxiliary documentation)" below), so they
+  are **not** exempt. Only genuine agent scratch, below, is.
 - **Agent and tooling scratch directories** - the gitignored ledger (which has its own style in
   [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc)), and any agent workspace such as
   `.superpowers/`, `.aider*`, or an equivalent directory a tool writes into. These are generated
@@ -57,6 +60,34 @@ document produced as a by-product of doing work is not.
 *between* products, or something true of the whole system. It belongs in a product when its
 cause and its remedy live entirely inside that product - even if the impact is felt across the
 wire. Ask if it is genuinely unclear (§1).
+
+## The `docs/` folder (auxiliary documentation)
+
+Every repository in the workspace - the **workspace root** and **each product** - may carry a
+`docs/` folder at its root for **auxiliary documentation**: anything worth writing down for a human
+or an agent to read that is **not** one of the fixed load-bearing documents in the map above. It is
+committed to git, so its history is visible; it is not scratch. Put a cross-product document (a
+system vision, a workspace-wide good-to-know) in the **root** `docs/`; put a product-specific one in
+that **product's** `docs/`.
+
+- **What belongs here.** A product or system **vision**; **good-to-knows** and gotchas; a **feature
+  list**; a design note or investigation write-up; a **temporary note** another piece of work
+  depends on while it is in progress. `docs/adr/` is the one formalized kind (Architecture Decision
+  Records - the "why"; cross-product ADRs at root, product-internal ones in the product).
+- **`docs.md` is the index.** Each `docs/` folder always carries a `docs.md` listing every document
+  in it with a one-line description of what it contains, kept in sync in the same change as a
+  document is added or removed. A reader opens `docs.md` first; `docs/adr/` keeps its own `README.md`
+  index, which `docs.md` points to rather than repeating.
+- **Adding or removing needs approval.** These documents are curated, not routine output: **creating
+  a new `docs/` document, or removing one, requires the user's approval first** (§1,
+  [`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc)) - unlike ordinary work, which
+  commits by default (§10). Editing an existing document's content, and keeping `docs.md` in sync,
+  is normal work.
+- **Remove when no longer valid.** The moment a document is stale or no longer true, remove it (with
+  approval) and drop its `docs.md` entry - a `docs/` folder holds only currently-valid documents,
+  the way `issues.md` holds only open issues (§5).
+- **Format.** A `docs/` document and `docs.md` follow this rule's format: one H1, `##`/`###`
+  sections, backticked code tokens, ASCII glyphs, and no emojis.
 
 ## Document structure
 
@@ -145,6 +176,10 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`. The
   `docs/adr/` directory also carries a `README.md` index of records and a `TEMPLATE.md` to copy for
   a new one.
+- **`docs.md`** - the index of the `docs/` folder ("The `docs/` folder (auxiliary documentation)",
+  above). H1 `# Docs`; a one-line purpose; then a `## Documents` table of every document in `docs/`
+  with a one-line description of what it contains, kept in sync as documents are added or removed. It
+  points to `docs/adr/`'s own `README.md` rather than listing each ADR.
 - **`CONTRIBUTING.md`** - how work reaches the default branch and the bar it must clear. Canonical
   sections: `## Before you start`, `## The loop`, `## Definition of Done` (the merge-bar checklist),
   `## Commits`, `## Pull requests`, `## Reviewing`, `## Reporting a defect`, and `## For AI agents`.
