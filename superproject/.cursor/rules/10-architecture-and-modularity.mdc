@@ -67,6 +67,16 @@ brittle.
 rule, constant, format, validation, query, or protocol. Duplicated knowledge drifts, and drifted
 duplicates are silent bugs.
 
+**Before adding a function or behavior, look for one that already does it.** Search the codebase -
+by name, by the operation, and by the shape of the work - for an existing implementation of the same
+logic before writing a new one. If a genuine duplicate exists and consolidating is logically right,
+**extract the shared logic into the module where it belongs** - a common utility, a shared service,
+a base type, whatever fits - and route **both** call sites through that single implementation instead
+of adding a second copy that will drift. The same applies when **updating**: if a change would fork
+logic that already lives elsewhere, unify it rather than duplicate it. This is bounded by the
+counterweight below - consolidate a **real** duplicate (the same knowledge or rule), not two call
+sites that merely look alike and may evolve apart.
+
 Watch for these forms of duplication, which are easy to miss:
 
 - the same validation expressed in the interface layer and again in the domain;
@@ -201,7 +211,7 @@ the old one; the old file stays, with its status updated. Rewriting history eras
 - [ ] Dependencies point inward; no new cycles; no domain type depends on infrastructure
 - [ ] Transport and storage shapes are mapped at the boundary, not leaked through
 - [ ] No business logic added to an interface handler
-- [ ] Duplicated knowledge extracted - or deliberately left duplicated, with the third-occurrence rule applied
+- [ ] Searched for an existing implementation before adding a function; a real duplicate was consolidated into one shared place (or deliberately left duplicated, per the third-occurrence rule)
 - [ ] Any new shared instance is behind an interface, injected, thread-safe, and resettable in tests
 - [ ] The folder's `ARCHITECTURE.md` updated in the same change set, with `## Concurrency` if it owns shared mutable state
 - [ ] Any architecture or state diagram that would aid understanding is present and updated to match the change (§5)

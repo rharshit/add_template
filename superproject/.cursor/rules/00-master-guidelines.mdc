@@ -476,7 +476,11 @@ Depth, including metrics, tracing, and correlation identifiers, in
 
 Every piece of knowledge - a rule, a constant, a format, a validation, a query - has **one
 authoritative representation**. Duplicated knowledge drifts, and drifted duplicates are silent
-bugs. When you find yourself copying logic, extract it.
+bugs. **Before adding a function or behavior, search for an existing one that already does it**; if
+a genuine duplicate exists and consolidating is right, extract the shared logic into the module
+where it belongs - a common utility, a shared service, or a base type - and route both call sites
+through it rather than copying it. The same applies when updating: unify rather than fork. When you
+find yourself copying logic, extract it.
 
 The counterweight is equally binding: **do not abstract prematurely.** Two similar-looking call
 sites are not duplication if they can evolve independently - that is coincidence, and unifying
