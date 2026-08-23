@@ -18,7 +18,7 @@ document belongs to is not a matter of taste; it is the rule.
 | Document | Root scope | Product scope |
 |----------|-----------|---------------|
 | `README.md` | What the workspace is, the repository table, clone-with-submodules, submodule commit order | What that product is, its stack, setup pointer, run/test/build, status |
-| `ARCHITECTURE.md` | Cross-product topology and the **canonical** cross-product contracts | That product's own module layout, and its **own side** of the contract |
+| `ARCHITECTURE.md` | Cross-product topology, communication channels, and the **canonical** cross-product contracts | That product's own module layout, its communication, and its **own side** of the contract |
 | `<package>/ARCHITECTURE.md` | - | Per significant package: purpose, files, components, concurrency |
 | `<package>/API.md` | - | Per package that exposes or calls an API: endpoints, contracts, request/response, per-field meaning |
 | `CODE_STYLE.md` | The shared kernel - **authoritative** | The same kernel byte-identical, plus that product's specifics appended |
@@ -86,18 +86,23 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   run/test/build grouped as `###` under `## Local setup`. When a contract is documented in
   `ARCHITECTURE.md`, the README carries at most a short summary that **links** to it, never a
   second copy of the tables.
-- **`ARCHITECTURE.md`** - purpose, topology and diagrams, module layout, and (at root) the
-  canonical cross-product contract. Canonical heading names: **`## System topology`** for the
-  topology slot and **`## Module layout`** for the module and package slot; the root's repository
-  and submodule tables are the allowed root variant of that slot. The contract-status subsection
-  is **`### Contract status`**. A **product** `ARCHITECTURE.md` mirrors its own side of the
-  contract but must **not** reproduce root's action table verbatim - summarize and defer to root
-  as canonical, or regenerate it in the same change set (§19).
+- **`ARCHITECTURE.md`** - purpose, topology and diagrams, module layout, the communication model,
+  and (at root) the canonical cross-product contract. Canonical heading names: **`## System
+  topology`** for the topology slot, **`## Module layout`** for the module and package slot (the
+  root's repository and submodule tables are the allowed root variant of that slot), and
+  **`## Communication`** for the channels between components and products (transport, connection or
+  polling model, per-scenario data, delivery semantics -
+  [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)). The contract-status subsection is
+  **`### Contract status`**. A **product** `ARCHITECTURE.md` mirrors its own side of the contract
+  but must **not** reproduce root's action table verbatim - summarize and defer to root as
+  canonical, or regenerate it in the same change set (§19).
 - **Nested `ARCHITECTURE.md`** - H1 is `# <name> package` (the directory or package name); a
   one-line purpose under it; then `## Purpose` (short bullets naming what the package holds,
   always present); `## Files` (a `Path` / `Role` table); optional `## Components` or `## Types`
   with a `###` per notable type where a table is too thin; optional `## Consumers` naming who
-  calls in; and `## Concurrency` **required** when the package owns shared mutable state (§15).
+  calls in; `## Concurrency` **required** when the package owns shared mutable state (§15); and
+  `## Communication` **required** when the package owns a communication channel - its transport,
+  connection or polling model, per-scenario data, and delivery semantics (§13).
   A package with a trivial file list may keep `## Files` as its only body section. It mirrors,
   never contradicts, the parent.
 - **`API.md`** - the API surface of the package it sits in, per

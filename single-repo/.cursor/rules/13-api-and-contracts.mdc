@@ -86,6 +86,48 @@ Rules:
    Schema) may be linked or embedded, but `API.md` must still state what each field *means* in prose
    a consumer can act on - the part a schema cannot carry.
 
+## Communication channels (document in `ARCHITECTURE.md`)
+
+The contract and the `API.md` say **what** is sent; the communication model says **how it travels**.
+Document every channel between components in the owning `ARCHITECTURE.md`'s `## Communication`
+section (the root file for a cross-boundary channel, the package's own file for a channel it owns -
+[`03-doc-style.mdc`](03-doc-style.mdc)), and keep it current in the same change set as the channel
+changes (§17).
+
+For each channel or relay, state:
+
+- **Endpoints, relays, and direction** - which component talks to which, any relay, broker, gateway,
+  or proxy the channel passes through (and what it does there - fan-out, buffering, translation),
+  and whether it is one-way, request-response, or bidirectional. Show it as a labeled edge in the
+  architecture diagram ([`10-architecture-and-modularity.mdc`](10-architecture-and-modularity.mdc)).
+- **Transport technology** - the concrete protocol or mechanism: HTTP/REST, gRPC (unary or
+  streaming), WebSocket, server-sent events, a message broker or queue (Kafka, AMQP, MQTT, Redis
+  pub/sub), a webhook, raw TCP, a Unix socket, shared memory, or the filesystem. Name the actual
+  technology, not "the network".
+- **Connection model** - persistent connection, connectionless request-response, streaming,
+  publish-subscribe, **polling** (state the interval and what triggers a poll), long-poll, or
+  webhook callback. For a persistent connection, document keepalive or heartbeat, and reconnection
+  with its backoff (§11).
+- **What data in which scenario** - the messages that flow on this channel and the **trigger** for
+  each: which event, state change, schedule, or request causes which message (for example "on device
+  state change -> `StateUpdate`; on reconnect -> a full snapshot; every 30s -> a heartbeat").
+  Reference the payload's contract in the `API.md` or the contract document rather than repeating it
+  (§19).
+- **Cadence and volume** - event-driven or periodic; the interval or expected rate where it matters
+  for sizing or backpressure.
+- **Delivery and ordering** - at-most-once, at-least-once, or exactly-once; ordered or unordered;
+  an idempotency or de-duplication key where retries are possible (§20); and how backpressure is
+  handled.
+- **Security** - transport encryption and how the channel is authenticated (the token or claims
+  shape lives with the contract), plus any per-message authorization.
+- **Failure behavior** - what happens on disconnect, timeout, or a dropped or late message: degrade,
+  buffer, drop, or retry - consistent with the reliability rules (§20) and the poller and
+  reconnection discipline (§11, §15).
+
+A machine-readable definition (an AsyncAPI or protobuf service, a broker topology file) may be
+linked, but `## Communication` must still state the model in prose an operator and a new contributor
+can act on.
+
 ## Designing the payload
 
 - **Explicit over implicit.** Name every field; never rely on positional structure or an
@@ -164,6 +206,7 @@ Every outbound call to something you do not control:
 
 - [ ] The contract is defined in the canonical document before the code is written
 - [ ] Every package that exposes or calls an API has an up-to-date `API.md` (endpoints, request/response, per-field meaning), referenced by any parent `API.md`
+- [ ] Every communication channel is documented in `ARCHITECTURE.md` `## Communication`: transport, connection/polling model, per-scenario data, and delivery semantics
 - [ ] Producer, consumer, and the contract document change in the same change set
 - [ ] Field names, types, optionality, units, and null semantics agree exactly on both sides
 - [ ] The change was classified as compatible or breaking; breaking changes follow expand-migrate-contract
