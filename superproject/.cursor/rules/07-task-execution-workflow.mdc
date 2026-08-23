@@ -50,9 +50,10 @@ or more **commits**. Three levels, one hierarchy:
   usable, one migration, one screen - large enough to be coherent and leave the suite green at its
   end, small enough to review in one sitting. A non-trivial implementation has several phases; order
   them so each builds on the last.
-- A **task** is the **smallest** step inside a phase - as small as it can be while still being one
-  nameable piece of work. Make **as many small tasks as possible**; prefer many tiny tasks over a
-  few broad ones.
+- A **task** is one **atomic, logical change** to the codebase - a single model change, one
+  document, one function, one refactor, one config edit - the most granular unit of change that
+  stands on its own. It is the **smallest** nameable step inside a phase; make **as many small tasks
+  as possible**, and if naming one needs "and", it is two tasks.
 - A **commit** carries exactly one task - the whole task, or a **partial slice** of it - and never
   spans two tasks. A single task may span **as many commits as needed**; there is no limit.
 
