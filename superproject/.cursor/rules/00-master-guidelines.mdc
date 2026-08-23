@@ -331,14 +331,15 @@ that gate is a safety net, not a licence to rely on it.
 
 ## 14. Submodule commit and push order (required)
 
-Commit in **logically complete, reviewable units**. Work is split into **phases**, each phase into
-the smallest **tasks**, each task into one or more **commits**. The atomic green unit is the
-**phase**, not the task or the individual commit: the test suite is green at every **phase
-boundary**, while within a phase an intermediate task or commit may leave the suite red - notably
-the failing-test task that lands first - and the style and format gate still passes on **every**
-commit. Within a phase, code, its tests, its issue records, and every doc the change invalidates
-travel **together** as an **ordered sequence of tasks and commits** - one task per commit, a commit
-never spanning two tasks - and a phase's docs are never deferred to a *later* phase
+Commit in **logically complete, reviewable units**. Work is split into **phases** (each a **change
+set**), each phase into the smallest **tasks**, each task into one or more **commits**. **Separate
+tasks are separate commits - mandatory**: a commit never spans two tasks, and a task may span
+several commits. The atomic green unit is the **change set (phase)**, not the task or the individual
+commit: the suite is green when the **phase's final commit lands**, while an intermediate commit may
+be red - notably the failing-test commit - and the style and format gate still passes on **every**
+commit. Within a change set (phase), code, its tests, its issue records, and every doc the change
+invalidates travel **together** as an **ordered sequence of tasks and commits** - one task per
+commit, a commit never spanning two tasks - and a phase's docs are never deferred to a *later* phase
 ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
 
 This workspace is a **git superproject** with product **submodules**. The root stores gitlinks -
@@ -705,7 +706,7 @@ product's toolchain.
 
 Every code implementation follows one loop, stated in full in [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc): ask when a decision is not obvious (§1); decompose the work into **phases (each a vertical slice - one endpoint, one model with its wiring, one migration), then the smallest possible tasks** (writing tests, implementing, fixing each edge case, updating **each** model, updating **each** doc - each its own task), and execute them with **subagent-driven development unless using a workflow**; then within each phase deliver the tasks in order - `test:` (failing tests first, §4) -> implementation -> `fix:` for each issue or edge case found and resolved -> `docs:` recording each issue found but not resolved in `issues.md` -> `docs:` for every other doc the phase invalidated. **One task per commit** - the whole task or a partial slice, never spanning two tasks - and a task may span as many commits as needed; **one concern per commit, one document per `docs:` commit**; move to the next task only after its commits land, and to the next phase only after the phase lands green.
 
-The atomic green unit is the **phase**, not the task or the individual commit: the test suite is green at every **phase boundary** (an intermediate failing-test task or commit is red by design), while the style/format gate still passes on every commit. A phase's tests, code, issue records, and docs travel together **within that phase** rather than in one combined commit. This re-scopes the "green at every commit" and "docs in the same commit" invariants in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) to the **phase** boundary.
+The atomic green unit is the **change set (phase)**, not the task or the individual commit: the suite is green when the phase's **final commit lands** (an intermediate commit, notably the failing-test commit, is red by design), while the style/format gate still passes on every commit. **Separate tasks are separate commits - mandatory**; a phase's tests, code, issue records, and docs travel together **within that change set** as separate commits, never combined into one. Full detail in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc).
 
 Committing is the default (§10): commit each task as you complete it, without waiting to be asked - the only exception is an explicit "do not commit" in the current request, and no commit ever carries a co-author or attribution trailer. `git push` and any rewrite of published history still require the user's explicit approval, asked first; the submodule order in §14 is unchanged.
 

@@ -9,7 +9,8 @@ Extends master guidelines §1 (ask first), §4 (Strict TDD), §10 (commit each t
 (commit and push order), and §27 (task execution workflow). This is the single loop every code
 implementation follows: how work is **decomposed into phases and then the smallest possible
 tasks**, how those tasks are executed, and the ordered sequence in which each task's commits land.
-The commit-structure invariants it re-scopes are stated in full in
+The commit-structure invariants - separate tasks are separate commits, and the suite is green at the
+end of each change set (phase) rather than at every commit - are stated in full in
 [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc); this rule is the authoritative
 source for the loop, and [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc) records the same phases
 and tasks in the per-prompt ledger.
@@ -122,21 +123,22 @@ landed is the **phase** complete and the next phase may begin.
 
 ## Phase-boundary invariants
 
-The split above stays safe because the **phase**, not the task or the individual commit, is the
-atomic green unit:
+The split above stays safe because the **change set (phase)**, not the task or the individual
+commit, is the atomic green unit:
 
-- **The test suite passes at every phase boundary.** Intermediate tasks within a phase - notably
-  the failing-test task - and intermediate commits within a task may be red; the **phase** is the
-  bisectable green unit. An abandoned, never-completed phase is the defect, not a red step inside a
-  phase still in progress. The style and format gate still passes on **every** commit - the
-  pre-commit hook enforces it and it is never allowed to go red.
-- **A phase's tests, code, issue records, and docs travel together within that phase.** They are
-  separate tasks and separate commits, but a phase's docs and issue records are never deferred to a
-  *later* phase.
-- **One task per commit; one concern per commit; one document per `docs:` commit.** A commit
-  carries exactly one task - the whole task or a **partial slice** of it - and **never spans two
-  tasks**; a single task may split across **as many commits as needed**, with no upper limit. This
-  one-task-per-commit mapping is what keeps every commit a small, reviewable, logical part.
+- **The suite is green at the end of each change set, not at every commit.** A commit need not be
+  green - the failing-test commit is red by design, and other intermediate commits may be red too.
+  What must be green is the **final commit of the phase**. An abandoned, never-finished phase is the
+  defect, not a red step inside a phase still in progress. The style and format gate still passes on
+  **every** commit - the pre-commit hook enforces it and it never goes red.
+- **A phase's tests, code, issue records, and docs travel together within that change set.** They
+  are separate tasks and separate commits, and a phase's docs and issue records are never deferred
+  to a *later* phase.
+- **Separate tasks are separate commits - mandatory.** A commit carries exactly one task - the
+  whole task or a **partial slice** of it - and **never spans two tasks**; one concern per commit,
+  one document per `docs:` commit. A single task may split across **as many commits as needed**,
+  with no upper limit. This one-task-per-commit mapping is what keeps every commit a small,
+  reviewable, logical part.
 
 ## After the final phase
 

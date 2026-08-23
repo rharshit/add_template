@@ -58,8 +58,8 @@ Aligns with §10 and §14, full text in
 - **Commit each task as you complete it, by default** - the only exception is an explicit "do not
   commit" this request. Never add a co-author or attribution trailer; `git push` and history
   rewrites need explicit approval.
-- Commit in logically complete units that leave the tree passing its own tests and style gate.
-- Code, tests, and every doc the change invalidates travel in the **same commit**.
+- Commit each task separately (a commit never spans two tasks); the suite is green at the end of each change set (phase), and the style gate passes on every commit.
+- Code, tests, issue records, and each invalidated doc are **separate tasks and separate commits** within the same change set (phase) - never combined; one document per commit.
 - [Conventional Commits](https://www.conventionalcommits.org/), imperative subject, no emojis.
 - The default branch is protected; changes land through a reviewed pull request that passes CI.
 
