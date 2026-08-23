@@ -60,7 +60,7 @@ is available, read these before doing anything:
 
 | Rule | Governs |
 |------|---------|
-| `../.cursor/rules/00-master-guidelines.mdc` | The §1-§27 spine every other rule extends |
+| `../.cursor/rules/00-master-guidelines.mdc` | The §1-§29 spine every other rule extends |
 | `../.cursor/rules/01-agent-operating-rules.mdc` | Permission boundaries, when to ask, evidence before completion claims |
 | `../.cursor/rules/02-ledger-tracking.mdc` | The per-prompt task ledger |
 | `../.cursor/rules/03-doc-style.mdc` | Markdown format for every load-bearing doc |
@@ -68,7 +68,7 @@ is available, read these before doing anything:
 | `../.cursor/rules/05-issues-tracking.mdc` | The `issues.md` living register |
 | `../.cursor/rules/06-git-and-version-control.mdc` | Commits, branches, **submodule commit and push order** |
 | `../.cursor/rules/07-task-execution-workflow.mdc` | The phased execution loop: phases then smallest tasks, one task per commit |
-| `../.cursor/rules/10-` through `17-` | Architecture, concurrency, errors, contracts, security, dependencies, delivery, code quality |
+| `../.cursor/rules/10-` through `19-` | Architecture, concurrency, errors, contracts, security, dependencies, delivery, code quality, performance, data and persistence |
 | `../.cursor/rules/20-` through `22-` | Interface style, layout, accessibility (interface products) |
 
 If the workspace root is **not** available - this repository was cloned standalone - the list below

@@ -1,0 +1,150 @@
+---
+description: Apply when reading or writing persistent data - transaction boundaries, avoiding database deadlocks and lost updates, query and index discipline, idempotent writes, the transactional outbox, and data lifecycle
+alwaysApply: false
+---
+
+# Data and persistence
+
+Extends master guidelines §29 (data and persistence), and relates to §15 (concurrency), §17 and
+§24 (correctness), §22 (migrations). Read this before opening a transaction, writing a query on a
+hot or growing path, designing a table or document schema, or emitting an event after a write.
+
+A datastore is the one place a bug becomes permanent. In-process state is discarded at restart;
+corrupted data outlives every deploy. Treat every write with that in mind.
+
+## Transaction boundaries
+
+A transaction is the database's atomic unit. Getting its scope wrong is the source of most
+persistence bugs - partial writes, lock contention, and database deadlocks.
+
+1. **One transaction per use-case, and no wider.** A transaction spans exactly the writes that
+   must succeed or fail together. Do not open one at the start of a request and hold it across
+   unrelated work; do not split a single invariant across two transactions.
+2. **Never hold a transaction open across a call you do not control.** No network call, no external
+   API, no user think-time, no queue wait inside an open transaction. This is the exact parallel of
+   the lock rule (§15, [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc)): a
+   transaction holds locks, and holding them across a slow or unbounded call converts a fast write
+   into a pile-up. Do the slow work first, then open the transaction to persist the result.
+3. **Keep transactions short.** The longer a transaction is open, the more locks it holds and the
+   more writers queue behind it. A short transaction is both faster and less deadlock-prone.
+4. **Roll back deterministically on failure.** Every path out of a transaction either commits a
+   consistent state or rolls back completely. A half-applied write is worse than a failed one. Use
+   the language's scope-bound construct so an exception cannot leave a transaction open (§20).
+5. **Do not read-modify-write across a transaction boundary.** Reading a value in one transaction
+   and writing it back in another loses concurrent updates - the database equivalent of the
+   check-then-act hazard (§15). Serialize it, or use the optimistic or pessimistic control below.
+
+## Concurrency at the database
+
+The in-process concurrency rules (§15) stop at the process edge; the database is the shared mutable
+state beyond it, and it has its own version of every hazard.
+
+1. **Prevent database deadlocks with a consistent access order.** Two transactions that lock the
+   same rows in opposite orders deadlock exactly as two threads do
+   ([`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc)). Acquire rows and tables
+   in one documented order everywhere, and keep the order in the owning `ARCHITECTURE.md` alongside
+   the in-process lock order.
+2. **Choose the concurrency-control strategy deliberately:**
+   - **Optimistic** - carry a version column or timestamp, and make the write conditional on it
+     being unchanged (compare-and-swap). On a conflict, the write fails and the caller retries or
+     reconciles. Best when contention is low.
+   - **Pessimistic** - lock the rows for the duration of the transaction (a select-for-update).
+     Best when contention is high and a retry loop would thrash. It reintroduces lock-ordering and
+     hold-time discipline, so keep the transaction short.
+   Never rely on the default of "last write wins" for data where a lost update matters (§24).
+3. **Know the isolation level you actually run at**, and pick it per use-case rather than accepting
+   the default blindly. A read-modify-write that must be safe needs an isolation level or a lock
+   that prevents the lost update or write skew; state which, and why, where it is not obvious.
+4. **Expect a transaction to fail and retry.** Serialization failures and deadlock victims are
+   normal under contention; a write path wraps them in a bounded retry with backoff (§20) and is
+   **idempotent** (below) so the retry is safe.
+
+## Idempotent and safe writes
+
+1. **Make a write retry-safe.** A client, a queue, or a network will deliver the same write twice.
+   Use a unique constraint, an upsert keyed by a natural or idempotency key, or a conditional write
+   so a duplicate is a no-op, not a second row or a double effect (§20,
+   [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)).
+2. **Let the database enforce invariants.** A uniqueness, foreign-key, check, or not-null
+   constraint the database enforces cannot be bypassed by a code path that forgot to check.
+   Application-level validation (§21) is the first line; the constraint is the guarantee. This is
+   fail-fast (§24) at the storage layer.
+3. **Bulk-write in bounded batches.** A single statement that touches a huge table locks it and
+   blocks every other writer - the migration hazard (§22,
+   [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc)) applies to ordinary bulk writes too. Batch
+   it, and bound each batch.
+
+## The dual-write problem and the transactional outbox
+
+Writing to the database **and** publishing an event or calling another service are two separate
+operations that cannot be made atomic by wishing. If the write commits and the publish fails, or
+the reverse, the two systems disagree permanently.
+
+1. **Never dual-write and hope.** Do not commit a row and then emit an event on a best-effort
+   basis; a crash between the two leaves them inconsistent with no record of the gap.
+2. **Use a transactional outbox.** Write the event into an `outbox` table **in the same
+   transaction** as the state change, so the two commit atomically. A separate relay reads the
+   outbox and publishes, marking each row sent. The publish is now at-least-once and recoverable,
+   because the intent is durable.
+3. **The consumer is idempotent.** At-least-once delivery means a consumer will see a message twice;
+   it deduplicates on a message identity or applies the effect idempotently (above). The
+   cross-service message and workflow semantics - ordering, compensation, saga - are in
+   [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc).
+
+## Query and index discipline
+
+1. **Index for the queries you actually run.** A query that filters or sorts on an unindexed column
+   scans the whole table; the scan is invisible on a small table and an outage on a large one. Know
+   the plan for a query on a growing table.
+2. **The N+1 query is a defect** ([`18-performance-and-efficiency.mdc`](18-performance-and-efficiency.mdc)):
+   batch the load rather than issuing one query per item.
+3. **Fetch only the rows and columns you use.** Bound every result set with a limit and paginate
+   anything that grows (§21, [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)); never load an
+   unbounded table into memory.
+4. **Size the connection pool from its submitters** and never let a long transaction or a leaked
+   connection exhaust it ([`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc));
+   pool exhaustion under load is almost always a connection returned only on the happy path.
+
+## Consistency and reads
+
+1. **Know your read-after-write guarantee.** If reads can go to a replica that lags the primary, a
+   user may not see their own write. Read from the primary where read-your-writes matters, and
+   document where eventual consistency is acceptable.
+2. **A read that spans multiple statements is not consistent unless it is in one transaction** or a
+   consistent snapshot. Do not assemble a view from several independent reads and assume they agree.
+
+## Data lifecycle
+
+1. **Persisted formats are contracts** (§17, [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)):
+   a schema or on-disk format change is a breaking change against your own stored data, versioned
+   and migrated by tooling (§22), never edited by hand on a live system.
+2. **Choose delete semantics deliberately.** A soft delete (a flag or tombstone) preserves history
+   and referential integrity but must be filtered from every read and honored by every uniqueness
+   constraint; a hard delete is simpler but irreversible. State which, and why.
+3. **Retention and deletion are policy, not an afterthought** (§21,
+   [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)): collect the minimum, define how
+   long it is kept, enforce that, and support a subject's deletion where required - including from
+   derived stores and backups.
+4. **Backups are verified and the restore path is tested** before anything destructive (§22). An
+   untested backup is a hope, not a recovery plan.
+
+## Documentation
+
+Document the data model in the owning package's `ARCHITECTURE.md` `## Data model` section
+([`03-doc-style.mdc`](03-doc-style.mdc)): the entities and their relationships, the ownership of
+each store, the transaction boundaries and access order, the concurrency-control strategy, and the
+retention and delete semantics. The persisted shapes themselves are contracts and follow §17.
+
+## Checklist
+
+- [ ] Each transaction spans exactly one atomic use-case and holds no external call open inside it
+- [ ] Transactions are short; every exit commits a consistent state or rolls back completely
+- [ ] Rows and tables are acquired in one documented order; the order is recorded in `ARCHITECTURE.md`
+- [ ] Concurrency control (optimistic version check or pessimistic lock) is chosen deliberately where a lost update matters
+- [ ] Write paths are idempotent and retry serialization or deadlock failures with bounded backoff
+- [ ] Database constraints enforce the invariants application validation checks
+- [ ] Events are emitted via a transactional outbox, never a best-effort dual write; consumers are idempotent
+- [ ] Queries on growing tables are indexed, projected, bounded, and free of N+1; the connection pool cannot be exhausted by a long transaction
+- [ ] Read-after-write and replica-lag expectations are known and documented
+- [ ] Delete semantics, retention, and deletion rights are deliberate; backups are verified with a tested restore
+- [ ] `ARCHITECTURE.md` `## Data model` documents entities, ownership, transaction boundaries, and concurrency control

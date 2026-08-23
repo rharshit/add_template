@@ -166,6 +166,7 @@ Use this on your own diff before asking anyone else to read it.
 - [ ] Names state intent, carry units where ambiguous, and use one word per concept
 - [ ] Functions have one reason to exist, few parameters, early returns, and one level of abstraction
 - [ ] No magic values, no dead code, no commented-out blocks, no leftover debug output
+- [ ] The change is the simplest that works: no speculative abstraction, option, layer, or component the request did not require (§3, §19)
 - [ ] Comments explain why, are current, and every marker is tracked in `TODO.md` or `issues.md`
 - [ ] Values are immutable where practical; no internal mutable state is exposed; no global mutable state
 - [ ] Invalid states are unrepresentable or rejected at construction

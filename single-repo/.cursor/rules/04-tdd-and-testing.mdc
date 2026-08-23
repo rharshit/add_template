@@ -132,6 +132,15 @@ Any payload that crosses a boundary (§17) has tests that:
 When both sides of a contract live in this repository, one shared fixture drives both, so the
 producer and consumer cannot drift apart silently.
 
+**When the two sides live in separate repositories** - a superproject's products, or your code and
+an external service - a shared in-repo fixture cannot reach both, which is exactly where a contract
+drifts undetected. Pin the contract as a **versioned, shared artifact** both sides test against - a
+published schema, or a consumer-driven contract the consumer owns and the producer verifies - so a
+producer change that would break a consumer fails the producer's own suite rather than surfacing in
+production. The canonical contract still lives in one place (§17,
+[`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)); the test artifact is generated from, or
+validated against, it, never hand-maintained in parallel (§19).
+
 ## Flaky tests
 
 A flaky test is **a bug with priority**, not noise.
@@ -166,5 +175,6 @@ A flaky test is **a bug with priority**, not noise.
 - [ ] No sleeps, no real network, no shared state, no order dependence; clock injected, randomness seeded
 - [ ] No asynchronous work outlives the test that started it
 - [ ] Cross-boundary payloads have contract tests, including the malformed case
+- [ ] A contract whose two sides live in separate repositories is pinned to a shared, versioned artifact both test against
 - [ ] The full suite was run in the correct environment and its output was read
 - [ ] No test was weakened, skipped, or deleted to reach green

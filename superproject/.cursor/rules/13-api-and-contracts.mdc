@@ -201,6 +201,53 @@ Every outbound call to something you do not control:
 6. **Propagates the correlation identifier** so a downstream failure can be traced back.
 7. **Never trusts the response.** Validate it like any other untrusted input (§21).
 
+## Serving inbound (§20)
+
+The inbound counterpart of calling out: every request a product accepts - from another product or
+from outside - is a demand on resources it must bound.
+
+1. **Rate-limit and quota per caller.** Cap how many requests, and how much work, one client can
+   demand in a window. Without it, one caller - malicious, buggy, or a sibling product in a retry
+   storm - consumes the capacity the others need (§21,
+   [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
+2. **Shed load rather than collapse.** When saturated, reject early with a clear, retryable signal
+   (a "too many requests" or "unavailable" response with a retry hint) instead of accepting work
+   you cannot finish and failing everything slowly. A fast refusal is kinder than a timeout, and it
+   lets a calling product's circuit breaker (§20) trip cleanly.
+3. **Bound every request server-side** - a maximum body size, a request timeout, a per-endpoint
+   concurrency limit - so a slow or oversized request cannot pin a worker indefinitely (§11, §21).
+4. **Apply backpressure; never buffer without bound.** An unbounded inbound queue turns "rejected"
+   into "out of memory". Bound the queue and refuse past it.
+5. **Make the limits observable.** Emit a metric for throttled and shed requests (§12), so an
+   operator sees the pressure before it becomes an outage.
+
+## Reliable messaging and workflows
+
+A message or event that crosses the wire between products can be lost, duplicated, delayed, or
+reordered. Design for all four; none of them is exceptional, and two products released
+independently will always run mismatched versions during a rollout.
+
+1. **Emitting an event after a state change is a dual-write.** Committing a product's state and
+   publishing the event are two operations that are not atomic. Never commit and then publish
+   best-effort - a crash between them leaves the two products permanently inconsistent with no
+   record of the gap. Emit through a **transactional outbox**, so the event becomes durable the
+   instant the state change does ([`19-data-and-persistence.mdc`](19-data-and-persistence.mdc)).
+2. **The consuming product is idempotent.** At-least-once delivery is the norm across the wire; a
+   consumer deduplicates on a message identity or applies the effect idempotently, so a redelivery
+   is a no-op (§20).
+3. **Do not assume ordering across a channel** unless the transport guarantees it and the root
+   `ARCHITECTURE.md` says so. Where order matters, carry a sequence or version and handle an
+   out-of-order message deliberately (§24).
+4. **A workflow that spans several products has no distributed transaction** - they are separate
+   repositories, separately deployed, and cannot be rolled back together. Model a multi-step
+   cross-product operation as a **saga**: a sequence of local steps, each with a **compensating
+   action** that undoes it, so a failure partway through unwinds to a consistent state rather than
+   stranding the system half-done. The cross-product saga - its steps, their compensations, and the
+   failure handling - is documented in the **workspace-root** `ARCHITECTURE.md`, next to the
+   contract it drives.
+5. **Every step is retryable and idempotent**, because a saga recovers by retrying forward or
+   compensating backward, and both replay steps.
+
 ## Testing contracts
 
 - Round-trip serialization and deserialization of the documented shape, both directions.
@@ -222,5 +269,8 @@ Every outbound call to something you do not control:
 - [ ] Deprecation announced with a replacement and a stated window before any removal
 - [ ] Payloads are validated on receipt; the rejection path is implemented, logged, and tested
 - [ ] Every outbound call has a timeout, a safe retry policy, and a documented degradation choice
+- [ ] Inbound requests are rate-limited, quota-bounded, size-capped, and shed load rather than collapsing under saturation
+- [ ] Events crossing the wire are emitted via a transactional outbox and consumed idempotently; ordering assumptions are explicit
+- [ ] A cross-product workflow is modeled as a saga with compensating actions, documented in the root `ARCHITECTURE.md`
 - [ ] Contract tests cover round-trip, malformed input, and the error envelope
 - [ ] `CHANGELOG.md` records any breaking change

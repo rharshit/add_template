@@ -18,7 +18,7 @@ governs your work first.
 
 | Always in force | Governs |
 |-----------------|---------|
-| [`00-master-guidelines.mdc`](.cursor/rules/00-master-guidelines.mdc) | The §1-§27 spine every other rule extends |
+| [`00-master-guidelines.mdc`](.cursor/rules/00-master-guidelines.mdc) | The §1-§29 spine every other rule extends |
 | [`01-agent-operating-rules.mdc`](.cursor/rules/01-agent-operating-rules.mdc) | Permission boundaries, when to ask, evidence before completion claims |
 | [`02-ledger-tracking.mdc`](.cursor/rules/02-ledger-tracking.mdc) | The per-prompt task ledger |
 | [`03-doc-style.mdc`](.cursor/rules/03-doc-style.mdc) | Markdown format for every load-bearing doc |
@@ -37,6 +37,8 @@ governs your work first.
 | [`15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc) | Manifests, pinning, environment isolation |
 | [`16-delivery-and-ci.mdc`](.cursor/rules/16-delivery-and-ci.mdc) | CI gates, versioning, release, migrations |
 | [`17-code-quality-and-correctness.mdc`](.cursor/rules/17-code-quality-and-correctness.mdc) | Naming, functions, immutability, correctness traps |
+| [`18-performance-and-efficiency.mdc`](.cursor/rules/18-performance-and-efficiency.mdc) | Measure-first performance, complexity, caching, and budgets |
+| [`19-data-and-persistence.mdc`](.cursor/rules/19-data-and-persistence.mdc) | Transactions, database deadlocks, query and index discipline, and the outbox |
 | [`20-ui-design.mdc`](.cursor/rules/20-ui-design.mdc) | Visual style and design tokens (interface projects) |
 | [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Geometry and dimensions (interface projects) |
 | [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Accessibility and localization (interface projects) |

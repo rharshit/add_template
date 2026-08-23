@@ -109,6 +109,28 @@ returned, real error logged) - §4.
 A caught-and-handled expected condition is `warn` or `info`, not `error`. Reserve `error` for
 what genuinely needs a human, or alert fatigue makes the level meaningless.
 
+### Audit logging
+
+Some events must be recorded for **accountability**, not diagnosis: authentication and
+authorization outcomes, privilege and role changes, access to or export of sensitive data, and
+administrative actions. An audit trail is a distinct concern from operational logging and from
+user-facing messaging - do not conflate the three.
+
+1. **Record who, what, to what, when, and the outcome** - the acting principal, the action, the
+   target, a trusted timestamp, and whether it succeeded or was denied. An entry a reviewer cannot
+   act on is not an audit entry.
+2. **Keep it separate and tamper-evident.** Audit records go to their own stream or store, retained
+   per policy, and are not editable in place by the application that writes them. Operational log
+   rotation must never silently discard them.
+3. **Audit the denials too.** A rejected authorization attempt is often the most important line in
+   the trail.
+4. **No secrets, no unnecessary personal data** (§7, §21): record the identity and the action, not
+   the credential or the full payload.
+
+Which events require an audit trail is a security decision
+([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)); this rule governs how they are
+recorded.
+
 ## Observability (§20)
 
 Logs alone cannot answer "is it healthy, is it slow, and where". Add:
@@ -123,7 +145,9 @@ Logs alone cannot answer "is it healthy, is it slow, and where". Add:
    guesswork.
 4. **Health surfaces**: liveness ("the process is not wedged") and readiness ("dependencies are
    available and I can serve"). They are different, and conflating them causes restart loops or
-   traffic sent to a cold instance.
+   traffic sent to a cold instance. A process reports **not ready** until its dependencies are
+   reachable and any required migration or warm-up has finished, and it flips back to **not ready**
+   the moment graceful shutdown begins, so traffic drains before the process stops (§20).
 5. **Useful failure context.** When an operation fails, the log should contain what was being
    attempted, against which resource, with which correlation identifier, and the cause - enough
    to diagnose without reproducing.
@@ -140,4 +164,6 @@ costs money and hides signal.
 - [ ] Logs use the project's single facility and format, with mandatory origin and no secrets
 - [ ] Levels used correctly; `error` reserved for what needs a human
 - [ ] Metrics, traces, and a propagated correlation identifier exist for new boundaries
+- [ ] Security-relevant events (auth outcomes, privilege changes, sensitive-data access) are on a separate, tamper-evident audit trail
+- [ ] Readiness reports not-ready until dependencies and warm-up are done, and again as shutdown begins
 - [ ] Tests cover positive, application-error (verbatim message), and unexpected-error paths

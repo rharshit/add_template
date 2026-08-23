@@ -17,7 +17,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 
 | Rule | Read before |
 |------|-------------|
-| [`00-master-guidelines.mdc`](.cursor/rules/00-master-guidelines.mdc) | Anything - the §1-§27 spine every other rule extends |
+| [`00-master-guidelines.mdc`](.cursor/rules/00-master-guidelines.mdc) | Anything - the §1-§29 spine every other rule extends |
 | [`01-agent-operating-rules.mdc`](.cursor/rules/01-agent-operating-rules.mdc) | Anything - permission boundaries and completion claims |
 | [`02-ledger-tracking.mdc`](.cursor/rules/02-ledger-tracking.mdc) | Every prompt - the per-prompt task ledger |
 | [`03-doc-style.mdc`](.cursor/rules/03-doc-style.mdc) | Writing or editing any Markdown doc |
@@ -33,6 +33,8 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc) | Adding a dependency or changing the toolchain |
 | [`16-delivery-and-ci.mdc`](.cursor/rules/16-delivery-and-ci.mdc) | Changing CI, releasing, or writing a migration |
 | [`17-code-quality-and-correctness.mdc`](.cursor/rules/17-code-quality-and-correctness.mdc) | Writing or reviewing any code |
+| [`18-performance-and-efficiency.mdc`](.cursor/rules/18-performance-and-efficiency.mdc) | Any hot path, growing data, cache, or a stated latency, throughput, or memory target |
+| [`19-data-and-persistence.mdc`](.cursor/rules/19-data-and-persistence.mdc) | Reading or writing persistent data - transactions, queries, schema, or an emitted event |
 | [`20-ui-design.mdc`](.cursor/rules/20-ui-design.mdc) | Any visual style change (interface projects) |
 | [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Any dimension or layout change (interface projects) |
 | [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Any interface change (interface projects) |

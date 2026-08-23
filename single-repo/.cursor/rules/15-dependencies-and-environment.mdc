@@ -116,6 +116,12 @@ Rules:
   exist.
 - When setup changes, `SETUP.md` and `README.md` are updated in the **same change set** as the
   change, and the user is told to refresh their environment.
+- **A system of several services or products documents how to run the whole thing locally.** When
+  the software is composed of multiple services that talk to each other - or, in a superproject,
+  several products - `SETUP.md` states how to bring the system up as a whole and how to stand in
+  for a component you are not running: a stub, a recorded fixture, or a shared local-orchestration
+  file. A contributor working on one part must be able to exercise it against the others without
+  reverse-engineering the topology.
 
 ## Infrastructure and build
 
@@ -137,3 +143,4 @@ Rules:
 - [ ] `SETUP.md` and `README.md` updated in the same change set if setup changed
 - [ ] The user was told to refresh their local environment
 - [ ] `SETUP.md` still goes from clean clone to passing tests, verification step included
+- [ ] For a multi-service or multi-product system, `SETUP.md` documents how to run the whole system locally and stand in for what is not running

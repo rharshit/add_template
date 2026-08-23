@@ -1,0 +1,149 @@
+---
+description: Apply when work is on a hot path, handles growing data, or has a latency, throughput, or memory target - measure before optimizing, algorithmic and query efficiency, caching discipline, and performance budgets
+alwaysApply: false
+---
+
+# Performance and efficiency
+
+Extends master guidelines §28 (performance and efficiency), and relates to §23 (load and soak
+tests) and §15 (concurrency for throughput). Read this before writing a hot path, an operation
+whose cost grows with input or data size, a cache, or anything with a stated latency, throughput,
+or memory target.
+
+The governing idea is **lean**: the fastest, cheapest, and most reliable work is the work you do
+not do. Efficiency is a property of a simple design (§3), not a layer added afterward. But
+efficiency is earned with **evidence**, never guessed - an optimization without a measurement is
+a complexity increase with no proven benefit.
+
+## Measure before optimizing
+
+1. **Profile, do not guess.** Find the actual hot path with a profiler, a benchmark, or a metric
+   (§12) before changing anything for speed. Intuition about what is slow is wrong often enough
+   that acting on it un-measured is how simple code becomes complicated code for no gain.
+2. **Keep the simple version until data says otherwise.** Write the clear, obvious implementation
+   first. Replace it with a faster, more complex one only when a measurement shows the simple one
+   misses a real target. Premature optimization and premature abstraction are the same mistake
+   (§19).
+3. **Optimize the bottleneck, not the easy part.** A 2x speedup of 5% of the time is invisible.
+   Attribute the cost first, then spend effort where the measurement points.
+4. **State the target.** "Fast" is not a requirement. A budget is: a latency percentile, a
+   throughput floor, a memory ceiling (below). Optimize toward the number, and stop when it is met.
+
+## Algorithmic efficiency
+
+1. **Know the complexity of every operation on a growing input.** The data structure and the
+   access pattern set the cost; a linear scan inside a loop over the same data is an accidental
+   quadratic that passes every small-input test and falls over in production.
+2. **Choose the data structure for the operation.** A membership test wants a set, not a list; a
+   keyed lookup wants a map, not a scan; an ordered range wants a sorted structure. The wrong
+   container turns a constant-time operation into a linear one.
+3. **Bound the work by the input, not by a constant that will be exceeded.** An algorithm that is
+   fine for ten items and catastrophic for ten thousand is a latent outage the day the input grows.
+4. **Do the work once.** Hoist an invariant computation out of a loop; memoize a pure, expensive,
+   repeatedly-requested result; short-circuit as soon as the answer is known. Never recompute what
+   has not changed.
+
+## Query and I/O discipline
+
+1. **The N+1 query is the default performance defect.** Fetching a list and then issuing one more
+   query per item multiplies round-trips by the result size. Batch it: one query with a join, an
+   `IN` set, or a bulk load. Depth on the persistence side is in
+   [`19-data-and-persistence.mdc`](19-data-and-persistence.mdc).
+2. **Fetch only what you need.** Project the columns and fields the caller uses, not whole rows or
+   whole documents. Over-fetching wastes bandwidth, memory, and serialization on both sides.
+3. **Paginate or stream anything that can grow.** Never load an unbounded collection into memory to
+   process it; page it, stream it, or process it in bounded chunks. An endpoint or query that
+   returns "all" of something is a future outage
+   ([`13-api-and-contracts.mdc`](13-api-and-contracts.mdc), §21).
+4. **Batch across a boundary.** One request carrying many items beats many requests carrying one,
+   wherever the operation and its failure semantics allow it.
+5. **A round-trip has a fixed cost.** Chattiness across a network or process boundary dominates the
+   work done at either end; count the round-trips, not just the bytes.
+
+## Memory and allocation
+
+1. **Bound every buffer, queue, and collection that grows from outside input** (§21). An unbounded
+   in-memory accumulation is a memory leak with a slow fuse - it passes every short test and runs
+   the process out of memory under sustained load.
+2. **Avoid needless copies on a hot path.** Pass a reference or a view where the language allows it
+   and the lifetime is safe (§11); copy when you need isolation, not by habit.
+3. **Stream large payloads rather than materializing them.** Reading a whole file or response into
+   memory to process it does not scale past the largest input you have not yet seen.
+4. **Release promptly.** A resource or large object held longer than its use keeps memory
+   committed; deterministic release (§20, [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc))
+   is a memory property as much as a correctness one.
+
+## Caching discipline
+
+A cache trades memory and staleness for speed. Each of those costs is a defect if it is not
+bounded and deliberate. Before adding a cache, confirm the measurement justifies it: a cache with
+a low hit rate adds latency, memory, and an invalidation problem for no benefit.
+
+1. **The system is correct with the cache empty or disabled.** A cache is an optimization, never a
+   source of truth. Cold start, eviction, and a cleared cache must all still produce correct
+   results - only slower.
+2. **Every cache is bounded, with an explicit eviction policy.** A size or entry ceiling and a
+   policy (least-recently-used, least-frequently-used, or time-based). An unbounded cache is the
+   memory leak of the previous section wearing an optimization's name.
+3. **Define staleness explicitly.** Every entry has a maximum age (a time-to-live) or a defined
+   invalidation trigger. "How wrong is a reader allowed to be, and for how long" is a decision to
+   state, not to leave to chance.
+4. **Invalidation is explicit and tested.** Prefer time-based expiry or event-based invalidation
+   over hoping the entry is refreshed. The hardest cache bug is a stale entry that is never
+   evicted; the second hardest is invalidating too much and losing the benefit.
+5. **Protect against a stampede.** When a hot entry expires, coalesce the concurrent recomputations
+   into one - single-flight - so an expiry does not fan out into a thundering herd that overloads
+   the backing store (the coalescing discipline of
+   [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc)).
+6. **Key by the full authorization context.** A cache keyed too broadly serves one principal's data
+   to another. Never cache an authorization decision or user-scoped data under a key that omits the
+   principal and scope (§21).
+7. **A cache is shared mutable state.** Its concurrency model is governed by §15 and
+   [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc), and it is documented -
+   what is cached, the key, the size bound, the time-to-live, and the invalidation trigger - in the
+   owning `ARCHITECTURE.md`.
+
+## Concurrency for throughput (§15)
+
+Parallelism is a performance tool, bounded by the correctness rules that govern it.
+
+1. **Overlap independent work** rather than serializing it, but only within the ownership, sizing,
+   and lock discipline of [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc).
+   Throughput is never a reason to relax those rules - a race is not faster, it is wrong.
+2. **Never add concurrency for its own sake.** It adds coordination cost and a whole class of bugs;
+   add it when a measurement shows a serial path is the bottleneck and the work genuinely
+   parallelizes.
+3. **Size pools from the work, not the core count** ([`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc)),
+   and prefer doing less work over spreading the same excess work across more threads.
+
+## Performance budgets and regression
+
+1. **Set an explicit budget on a path that has a requirement** - a latency percentile (never only
+   the mean), a throughput floor, a memory or allocation ceiling. Record it where the path is
+   documented so it is a stated target, not folklore.
+2. **Measure percentiles.** The mean hides the tail, and the tail is what a user feels. Track and
+   assert on the high percentiles for a path that matters.
+3. **Guard against regression.** For a path with a budget, add a load, soak, or benchmark test
+   (§23) and run it where a regression would otherwise reach production - in CI for the paths that
+   justify the cost (§22, [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc)).
+4. **A memory-growth or throughput requirement needs a soak test**, not only a spot benchmark: a
+   leak or a slow degradation only shows up under sustained load over time.
+
+## Escalation
+
+If a stated performance target genuinely cannot be met without a design change that crosses a
+boundary, changes a contract, or adds a dependency or datastore, that is a §1 decision: stop,
+present the trade-off with its measurement, and agree the approach before implementing.
+
+## Checklist
+
+- [ ] The hot path was identified by measurement, not assumption; the simple version was kept until data justified changing it
+- [ ] No accidental super-linear complexity on a growing input; the data structure fits the operation
+- [ ] No N+1 across a query or a boundary; data is fetched in bounded, projected batches
+- [ ] Growing results are paginated or streamed, never loaded whole into memory
+- [ ] Every buffer, queue, and cache that grows from outside input is bounded
+- [ ] Every cache has a size bound, an eviction policy, a defined staleness, and tested invalidation; the system is correct with it empty
+- [ ] A hot cache entry's expiry coalesces recomputation rather than stampeding the backing store
+- [ ] Added concurrency is justified by a measurement and obeys the §15 ownership and sizing rules
+- [ ] Paths with a requirement carry an explicit budget (percentile latency, throughput, or memory) and a regression guard
+- [ ] `ARCHITECTURE.md` documents any cache and any performance-critical design decision

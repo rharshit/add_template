@@ -137,7 +137,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 
 | Rule | Tier | Governs |
 |------|------|---------|
-| `00-master-guidelines.mdc` | always | The §1-§27 spine every other rule extends |
+| `00-master-guidelines.mdc` | always | The §1-§29 spine every other rule extends |
 | `01-agent-operating-rules.mdc` | always | Agent permission boundaries, when to ask, evidence before completion claims |
 | `02-ledger-tracking.mdc` | always | Per-prompt task ledgers - one folder per concurrent prompt, the file-claim registry, and the resume protocol |
 | `03-doc-style.mdc` | always | Markdown format and the document map |
@@ -153,6 +153,8 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `15-dependencies-and-environment.mdc` | on relevance | Manifests, pinning, environment isolation, onboarding |
 | `16-delivery-and-ci.mdc` | on relevance | CI gates, SemVer, changelog, releases, migrations |
 | `17-code-quality-and-correctness.mdc` | on relevance | Naming, immutability, and the time, money, text, and number traps |
+| `18-performance-and-efficiency.mdc` | on relevance | Measure-first performance, complexity, caching, and budgets |
+| `19-data-and-persistence.mdc` | on relevance | Transactions, database deadlocks, query and index discipline, and the outbox |
 | `20-ui-design.mdc` | interface only | `DESIGN.md` and the style-token source of truth |
 | `21-ui-layout.mdc` | interface only | `LAYOUT.md` and the dimension source of truth |
 | `22-ui-accessibility-and-i18n.mdc` | interface only | Keyboard operability, assistive technology, localization |
@@ -190,7 +192,7 @@ That duplication will drift unless something checks it:
 ./template/tools/check-variant-sync.sh
 ```
 
-It asserts that the 13 topology-neutral rules are byte-identical, that no rule exists in only one
+It asserts that the 15 topology-neutral rules are byte-identical, that no rule exists in only one
 variant, and - in the other direction - that each of the 6 topology-sensitive rules actually
 *does* differ, since an identical one means the superproject copy was never adapted.
 

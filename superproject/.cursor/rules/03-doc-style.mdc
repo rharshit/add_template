@@ -96,14 +96,20 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)). The contract-status subsection is
   **`### Contract status`**. A **product** `ARCHITECTURE.md` mirrors its own side of the contract
   but must **not** reproduce root's action table verbatim - summarize and defer to root as
-  canonical, or regenerate it in the same change set (§19).
+  canonical, or regenerate it in the same change set (§19). When a product or package owns
+  persistent data, **`## Data model`** documents the entities and their ownership, the transaction
+  boundaries and access order, and the concurrency-control and retention choices
+  ([`19-data-and-persistence.mdc`](19-data-and-persistence.mdc)).
 - **Nested `ARCHITECTURE.md`** - H1 is `# <name> package` (the directory or package name); a
   one-line purpose under it; then `## Purpose` (short bullets naming what the package holds,
   always present); `## Files` (a `Path` / `Role` table); optional `## Components` or `## Types`
   with a `###` per notable type where a table is too thin; optional `## Consumers` naming who
   calls in; `## Concurrency` **required** when the package owns shared mutable state (§15); and
   `## Communication` **required** when the package owns a communication channel - its transport,
-  connection or polling model, per-scenario data, and delivery semantics (§13).
+  connection or polling model, per-scenario data, and delivery semantics (§13); and `## Data model`
+  **required** when the package owns persistent data - its entities, transaction boundaries, access
+  order, and concurrency-control strategy (§29,
+  [`19-data-and-persistence.mdc`](19-data-and-persistence.mdc)).
   A package with a trivial file list may keep `## Files` as its only body section. It mirrors,
   never contradicts, the parent.
 - **`API.md`** - the API surface of the package it sits in, per

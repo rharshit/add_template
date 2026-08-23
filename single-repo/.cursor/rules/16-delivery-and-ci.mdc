@@ -98,6 +98,26 @@ the top, then one section per released version, newest first, with `### Added`, 
    proceeding or aborting.
 7. **Verify after release**, not only before: confirm health, error rate, and the specific
    behavior the release changed.
+8. **Sign the tag and the artifact**, and record the build provenance, so a downstream consumer can
+   verify the artifact came from this pipeline unmodified (§21,
+   [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
+
+## Feature flags
+
+A flag decouples deploy from release, but every flag is branching state that has to be managed like
+any other.
+
+1. **A flag is typed, centrally defined, and default-safe.** Its off state is the safe one, so an
+   unconfigured environment or a lookup failure fails closed rather than exposing an unfinished
+   path.
+2. **A flag is short-lived by default.** A flag guarding a rollout is removed once the feature is
+   permanent and the old path is gone. A stale flag is dead code plus a live, untested branch
+   (§17); track its removal like any other task (§12).
+3. **Both states are tested while the flag exists** - on and off - or one path rots unnoticed until
+   someone flips it in an incident.
+4. **A kill switch is operational, not experimental.** A flag whose purpose is to disable a feature
+   under failure is documented where an operator will find it under pressure, with the expected
+   effect of toggling it.
 
 ## Migrations
 
@@ -133,4 +153,6 @@ Never remove a public capability without a deprecation cycle:
 - [ ] Version impact classified as MAJOR, MINOR, or PATCH
 - [ ] Any migration is versioned, forward-only, independently deployable, and batched for size; its reverse is tested (or the irreversibility stated and confirmed), with a verified backup and a tested restore path before anything destructive
 - [ ] Rollback is possible, or the irreversibility was raised explicitly
+- [ ] Any new feature flag is typed, default-safe, tested in both states, and tracked for removal
+- [ ] Release tags and artifacts are signed with recorded build provenance where the ecosystem supports it
 - [ ] Removals went through announce, replace, warn, wait, remove

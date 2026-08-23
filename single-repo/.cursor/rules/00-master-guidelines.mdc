@@ -1,5 +1,5 @@
 ---
-description: Master engineering guidelines for this repository - the numbered spine (§1-§27) that every other rule extends; always in force
+description: Master engineering guidelines for this repository - the numbered spine (§1-§29) that every other rule extends; always in force
 alwaysApply: true
 ---
 
@@ -57,6 +57,8 @@ attaches by relevance; Tier 3 applies only to products with a user interface.
 | [`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc) | 2 | Manifests, pinning, environment isolation | §8, §26 |
 | [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc) | 2 | CI gates, versioning, release, rollback | §22 |
 | [`17-code-quality-and-correctness.mdc`](17-code-quality-and-correctness.mdc) | 2 | In-the-small quality and correctness traps | §3, §24 |
+| [`18-performance-and-efficiency.mdc`](18-performance-and-efficiency.mdc) | 2 | Measure-first performance, complexity, caching, budgets | §28 |
+| [`19-data-and-persistence.mdc`](19-data-and-persistence.mdc) | 2 | Transactions, DB deadlocks, query and index discipline, outbox | §29 |
 | [`20-ui-design.mdc`](20-ui-design.mdc) | 3 | `DESIGN.md` and style tokens | §3 |
 | [`21-ui-layout.mdc`](21-ui-layout.mdc) | 3 | `LAYOUT.md` and dimension tokens | §3 |
 | [`22-ui-accessibility-and-i18n.mdc`](22-ui-accessibility-and-i18n.mdc) | 3 | Accessibility and localization | §25 |
@@ -103,6 +105,11 @@ with established patterns in the files you touch.
 
 Apply the strongest practical standard for the language and stack in use. At minimum:
 
+- **Prefer the simplest design that solves the problem.** Fewer moving parts, fewer dependencies,
+  and less operational surface beat cleverness and speculative generality. Do not build for a
+  requirement you do not have (§1, §19), and prefer proven, boring technology over the novel unless
+  the problem genuinely demands it. Every component, dependency, and abstraction is one someone
+  must understand, operate, and secure for as long as it lives.
 - Prefer clarity and explicitness over cleverness; keep functions and modules small and
   single-purpose (§6).
 - Match existing naming, layout, and patterns in the files you touch. Do not introduce a
@@ -373,6 +380,9 @@ Add the logs a reader needs to understand major actions, state changes, and fail
    data (§7, §13, §21).
 6. **Separate from user-facing messages.** Application logging is not the same thing as a
    message shown to a user; never conflate the two.
+7. **Audit security-relevant events separately.** Authentication and authorization outcomes,
+   privilege changes, and access to sensitive data go to a distinct, tamper-evident audit trail -
+   who did what, to what, when, and with what outcome - not mixed into operational logs (§21).
 
 Depth, including metrics, tracing, and correlation identifiers, in
 [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc).
@@ -442,6 +452,13 @@ wrong.
    available and I can serve traffic".
 7. **Make operations observable.** Emit the metrics and traces an operator needs to answer "is
    it healthy, is it slow, and where" without attaching a debugger.
+8. **Protect the inbound edge.** Rate-limit and quota callers, bound request size and per-endpoint
+   concurrency, and shed load with a fast, retryable refusal when saturated rather than accepting
+   work you cannot finish. One caller must never be able to consume the capacity the others need
+   (§21).
+9. **Start in a defined order.** A process reports not-ready until its dependencies are reachable
+   and any required migration or warm-up has finished, and a system of several services documents
+   the order they must come up in. Gate traffic on readiness, not on the process having started.
 
 Depth in [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc) (graceful shutdown
 and deterministic resource release),
@@ -467,6 +484,9 @@ Security is a property of every change, not a phase before release.
    holds, collect the minimum, define retention, and never log it (§18).
 7. **Secure by default.** Deny by default, encrypt in transit, keep debug and verbose surfaces
    off in production, and make the safe configuration the one you get with no configuration.
+8. **Establish provenance for what you ship.** Sign release artifacts and version tags and generate
+   a build-provenance attestation, so a consumer can verify an artifact came from your pipeline
+   unmodified; verified commit signing does the same for history (§22).
 
 Depth in [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc).
 
@@ -487,6 +507,9 @@ Depth in [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc).
    forward-only, reversible, and deployable independently of the code that needs it.
 7. **Deprecate before removing.** Announce, provide the replacement, keep both working for a
    stated window, then remove.
+8. **A feature flag is managed state, not a dumping ground.** It is typed, centrally defined, and
+   default-safe (off is the safe state), tested in both states while it exists, and removed once the
+   feature is permanent. A stale flag is dead code plus an untested live branch.
 
 Depth in [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc).
 
@@ -579,3 +602,44 @@ Every code implementation follows one loop, stated in full in [`07-task-executio
 The atomic green unit is the **phase**, not the task or the individual commit: the test suite is green at every **phase boundary** (an intermediate failing-test task or commit is red by design), while the style/format gate still passes on every commit. A phase's tests, code, issue records, and docs travel together **within that phase** rather than in one combined commit. This re-scopes the "green at every commit" and "docs in the same commit" invariants in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) to the **phase** boundary.
 
 Committing stays gated by §10, with one carve-out: authorizing execution of a plan or task list ("implement/build this", or approving a plan) authorizes the **per-task commits** during that execution without re-asking. It never authorizes `git push`, which always needs an explicit request, and the branch and pull-request flow in §14 is unchanged.
+
+## 28. Performance and efficiency
+
+Lean is the default: the cheapest, fastest, and most reliable work is the work not done, and
+efficiency is a property of a simple design (§3), not a layer added later. But it is earned with
+**measurement**, never guessed.
+
+1. **Measure before optimizing.** Profile or benchmark to find the real hot path, and keep the
+   simple implementation until data shows it misses a target. An un-measured optimization is added
+   complexity with no proven benefit (§19).
+2. **Mind algorithmic cost on growing input.** Know the complexity of each operation; a linear scan
+   inside a loop over the same data is an accidental quadratic that passes every small-input test.
+3. **Batch across boundaries; never N+1.** One query or request carrying many items beats many
+   carrying one. Paginate or stream anything that can grow; never load an unbounded set into memory.
+4. **Bound and evict every cache.** A cache has a size ceiling, an eviction policy, a defined
+   staleness, and tested invalidation, and the system is correct with it empty. An unbounded cache
+   is a memory leak.
+5. **Set a budget where there is a requirement** - a percentile latency, a throughput floor, a
+   memory ceiling - and guard it against regression with a load or soak test (§23).
+
+Depth in [`18-performance-and-efficiency.mdc`](18-performance-and-efficiency.mdc).
+
+## 29. Data and persistence
+
+A datastore is the one place a bug becomes permanent: in-process state resets at restart, corrupted
+data does not. Every write earns that scrutiny.
+
+1. **Scope each transaction to one atomic use-case**, keep it short, and never hold it open across a
+   network call, an external API, or user think-time - the database parallel of never holding a lock
+   across I/O (§15). Every exit commits a consistent state or rolls back completely.
+2. **Prevent database deadlocks and lost updates.** Acquire rows in one documented order, and use an
+   explicit optimistic version check or a pessimistic lock where a concurrent update would otherwise
+   be lost silently (§15, §24).
+3. **Write idempotently and let the database enforce invariants** - unique, foreign-key, and check
+   constraints are guarantees a forgotten code path cannot bypass (§24).
+4. **Do not dual-write.** Committing state and publishing an event are not atomic; emit through a
+   transactional outbox so the two cannot diverge, and make consumers idempotent (§17).
+5. **Index for the queries you run**, bound and paginate every result set, and treat a schema or
+   on-disk format change as a versioned, migrated breaking change against your own data (§17, §22).
+
+Depth in [`19-data-and-persistence.mdc`](19-data-and-persistence.mdc).
