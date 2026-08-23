@@ -114,9 +114,11 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   `## Architecture and conventions` / `## Rules`. They **enumerate and link** the rule files and
   restate only the load-bearing rules. They never become a second copy of a rule.
 - **`TODO.md`** - exactly the canonical `Contexts` / `Current` / `Later` format defined in
-  `CODE_STYLE.md`; no other top-level sections; no purpose line.
+  `CODE_STYLE.md`; no other top-level sections; no purpose line. Tasks are `[ ]` open or `[x]`
+  completed; a completed task is kept until the end-of-run removal confirmation (§12).
 - **`issues.md`** - the living register defined by
-  [`05-issues-tracking.mdc`](05-issues-tracking.mdc).
+  [`05-issues-tracking.mdc`](05-issues-tracking.mdc). Each entry carries a `State:` of `open` or
+  `fixed`; a `fixed` entry is kept until the end-of-run removal confirmation, never silently deleted.
 - **`SETUP.md`** - `## Prerequisites`, `## Get the code`, `## Environment`, `## Install`,
   `## Configure`, `## Verify`, `## Everyday commands`, `## Troubleshooting`.
 - **`LAYOUT.md`** - the window-size model and per-component dimensions, per

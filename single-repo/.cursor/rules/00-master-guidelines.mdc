@@ -249,10 +249,11 @@ defined in [`CODE_STYLE.md`](../../CODE_STYLE.md).
 - **Categories - exactly three:** `Contexts`, `Current`, `Later`. No other top-level sections.
 - **Linking:** tag each Context `[C1]`, `[C2]`, ... and reference the tag on related `Current`
   and `Later` items as `*(Context: [C1])*`.
-- **Lifecycle:** append tasks when they are given. Before removing any task, **verify the work
-  genuinely landed and passes** - never remove on assumption - and **ask the user to confirm**.
-  Prefer checking a task off over deleting it. Never remove an incomplete, blocked, or unverified
-  task without explicit approval.
+- **Lifecycle and state:** append a task when it is given, as `[ ]` **open**; mark it `[x]`
+  **completed** the moment the work genuinely landed and passes (never on assumption). A completed
+  task is **kept, not deleted** during the run. **At the end of the run**, review every completed
+  task - alongside the `fixed` issues in `issues.md` (§5) - and **ask the user which to remove**;
+  remove only the confirmed ones. Never remove an incomplete, blocked, or unverified task.
 - **Context clearing:** clear a Context only when every task tagged with it is done, and only
   after explicit user confirmation.
 - **Detail:** prefer actionable detail over brevity - requirements, caveats, snippets - so a

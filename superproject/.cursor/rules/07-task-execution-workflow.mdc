@@ -138,6 +138,17 @@ atomic green unit:
   tasks**; a single task may split across **as many commits as needed**, with no upper limit. This
   one-task-per-commit mapping is what keeps every commit a small, reviewable, logical part.
 
+## After the final phase
+
+Once every phase has landed, do the removal confirmation the register rules defer to the end of the
+run - never per fix (§5, §12, [`05-issues-tracking.mdc`](05-issues-tracking.mdc)):
+
+- Review every issue marked `State: fixed` in `issues.md` and every task marked completed (`[x]`) in
+  `TODO.md`, and **ask the user which to remove**. Remove only the confirmed ones, each as its own
+  `docs:` task; leave the rest in place, still marked.
+- This is the single point where issue and task removal happens, so an autonomous run never stops
+  mid-flight to ask - it marks state as it goes (`fixed`, completed) and confirms once, here.
+
 ## Committing and pushing
 
 - **Commit each task by default (§10).** As each task completes, commit it - the per-task commits

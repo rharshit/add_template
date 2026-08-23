@@ -56,8 +56,8 @@ committed to this repository deliberately.
 - a public interface, persisted schema, or cross-boundary contract would change;
 - two reasonable engineers would plausibly choose differently and the difference is expensive;
 - an unavoidable race or deadlock risk appears (§15);
-- an `issues.md` entry would be removed (`05-issues-tracking.mdc`);
-- a `TODO.md` task or Context would be removed (§12).
+- removing a `fixed` issue from `issues.md`, or a completed task or Context from `TODO.md` -
+  confirmed once at the **end of the run**, not per fix (§5, §12).
 
 **Proceed without asking** when the choice is routine inside an agreed design, has an obvious
 convention, or is trivially reversible. State the assumption in your response and continue.

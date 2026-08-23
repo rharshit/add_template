@@ -208,9 +208,10 @@ follows one set format:
 
 ### Rules
 
-1. Append tasks when they are given. Before removing any task, verify it is genuinely done and
-   **ask the user for confirmation first**. Prefer marking complete over silently deleting, and
-   never remove an incomplete or unverified task without explicit approval (§12).
+1. Append a task when it is given, as `[ ]` open; mark it `[x]` completed the moment it genuinely
+   lands and passes. A completed task is **kept, not deleted**, until the **end-of-run** review,
+   where you ask the user which completed tasks (and `fixed` issues) to remove (§12). Never remove
+   an incomplete, blocked, or unverified task.
 2. Categories: **Contexts**, **Current**, **Later** only - no extra top-level sections.
 3. Prefer detail over brevity, so a later reader can act without re-asking.
 4. Clear a Context only when every task tagged with it is done, and only after **explicit user

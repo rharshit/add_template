@@ -9,8 +9,9 @@ This repository keeps an [`issues.md`](../../issues.md) at its root: a **living 
 currently-known defects and risks that are **not yet fixed** - bugs, races, lifecycle hazards,
 security and trust concerns, packaging traps, performance cliffs, anti-patterns.
 
-It is **not a changelog and not a history**. A fixed issue **leaves** the file; it is not marked
-"done" and kept. Aligns with master guidelines §1 (ask first), §2 and §5 (docs in sync), and §10
+It is **not a changelog and not a history**. A fixed issue is **marked `fixed` and kept until the
+end-of-run confirmation** (below), then removed - never silently deleted, and never left marked
+"done" forever. Aligns with master guidelines §1 (ask first), §2 and §5 (docs in sync), and §10
 (commit each task by default).
 
 The register complements, and does not replace, the project's issue tracker. `issues.md` is the
@@ -19,16 +20,19 @@ reviewer sees in one place what this tree currently knows to be wrong.
 
 ## What belongs here
 
-Any defect or risk that is real, understood well enough to describe precisely, and **not being
-fixed in the current change**. That explicitly includes:
+Any defect or risk that is real and understood well enough to describe precisely. That explicitly
+includes:
 
 - a problem a change knowingly introduces or leaves behind;
 - a hazard surfaced by a review, audit, or incident;
 - a latent issue that is not yet reachable but will become reachable;
 - a known limitation of a deliberate trade-off.
 
-It does **not** include: feature requests or planned work, which belong in
-[`TODO.md`](../../TODO.md); issues already fixed; or vague unease with no described failure mode.
+It does **not** include vague unease with no described failure mode. Feature requests and planned
+work belong in [`TODO.md`](../../TODO.md); when something is **both** a real defect and planned work
+- a known bug you also intend to schedule - record it in **both** registers and keep them
+consistent. An issue fixed this session is not deleted immediately: it stays, marked `fixed`, until
+the end-of-run confirmation.
 
 ## Keep it updated in the same change set
 
@@ -54,19 +58,22 @@ When a phase surfaces issues, each lands as its **own task** (its own commit, or
 from the implementation task: an issue you **resolve** is its own `fix:` task; an issue you **do
 not resolve** is recorded here in the correct-level `issues.md` as its own `docs:` task. Recording
 an unresolved issue and fixing a resolved one are never the same task, and neither is folded into
-the implementation.
+the implementation. Marking a tracked issue `fixed` here is itself a `docs:` task - the entry is
+**marked, not removed**; removal waits for the end-of-run confirmation.
 
-## Removing an issue - confirm with the user first
+## Issue lifecycle: open -> fixed -> removed
 
-When a change fixes an issue, the entry must be **removed**, because the register holds only
-open issues. Removal requires **explicit user confirmation**:
+Every entry carries a **`State:`** (see the entry format): a new issue is **`open`** and stays that
+way until it is fixed. When a change fixes an issue, do **not** remove the entry as part of the fix:
 
-- Do **not** silently delete an entry as part of the fix.
-- Surface it: state which issue the change fixes, show the evidence that it is resolved - the
-  code change plus, per §4, the test that now covers it - and **ask the user to confirm**.
-- Only after the user confirms, remove the entry, in the same change set as the fix.
-- If the user does not confirm, leave the entry in place, optionally noting that a fix is
-  proposed or in review.
+- **Mark it `State: fixed` in place**, and record the resolution evidence - the code change plus,
+  per §4, the test that now covers it. The entry stays in the file, now marked fixed.
+- **Confirm removal once, at the end of the run** - never per fix. After all the work is done,
+  review every `fixed` entry here (and every completed task in `TODO.md`, §12) and **ask the user
+  which to remove**. Remove only the ones the user confirms, in that same change; leave the rest
+  marked `fixed`.
+- **Never silently delete an entry.** A `fixed` entry the user has not yet confirmed stays put, so
+  the record of what was resolved this session is visible in review.
 
 ## Entry format
 
@@ -80,6 +87,9 @@ lead-ins**, not `###` headings, in this order:
   value; reachability and latency nuance go in `Status:`.
 - **Status:** - for example `confirmed`, `confirmed-with-adjustment`, plus the reachability
   nuance (`latent`, `not-yet-reachable`) where relevant.
+- **State:** - the fix lifecycle, distinct from `Severity:` and `Status:`: `open` (exists, not yet
+  fixed - the default when the entry is added) or `fixed` (resolved this session, kept pending the
+  user's end-of-run confirmation to remove).
 - **What it is.** - a precise, self-contained description of the defect or risk. A reader who
   has never seen the code should understand the failure mode.
 - **Evidence.** - `file:line` references that ground the claim, plus the contract, log, or
@@ -125,6 +135,7 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
 
 **Severity:** high
 **Status:** confirmed, reachable under concurrent startup
+**State:** open
 
 **What it is.** The lazy initializer checks for an empty cache and populates it without
 holding a lock, so two callers arriving together both build the map and the second
@@ -145,7 +156,7 @@ before the first completes (`tests/config/registry_race_test.ts:31`).
 - [ ] New unfixed issues from this change are documented with a full entry
 - [ ] State changes (severity, reachability, scope, evidence) are reflected in the entry
 - [ ] Proposed fixes reassessed and current; `none yet - needs investigation` where no fix exists
-- [ ] A fixed issue's entry removed **only** after explicit user confirmation, with resolution evidence shown
+- [ ] Fixed issues are marked `State: fixed` in place (not removed); removal happens only at the end-of-run confirmation
 - [ ] Entries and, if banded, the `Contents:` list re-sorted: severity descending, ID ascending
 - [ ] Summary table updated and in the same order as the entries
 - [ ] `issues.md` updated in the same change set as the code
