@@ -123,6 +123,29 @@ set**. The shape is defined in [`03-doc-style.mdc`](03-doc-style.mdc).
 `## Concurrency` is **required** in a package's `ARCHITECTURE.md` when that package owns shared
 mutable state (§15).
 
+### Diagrams
+
+A diagram is **not mandatory**, but where structure or behavior is easier to see than to read it is
+**essential**, not decoration: include one in the `ARCHITECTURE.md` that owns what it depicts
+whenever it would materially help a reader.
+
+- **Architecture / component diagrams** show the parts - the components inside this folder, or the
+  whole repository - and **which connects to what**: the direction of each dependency or call and
+  the **kind of communication** on the edge (synchronous call, queue, event, shared store). Put a
+  folder-local view in that folder's file and a whole-repository view in the root
+  [`ARCHITECTURE.md`](../../ARCHITECTURE.md). Label every edge; an unlabeled arrow says less than a
+  sentence.
+- **State / flow diagrams** show behavior: the states a unit moves through, the **condition on
+  each transition** (the guard or decision that fires it), and the logic each box performs. Use one
+  for anything with modes, a lifecycle, or a decision tree a reader would otherwise reconstruct from
+  the code.
+
+Keep a diagram in a diffable text format - ASCII, or a richer text diagram such as Mermaid where
+conditions and branches make ASCII unreadable ([`03-doc-style.mdc`](03-doc-style.mdc)). Being
+documentation, it travels with the code (§5): update it in the **same change set** as any change to
+the structure, the connections, or the state logic it shows, and re-check it periodically so a
+stale diagram never outlives the design - a diagram that contradicts the code is worse than none.
+
 ## Architecture Decision Records
 
 `ARCHITECTURE.md` says **what the system is**. An ADR says **why it is that way** - and that is
@@ -151,4 +174,5 @@ the old one; the old file stays, with its status updated. Rewriting history eras
 - [ ] Duplicated knowledge extracted - or deliberately left duplicated, with the third-occurrence rule applied
 - [ ] Any new shared instance is behind an interface, injected, thread-safe, and resettable in tests
 - [ ] The folder's `ARCHITECTURE.md` updated in the same change set, with `## Concurrency` if it owns shared mutable state
+- [ ] Any architecture or state diagram that would aid understanding is present and updated to match the change (§5)
 - [ ] A decision meeting the ADR bar has an ADR
