@@ -9,6 +9,39 @@ Extends master guidelines §3 (best practices) and §24 (correctness hygiene). T
 in-the-small counterpart to [`10-architecture-and-modularity.mdc`](10-architecture-and-modularity.mdc):
 that rule governs boundaries between modules, this one governs what happens inside them.
 
+## Static typing (required)
+
+Write every language in a **statically typed** way, and let the type checker prove the types before
+the code runs. Strongly typed languages (Java, Kotlin, Go, Rust, C#, Swift) give this by
+construction; **gradually typed languages (Python, TypeScript, PHP) must be used as if strict** -
+here the optional type system is not optional.
+
+1. **Every variable, parameter, return value, and field has a known type.** Local type inference
+   (`var`, `:=`, `const x = ...`) is fine because the compiler still knows the type; an untyped,
+   `any`-typed, or implicitly dynamic value is not.
+2. **No dynamic escape hatches.** No implicit or explicit `any` (TypeScript), no untyped `def` or
+   bare `Any` (Python), no `interface{}`/`any` used to dodge a real type (Go), no raw types (Java),
+   no `dynamic` (C#) - except at a genuine input boundary where the value is immediately validated
+   into a typed shape (§21, [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)), with the escape
+   localized and commented.
+3. **Strict mode on, and kept on.** Configure the checker at its strict setting - TypeScript
+   `strict` including `noImplicitAny`, a Python checker (mypy or pyright) in strict mode, the
+   compiler's warnings-as-errors where it has them - and record the exact tool and flags in
+   [`CODE_STYLE.md`](../../CODE_STYLE.md) under `## Toolchain and environment`. Loosening a strict
+   flag is a §1 decision, not a quiet edit.
+4. **A type error is a build failure.** The type check runs as a required gate in CI and in the
+   project's local type-check command (§22, [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc)).
+   Never silence an error with an inline ignore to reach green; fix the type, or - if a suppression
+   is genuinely unavoidable - narrow it to one line with a comment saying why. Blanket-ignoring a
+   type error is weakening a check ([`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc)).
+5. **Prefer precise types over permissive ones:** a closed enumeration over a free string, a
+   dedicated type over a raw scalar, a non-nullable type plus an explicit optional over a
+   pervasively nullable one, a generic over a lost type parameter. This is "make illegal states
+   unrepresentable" (Fail fast, below) expressed in the type system.
+6. **Document the major types in the owning `ARCHITECTURE.md`** - not every type, but the domain
+   types, value objects, and every shape that crosses a boundary (§17). Use the `## Types` slot from
+   [`03-doc-style.mdc`](03-doc-style.mdc); a minor local type stays in the code.
+
 ## Naming
 
 Names are the primary documentation. A good name removes the need for a comment.
@@ -129,6 +162,7 @@ These pass review and fail in production.
 
 Use this on your own diff before asking anyone else to read it.
 
+- [ ] Every value is statically typed; no `any`/untyped/`dynamic` except at a validated boundary; the strict-mode type checker is green
 - [ ] Names state intent, carry units where ambiguous, and use one word per concept
 - [ ] Functions have one reason to exist, few parameters, early returns, and one level of abstraction
 - [ ] No magic values, no dead code, no commented-out blocks, no leftover debug output

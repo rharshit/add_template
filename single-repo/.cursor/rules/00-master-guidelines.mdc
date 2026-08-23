@@ -107,6 +107,10 @@ Apply the strongest practical standard for the language and stack in use. At min
   single-purpose (§6).
 - Match existing naming, layout, and patterns in the files you touch. Do not introduce a
   parallel style alongside a working one.
+- **Use the language statically typed:** every variable, parameter, return, and field has a type,
+  and gradually typed languages (Python, TypeScript) run their type checker in **strict mode**, with
+  a type error failing the build. Depth in
+  [`17-code-quality-and-correctness.mdc`](17-code-quality-and-correctness.mdc).
 - Prefer typed, named APIs over ad-hoc strings or magic values. Extract repeated literals to
   named constants when they encode policy, layout, or protocol.
 - Handle errors deliberately: catch the specific errors you intend to handle; never swallow

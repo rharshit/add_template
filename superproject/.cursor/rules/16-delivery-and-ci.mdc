@@ -19,7 +19,7 @@ Required stages, in order - each one fails fast:
 |-------|--------|----------------|
 | Format | Formatting is canonical | Cheapest; removes diff noise from review |
 | Lint | Static analysis, style rules | Catches classes of defect before tests |
-| Type check | Static types, where the language has them | Catches contract breakage cheaply |
+| Type check | Static types in strict mode - required for gradually typed languages too, not only where types are built in (§17) | Catches contract breakage cheaply |
 | Test | Full suite, with coverage | The correctness gate |
 | Security | Dependency vulnerabilities, secret scan, static analysis | Never optional |
 | Build | Produce the real artifact | Proves it ships |
