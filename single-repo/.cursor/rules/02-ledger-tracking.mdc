@@ -5,11 +5,12 @@ alwaysApply: true
 
 # Per-prompt task ledgers (required, every prompt)
 
-For **every single user prompt**, before doing any work, create a **ledger** breaking the work into
-**phases and their tasks** - the full workflow and every task the prompt will require - and keep it
-updated as work happens. It is
-scaffolding for the agent, readable by the user; it is **never** part of the product and
-**never** committed or pushed.
+For **every user prompt that changes anything** - code, docs, config, or state - before doing any
+work, create a **ledger** breaking the work into **phases and their tasks** - the full workflow and
+every task the prompt will require - and keep it updated as work happens. A **purely read-only
+prompt** - a question, an explanation, or an investigation that writes nothing - is **exempt** (see
+Enforcement). The ledger is scaffolding for the agent, readable by the user; it is **never** part of
+the product and **never** committed or pushed.
 
 This project may have **several prompts in flight at once** - a different session, a different AI
 agent, or a different tool editing the same working tree in parallel. So each prompt gets **its
@@ -33,10 +34,13 @@ this prompt continues, or **create a new one** for fresh work - never to replace
 single guard also injects the task-execution-workflow directive
 ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)): one hook, both enforcements.
 
-It applies to every prompt, including short or single-step ones - create a minimal one-task ledger
-then, never skip it as "too small". The hook detects state and instructs; the agent still writes and
-maintains the ledger. If the hook does not fire, this rule stands on its own and must still be
-followed.
+It applies to every prompt that **changes anything**, including short or single-step ones - create a
+minimal one-task ledger then, never skipping it as "too small". **A purely read-only prompt is
+exempt**: a question, an explanation, or a read-only investigation that writes nothing needs no
+ledger, no folder, and no `prompts.md` entry. The moment such a prompt turns into a change - the user
+asks you to edit something - open a ledger before the first edit. The hook detects state and
+instructs; the agent still writes and maintains the ledger. If the hook does not fire, this rule
+stands on its own and must still be followed.
 
 Agents other than Claude Code have no equivalent hook: for them this file **is** the enforcement,
 and it is listed first in [`AGENTS.md`](../../AGENTS.md) for that reason.
