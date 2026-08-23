@@ -55,8 +55,9 @@ well-behaved dependencies and pin exactly for the rest - and apply it consistent
 Aligns with §10 and §14, full text in
 [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc).
 
-- **Never commit or push unless the user explicitly asks** in the current request. Finishing work
-  is not permission.
+- **Commit each task as you complete it, by default** - the only exception is an explicit "do not
+  commit" this request. Never add a co-author or attribution trailer; `git push` and history
+  rewrites need explicit approval.
 - Commit in logically complete units that leave the tree passing its own tests and style gate.
 - Code, tests, and every doc the change invalidates travel in the **same commit**.
 - [Conventional Commits](https://www.conventionalcommits.org/), imperative subject, no emojis.

@@ -66,7 +66,7 @@ elsewhere, run `git submodule update --init --recursive`. Use `git submodule sta
 submodule shows as modified - a leading `+` means the checked-out SHA differs from the recorded
 gitlink.
 
-**Agents never commit or push unless explicitly asked in the current request.**
+**Agents commit each task by default, with no co-author; `git push` and history rewrites need explicit approval.**
 
 ## Rules
 

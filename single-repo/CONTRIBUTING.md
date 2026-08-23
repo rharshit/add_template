@@ -116,8 +116,9 @@ Security vulnerabilities are **not** reported here - see [`SECURITY.md`](SECURIT
 
 Read [`AGENTS.md`](AGENTS.md) first. The constraints that most often get missed:
 
-- **Never commit or push unless explicitly asked in the current request.** Completing the work is
-  not permission.
+- **Commit each task as you complete it, by default** - the only exception is an explicit "do not
+  commit" this request. Never add a co-author or attribution trailer. `git push` and history
+  rewrites need explicit approval.
 - **Maintain a per-prompt ledger** for every prompt - each prompt in its own folder under
   `.cursor/ledger/` so concurrent sessions do not collide - and never commit it.
 - **Evidence before completion claims** - never say tests pass without having run them and read

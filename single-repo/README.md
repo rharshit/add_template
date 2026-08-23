@@ -92,7 +92,7 @@ Each significant folder carries its own `ARCHITECTURE.md` (§5).
 The default branch is protected: changes land through a reviewed pull request that passes CI.
 The merge bar is the Definition of Done in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-**Agents never commit or push unless explicitly asked in the current request.**
+**Agents commit each task by default, with no co-author; `git push` and history rewrites need explicit approval.**
 
 ## Status
 

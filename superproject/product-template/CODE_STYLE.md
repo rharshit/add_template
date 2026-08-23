@@ -61,8 +61,9 @@ well-behaved dependencies and pin exactly for the rest - and apply it consistent
 Aligns with §10 and §14, full text in the workspace-root
 `.cursor/rules/06-git-and-version-control.mdc`.
 
-- **Never commit or push unless the user explicitly asks** in the current request. Finishing work
-  is not permission.
+- **Commit each task as you complete it, by default** - the only exception is an explicit "do not
+  commit" this request. Never add a co-author or attribution trailer; `git push` and history
+  rewrites need explicit approval.
 - **This repository is a submodule.** Commit and push **here first**; the workspace root records
   the new gitlink SHA only afterwards, and pushes last. A root pointing at an unpushed SHA here
   breaks every clone.

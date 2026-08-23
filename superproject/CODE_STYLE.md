@@ -71,8 +71,9 @@ well-behaved dependencies and pin exactly for the rest - and apply it consistent
 Aligns with §10 and §14, full text in
 [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc).
 
-- **Never commit or push unless the user explicitly asks** in the current request. Finishing work
-  is not permission.
+- **Commit each task as you complete it, by default** - the only exception is an explicit "do not
+  commit" this request. Never add a co-author or attribution trailer; `git push` and history
+  rewrites need explicit approval.
 - **Children first, root last.** Commit inside each changed product, push those product remotes,
   then `git add <product>` at root to record the new gitlink, commit root, and push root last -
   so no published parent points at an unpublished child SHA. See

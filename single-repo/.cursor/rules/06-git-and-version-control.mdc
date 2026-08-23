@@ -1,32 +1,28 @@
 ---
-description: Commit, branch, and pull-request discipline - Conventional Commits, never commit or push unless asked, atomic change sets, and history hygiene
+description: Commit, branch, and pull-request discipline - Conventional Commits, commit each task by default with no co-author, push and history rewrites need approval, atomic change sets, and history hygiene
 alwaysApply: true
 ---
 
 # Git and version control
 
-Extends master guidelines §10 (Conventional Commits, only when asked), §11 (ignore files), and
+Extends master guidelines §10 (Conventional Commits, commit each task by default), §11 (ignore files), and
 §14 (commit and push order). This is a **single-repository** layout: one commit stream, one
 remote, no submodules.
 
-## The permission rule (absolute)
+## The permission rule
 
-**Never `git commit` or `git push` unless the user explicitly asks in the current request.**
+**Commit each task as you complete it, by default.** The per-task commits of the task-execution
+workflow ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)) are the normal course
+of work - you do not wait to be asked. The **one** exception: if the user says not to commit in the
+current request, leave the work in the working tree, say what is modified, and stop there.
 
-Finishing a feature, passing tests, ending a turn, or hearing "looks good", "great", "perfect",
-or "ship it" is **not** permission. Permission is per-request: authorization to commit one
-change does not carry to the next. When in doubt, leave the work uncommitted, say what is staged
-or modified, and ask.
+**Never add a co-author or attribution trailer to a commit** - no `Co-authored-by` line, no tool or
+model credit, no "as requested". The commit is authored by the person you work for, and nothing in
+the message advertises how it was produced.
 
-**Standing authorization during approved execution (commits only).** When the user authorizes
-execution of a plan or task list - approves a plan, or says "implement/build this" - that approval
-is the explicit ask this rule requires, for the **per-task commits** produced during that
-execution (the ordered sequence in the
-[`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)): commit each task without
-re-asking, until that execution is done. It never extends to **`git push`**, which always needs
-its own explicit request, and it does not carry beyond that execution.
-
-Also never, without an explicit and specific instruction:
+**`git push` and rewriting published history always require the user's explicit approval in the
+current request.** Ask first, and act only after approval. This covers pushing, and never, without
+that approval:
 
 - force-push, or rewrite any history that has been pushed;
 - amend a commit that has already been pushed;
@@ -104,8 +100,8 @@ Rules:
 - A breaking change is marked with `!` after the type or scope, **and** a `BREAKING CHANGE:`
   footer describing the migration.
 - **No emojis** anywhere in the message (§13).
-- No transcript noise: no "as requested", no tool or model attribution unless the user asks for
-  it.
+- **Never add a co-author or attribution trailer**: no `Co-authored-by` line, no tool or model
+  credit, no "as requested" (§10). The commit is authored by the person you work for.
 
 ## Branches
 
@@ -160,12 +156,12 @@ evolves. At minimum, ignore:
 `.env.example` is **always tracked**; `.env` is **never** tracked. Rule files under
 `.cursor/rules/` are **always tracked**; the ledger under `.cursor/ledger/` is **never** tracked.
 
-## Checklist before asking to commit
+## Checklist before each commit
 
-- [ ] The user explicitly asked, in this request, to commit or push
+- [ ] Commits are the default this request (the user has not said "do not commit"); `git push` and history rewrites still need explicit approval
 - [ ] The full test suite was run and passed at the phase boundary (an intermediate failing-test task/commit is red by design), and the output was read
 - [ ] Every doc the change invalidated is updated in the same change set
 - [ ] `issues.md` reflects any issue introduced, changed, or (with confirmation) fixed
 - [ ] `TODO.md` and `CHANGELOG.md` updated where the change warrants it
 - [ ] The staged diff was reviewed: no secrets, no debug output, no stray or generated files
-- [ ] The message follows Conventional Commits, is in the imperative, and has no emojis
+- [ ] The message follows Conventional Commits, is in the imperative, has no emojis, and carries no co-author or attribution trailer

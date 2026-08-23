@@ -180,9 +180,10 @@ Invariants:
     deferred to a later phase.
   - Move to the NEXT task only after the current task's commits land; to the NEXT phase only after
     the whole phase has landed green.
-  - Committing during authorized execution of a plan/task list is covered by that authorization
-    (master 10); a plain question or ad-hoc edit is NOT authorization. `git push` ALWAYS needs an
-    explicit request, and the submodule commit/push order (master 14) is unchanged.
+  - Commit each task as you complete it BY DEFAULT (master 10) - the only exception is an explicit
+    "do not commit" this request; NEVER add a co-author or attribution trailer. `git push` and any
+    rewrite of published history ALWAYS need explicit approval, and the commit/push order (master 14)
+    is unchanged.
   - Take an ATOMIC file lock (`mkdir .cursor/ledger/locks/file-<key>`) before editing a path and
     release it on commit; commit under the commit lock with path-scoped `git add -- <paths>` (never
     -A/-a), so concurrent prompts never edit or commit the same file (02-ledger-tracking.mdc).

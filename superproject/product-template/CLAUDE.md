@@ -54,8 +54,10 @@ The canonical rules live in the **workspace root** `.cursor/rules/`. Cursor load
 to the folder that is open, so opening this product standalone does **not** load them - this
 section is the bridge, and it is not optional reading.
 
-- **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
-  Finishing a feature, passing tests, or "looks good" is not permission.
+- **Commit each task as you complete it, by default.** The per-task commits of the workflow are
+  the normal course of work; the only exception is an explicit "do not commit" this request.
+  **Never add a co-author or attribution trailer.** `git push` and rewriting history need your
+  explicit approval.
 - **Submodule order:** this repository commits and pushes **first**; the workspace root records
   the new gitlink SHA afterwards and pushes **last**. A root pointing at an unpushed SHA here
   breaks every clone. A submodule checkout is detached by default - check out a branch first.

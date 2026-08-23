@@ -49,15 +49,17 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 
 ### The load-bearing rules, restated
 
-- **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
-  Finishing a feature, passing tests, or "looks good" is not permission (§10).
+- **Commit each task as you complete it, by default (§10).** The per-task commits of the workflow
+  are the normal course of work; the only exception is an explicit "do not commit" this request.
+  **Never add a co-author or attribution trailer.** `git push` and rewriting history need your
+  explicit approval.
 - **Submodule commit and push order (§14):** commit inside the changed product(s) **first**, push
   the product remote(s) **first**, then `git add <product>` at root to bump the gitlink, commit
   root, and push root **last**. Pushing root before children publishes a parent pointing at a SHA
   that does not exist on the child's remote and breaks clones. See
   [`README.md`](README.md#submodule-commit-order). Root-meta-only changes: commit and push root
   alone.
-- **Every code implementation follows the phased loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; split the work into **phases**, each into the **smallest tasks** (tests, implementation, each edge-case fix, **each** model, **each** doc - each its own task), then run the tasks in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. **One task per commit** (a task may span several commits; a commit never spans two tasks). The suite is green at each **phase boundary** (an intermediate failing-test task may be red); move to the next phase only after it lands green. Approving a plan or "implement this" authorizes those commits (never `git push`).
+- **Every code implementation follows the phased loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; subagent-driven development unless using a workflow; split the work into **phases**, each into the **smallest tasks** (tests, implementation, each edge-case fix, **each** model, **each** doc - each its own task), then run the tasks in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. **One task per commit** (a task may span several commits; a commit never spans two tasks). The suite is green at each **phase boundary** (an intermediate failing-test task may be red); move to the next phase only after it lands green. Commit each task as it lands (§10); `git push` still needs your explicit approval.
 - **Maintain a per-prompt ledger** for **every** prompt, including small ones. Each prompt gets its
   own folder `.cursor/ledger/<prompt-id>/current.md` at the workspace root, registered in
   `.cursor/ledger/prompts.md`, so several sessions can run at once without colliding. Before editing

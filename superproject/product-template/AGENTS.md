@@ -75,9 +75,10 @@ If the workspace root is **not** available - this repository was cloned standalo
 is the operative subset. Say so explicitly in your response, so the user knows you worked without
 the full rule set. Every item has full text in the rules above.
 
-1. **Never `git commit` or `git push` unless the user explicitly asks in the current request.**
-   Completing work is not permission. Never force-push, rewrite pushed history, or delete a branch
-   without a specific instruction.
+1. **Commit each task as you complete it, by default** - the per-task commits of the workflow. The
+   only exception is an explicit "do not commit" this request. **Never add a co-author or
+   attribution trailer.** Never `git push`, force-push, rewrite pushed history, or delete a branch
+   without the user's explicit approval.
 2. **Submodule order:** commit and push **this repository first**. The workspace root records the
    new gitlink SHA only afterwards and pushes **last**. Never ask the root to point at a commit
    that is not yet pushed here. A submodule checkout is detached by default - check out a branch

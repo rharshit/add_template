@@ -12,7 +12,7 @@ concerns, packaging traps, performance cliffs, anti-patterns.
 
 It is **not a changelog and not a history**. A fixed issue **leaves** the file; it is not marked
 "done" and kept. Aligns with master guidelines §1 (ask first), §2 and §5 (docs in sync), and §10
-(commit only when asked).
+(commit each task by default).
 
 The register complements, and does not replace, the project's issue tracker. `issues.md` is the
 in-repository, review-visible record that travels with the code and is diffed alongside it, so a

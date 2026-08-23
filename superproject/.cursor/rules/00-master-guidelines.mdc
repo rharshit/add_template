@@ -274,14 +274,22 @@ An empty `catch` block, a bare catch-all that continues, or a discarded error va
 critical path is a defect. Depth in
 [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc).
 
-## 10. Conventional Commits (only when asked)
+## 10. Conventional Commits (commit each task by default)
 
 Commit messages use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`,
 `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, `perf:`, `build:`, `ci:`, `revert:`.
 
-**Never `git commit` or `git push` unless the user explicitly asks in the current request.**
-Finishing a feature, passing tests, ending a turn, or hearing "looks good" is **not** permission
-to commit or push. When in doubt, leave the work uncommitted and say so. Full policy in
+**Commit every task as you complete it, by default** - the per-task commits of the task-execution
+workflow (§27, [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)) are the normal
+course of work, not something to wait to be asked for. The **one** exception: if the user says not
+to commit in the current request, leave the work in the working tree and say so.
+
+**Never add a co-author or any attribution trailer to a commit** - no `Co-authored-by`, no tool or
+model credit, no "as requested". The commit is authored by the person you work for.
+
+**Never `git push`, and never rewrite published history** (force-push, amend a pushed commit,
+rebase, reset, or fast-forward a shared branch, delete a branch or tag) **without the user's
+explicit approval in the current request.** Ask first; act only after approval. Full policy in
 [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc).
 
 ## 11. Ignore files
@@ -337,8 +345,8 @@ commit SHAs only. **Order matters**, and getting it wrong creates a parent commi
 child SHA that does not exist on the child's remote, which breaks every clone that tries to
 resolve it.
 
-**Never invent a different order.** Run these steps only when the user has **explicitly** asked
-to commit or push (§10).
+**Never invent a different order.** Commits happen per task by default; run the **push** steps only
+after the user has **explicitly** approved a push (§10).
 
 ### Commit order
 
@@ -698,7 +706,7 @@ Every code implementation follows one loop, stated in full in [`07-task-executio
 
 The atomic green unit is the **phase**, not the task or the individual commit: the test suite is green at every **phase boundary** (an intermediate failing-test task or commit is red by design), while the style/format gate still passes on every commit. A phase's tests, code, issue records, and docs travel together **within that phase** rather than in one combined commit. This re-scopes the "green at every commit" and "docs in the same commit" invariants in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) to the **phase** boundary.
 
-Committing stays gated by §10, with one carve-out: authorizing execution of a plan or task list ("implement/build this", or approving a plan) authorizes the **per-task commits** during that execution without re-asking. It never authorizes `git push`, which always needs an explicit request, and the submodule order in §14 is unchanged.
+Committing is the default (§10): commit each task as you complete it, without waiting to be asked - the only exception is an explicit "do not commit" in the current request, and no commit ever carries a co-author or attribution trailer. `git push` and any rewrite of published history still require the user's explicit approval, asked first; the submodule order in §14 is unchanged.
 
 ## 28. Performance and efficiency
 

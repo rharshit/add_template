@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Task execution workflow (phases, tasks, and per-task commits)
 
-Extends master guidelines §1 (ask first), §4 (Strict TDD), §10 (commit only when asked), §14
+Extends master guidelines §1 (ask first), §4 (Strict TDD), §10 (commit each task by default), §14
 (commit and push order), and §27 (task execution workflow). This is the single loop every code
 implementation follows: how work is **decomposed into phases and then the smallest possible
 tasks**, how those tasks are executed, and the ordered sequence in which each task's commits land.
@@ -128,11 +128,10 @@ atomic green unit:
 
 ## Committing and pushing
 
-- **Standing authorization to commit during approved execution.** When the user authorizes
-  execution of a plan or task list - approves a plan, or says "implement/build this" - that
-  authorization is the explicit ask of §10 for the **per-task commits** produced during that
-  execution: commit each task's sequence without re-asking, for the duration of that execution.
-  Absent such authorization, the default holds - **no commits unless the user explicitly asks**.
-- **Push is never covered by that standing authorization.** `git push` always requires an explicit
-  request, and the commit/push order (§14,
-  [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc)) is unchanged.
+- **Commit each task by default (§10).** As each task completes, commit it - the per-task commits
+  are the normal course of work, not something to wait to be asked for. The one exception is an
+  explicit "do not commit" in the current request, which leaves the work uncommitted. No commit
+  ever carries a co-author or attribution trailer.
+- **Push and history rewrites need explicit approval.** `git push`, and any rewrite of published
+  history, require the user's approval in the current request - asked first. The commit/push order
+  (§14, [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc)) is unchanged.
