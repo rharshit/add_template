@@ -29,6 +29,7 @@ setup_project() {
   root="$(mktemp -d "${TMPDIR:-/tmp}/apply-test.XXXXXX")"
   mkdir -p "$root/template"
   cp "$APPLY" "$root/template/apply.sh"
+  [ -f "$TEMPLATE_ROOT/profiles.manifest" ] && cp "$TEMPLATE_ROOT/profiles.manifest" "$root/template/"
   chmod +x "$root/template/apply.sh"
   cp -R "$TEMPLATE_ROOT/$variant" "$root/template/$variant"
   printf '%s' "$root"
@@ -138,13 +139,77 @@ rm -rf "$root"
 
 # --- Case 9: the ignore line follows the template folder's own name -------------------------
 root="$(mktemp -d "${TMPDIR:-/tmp}/apply-test.XXXXXX")"; mkdir -p "$root/my_starter"
-cp "$APPLY" "$root/my_starter/apply.sh"; cp -R "$TEMPLATE_ROOT/single-repo" "$root/my_starter/single-repo"
+cp "$APPLY" "$root/my_starter/apply.sh"; cp "$TEMPLATE_ROOT/profiles.manifest" "$root/my_starter/" 2>/dev/null; cp -R "$TEMPLATE_ROOT/single-repo" "$root/my_starter/single-repo"
 init_git "$root"
 OUT="$(cd "$root/my_starter" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"; CODE=$?
 [ "$CODE" -eq 0 ] && pass "name: exit 0" || fail "name: exit 0 (out=$OUT)"
 grep -qxF "my_starter/" "$root/.gitignore" && pass "name: gitignore has my_starter/" || fail "name: gitignore has my_starter/"
 if git -C "$root" diff --cached --name-only | grep -q '^my_starter'; then fail "name: my_starter/ NOT staged"
 else pass "name: my_starter/ NOT staged"; fi
+rm -rf "$root"
+
+# --- Case 10: profiles - the default applies the core only ----------------------------------
+[ -f "$TEMPLATE_ROOT/profiles.manifest" ] && pass "profiles: manifest exists" || fail "profiles: manifest exists"
+root="$(setup_project single-repo)"; init_git "$root"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+[ "$CODE" -eq 0 ] && pass "core: exit 0" || fail "core: exit 0 (out=$OUT)"
+[ -f "$root/.cursor/rules/00-master-guidelines.mdc" ] && pass "core: core rule copied" || fail "core: core rule copied"
+[ ! -f "$root/.cursor/rules/20-ui-design.mdc" ] && pass "core: interface rule left out" || fail "core: interface rule left out"
+[ ! -f "$root/.cursor/rules/09-multi-session-work.mdc" ] && pass "core: multi-session rule left out" || fail "core: multi-session rule left out"
+[ ! -f "$root/DESIGN.md" ] && pass "core: DESIGN.md left out" || fail "core: DESIGN.md left out"
+rm -rf "$root"
+
+# --- Case 11: --with adds the named profiles -----------------------------------------------
+root="$(setup_project single-repo)"; init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,multi-session 2>&1)"; CODE=$?
+[ "$CODE" -eq 0 ] && pass "with: exit 0" || fail "with: exit 0 (out=$OUT)"
+[ -f "$root/.cursor/rules/20-ui-design.mdc" ] && pass "with: interface rule copied" || fail "with: interface rule copied"
+[ -f "$root/DESIGN.md" ] && pass "with: DESIGN.md copied" || fail "with: DESIGN.md copied"
+[ -f "$root/.cursor/rules/09-multi-session-work.mdc" ] && pass "with: multi-session rule copied" || fail "with: multi-session rule copied"
+rm -rf "$root"
+
+# --- Case 12: an unknown profile is refused --------------------------------------------------
+root="$(setup_project single-repo)"; init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,bogus 2>&1)"; CODE=$?
+[ "$CODE" -eq 2 ] && pass "with-bad: exit 2" || fail "with-bad: exit 2 (got $CODE)"
+contains "$OUT" "bogus" && pass "with-bad: names the bad profile" || fail "with-bad: names the bad profile"
+[ ! -d "$root/.cursor/rules" ] && pass "with-bad: nothing copied" || fail "with-bad: nothing copied"
+rm -rf "$root"
+
+# --- Case 13: .template-version records sha, variant and profiles, and is staged -----------
+root="$(setup_project superproject)"; init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh superproject --with service 2>&1)"; CODE=$?
+v="$root/.template-version"
+[ -f "$v" ] && pass "version: file written" || fail "version: file written (out=$OUT)"
+grep -qx 'variant: superproject' "$v" 2>/dev/null && pass "version: variant recorded" || fail "version: variant recorded"
+grep -qx 'profiles: service' "$v" 2>/dev/null && pass "version: profiles recorded" || fail "version: profiles recorded"
+grep -q '^template_sha: ' "$v" 2>/dev/null && pass "version: sha line present" || fail "version: sha line present"
+git -C "$root" diff --cached --name-only | grep -qx '.template-version' && pass "version: staged" || fail "version: staged"
+rm -rf "$root"
+
+# --- Case 14: --dry-run changes nothing ----------------------------------------------------------
+root="$(setup_project single-repo)"; init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --dry-run --with interface 2>&1)"; CODE=$?
+[ "$CODE" -eq 0 ] && pass "dry-run: exit 0" || fail "dry-run: exit 0 (out=$OUT)"
+[ ! -d "$root/.cursor" ] && pass "dry-run: nothing copied" || fail "dry-run: nothing copied"
+[ ! -f "$root/.gitignore" ] && pass "dry-run: .gitignore untouched" || fail "dry-run: .gitignore untouched"
+[ -z "$(git -C "$root" config core.hooksPath)" ] && pass "dry-run: hooks not installed" || fail "dry-run: hooks not installed"
+contains "$OUT" ".cursor/rules/20-ui-design.mdc" && pass "dry-run: lists a profile file" || fail "dry-run: lists a profile file"
+rm -rf "$root"
+
+# --- Case 15: --diff reports drift against the recorded variant and profiles ------------------
+root="$(setup_project single-repo)"; init_git "$root"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+printf '\nlocal edit\n' >> "$root/.cursor/rules/04-tdd-and-testing.mdc"
+rm -f "$root/.cursor/rules/05-issues-tracking.mdc"
+before="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat 2>/dev/null | cksum)"
+OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"; CODE=$?
+after="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat 2>/dev/null | cksum)"
+[ "$CODE" -eq 0 ] && pass "diff: exit 0" || fail "diff: exit 0 (got $CODE out=$OUT)"
+contains "$OUT" "changed .cursor/rules/04-tdd-and-testing.mdc" && pass "diff: reports a changed file" || fail "diff: reports a changed file ($OUT)"
+contains "$OUT" "missing .cursor/rules/05-issues-tracking.mdc" && pass "diff: reports a missing file" || fail "diff: reports a missing file"
+if contains "$OUT" "20-ui-design.mdc"; then fail "diff: ignores profiles not applied"; else pass "diff: ignores profiles not applied"; fi
+[ "$before" = "$after" ] && pass "diff: changes nothing" || fail "diff: changes nothing"
 rm -rf "$root"
 
 echo ""
