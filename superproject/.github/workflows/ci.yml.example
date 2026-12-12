@@ -1,116 +1,51 @@
-# CI pipeline - rename to `ci.yml` and fill in the placeholders to activate.
+# CI for the superproject ROOT - rename to `ci.yml` and fill in the placeholders to activate.
 #
-# Shipped as `.example` so the template does not start a workflow in a repository whose commands
-# do not exist yet. Adapt the syntax if you use a platform other than GitHub Actions - the stages,
-# their order, and the gating behavior are what matter, not the file format.
-#
-# Principles (see .cursor/rules/16-delivery-and-ci.mdc):
-#   - CI runs the SAME commands a developer runs locally. If CI needs a special invocation, the
-#     local workflow is wrong, not the pipeline.
-#   - Stages are ordered cheapest-first so feedback is fast.
-#   - Every action and tool is pinned; a mutable tag is an unreviewed dependency.
-#   - A red pipeline blocks merge. No exceptions.
+# The root holds rules, cross-product docs and gitlinks; each product runs its own CI from its own
+# repository (product-template/.github/workflows/ci.yml.example). This pipeline checks only what the
+# root owns. Pin every action to a full commit sha (rule 14).
 
-name: CI
+name: CI (root)
 
 on:
   push:
-    branches: [<DEFAULT_BRANCH>]
+    branches: [<<FILL: DEFAULT_BRANCH>>]
   pull_request:
-    branches: [<DEFAULT_BRANCH>]
+    branches: [<<FILL: DEFAULT_BRANCH>>]
 
-# Cancel superseded runs on the same branch; do not waste capacity on stale commits.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Least privilege by default; grant more only in the job that needs it.
 permissions:
   contents: read
 
 jobs:
-  quality:
-    name: Quality gates
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    steps:
-      # Pin actions by commit SHA, not by tag - a tag can be moved.
-      - name: Check out
-        uses: actions/checkout@<COMMIT_SHA>  # v4.x
-
-      - name: Set up toolchain
-        uses: <SETUP_ACTION>@<COMMIT_SHA>
-        with:
-          <toolchain-version>: "<VERSION>"   # must match the version file in the repo
-
-      # Reproducible install: exactly the lockfile, failing if it disagrees with the manifest.
-      - name: Install dependencies
-        run: <REPRODUCIBLE_INSTALL_COMMAND>
-
-      - name: Format check
-        run: <FORMAT_CHECK_COMMAND>
-
-      - name: Lint
-        run: <LINT_COMMAND>
-
-      - name: Type check
-        run: <TYPECHECK_COMMAND>
-
-      - name: Test
-        run: <TEST_COMMAND_WITH_COVERAGE>
-
-      # Coverage is a floor that only ratchets upward.
-      - name: Enforce coverage threshold
-        run: <COVERAGE_CHECK_COMMAND>
-
-      - name: Build
-        run: <BUILD_COMMAND>
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@<COMMIT_SHA>
-        with:
-          name: <ARTIFACT_NAME>
-          path: <BUILD_OUTPUT_PATH>
-          retention-days: 7
-
-  security:
-    name: Security
+  root:
+    name: Root checks
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
-      - name: Check out
-        uses: actions/checkout@<COMMIT_SHA>
+      - name: Check out, with the products
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
         with:
-          # Full history so the secret scan can inspect the whole range, not just the tip.
+          submodules: true
           fetch-depth: 0
 
-      - name: Dependency vulnerability scan
-        run: <VULNERABILITY_SCAN_COMMAND>
+      # The root's own scripts and the shipped self-tests.
+      - name: Verification gate
+        run: ./tools/gate.sh --tests
 
-      - name: Secret scan
-        run: <SECRET_SCAN_COMMAND>
-
-      - name: Static analysis
-        run: <SAST_COMMAND>
-
-  docs:
-    name: Documentation gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Check out
-        uses: actions/checkout@<COMMIT_SHA>
-
-      # The same mechanical checks the pre-commit hook runs, so a --no-verify commit still gets
-      # caught before merge.
-      - name: Run repository hooks against the diff
+      # Every recorded product commit must exist on that product's remote, or a fresh clone breaks.
+      - name: Gitlinks are published
         run: |
-          git config core.hooksPath .githooks
-          ./tools/install-git-hooks.sh
-          # <invoke the hook against the changed files, or run a dedicated doc linter here>
+          git submodule foreach --quiet 'git fetch --quiet origin'
+          ./tools/check-gitlinks.sh --published
 
-      - name: Check links
-        run: <LINK_CHECK_COMMAND>
+      - name: Product agent files point at existing root rules
+        run: ./tools/check-bridge-drift.sh
+
+      - name: No placeholders left
+        run: ./tools/check-placeholders.sh
+
+      - name: Root register summary matches its entries
+        run: ./tools/issue-register.sh --check issues.md
