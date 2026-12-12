@@ -39,6 +39,7 @@ before starting it.
 | [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Accessibility and localization (interface projects) |
 | [`23-time-and-timezones.mdc`](.cursor/rules/23-time-and-timezones.mdc) | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge |
 | [`24-service-health-and-version.mdc`](.cursor/rules/24-service-health-and-version.mdc) | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
+| [`25-behaviour-spec.mdc`](.cursor/rules/25-behaviour-spec.mdc) | The behaviour specification under docs/spec/ and its bindings to code |
 
 ### The load-bearing rules, restated
 

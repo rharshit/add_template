@@ -1,0 +1,56 @@
+---
+description: Apply when changing anything a user can observe - a screen, a gate, a state, an endpoint a screen calls, a domain rule, or a platform behaviour - the behaviour specification and the code on every side move together. Spec profile
+globs: docs/spec/**
+alwaysApply: false
+---
+
+# Behaviour specification
+
+Present when the project was applied with the **spec** profile. The specification under
+[`docs/spec/`](../../docs/spec/README.md) says **what a user can observe** - each screen, each
+capability, each rule - so that two implementations (a client and a server, two platforms, a
+rewrite) can be checked against one statement of behaviour.
+
+## Rules
+
+1. **The spec is canonical for behaviour, never for structure.** It says what happens; the code
+   and `ARCHITECTURE.md` say how. A fact about a type, a table or a module does not belong here.
+2. **Never restate a wire shape - link it.** A payload is defined once, in the contract document
+   ([`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)); the spec names it and links there.
+3. **A behaviour change updates the spec and every side in one change set** - the spec entry, the
+   client, the server, and their tests - never one side now and the other later.
+4. **Copy a template, never a sibling.** A new entry starts from `docs/spec/TEMPLATE-*.md`, so it
+   carries every section; copying a neighbour copies its omissions.
+5. **Every section stays.** A section with nothing to say reads `None.`, so an empty section is a
+   decision, not an oversight.
+6. **Ids are permanent and registered.** Each entry has an id in
+   [`docs/spec/registry.md`](../../docs/spec/registry.md); an id is never reused or renumbered, and a
+   removed entry keeps its registry row marked `removed`.
+7. **Bindings are checked.** Each entry ends with a `## Bindings` table naming the client path, the
+   server path and the test that proves it. A binding to a path that does not exist fails the
+   commit or CI check that reads the table.
+8. **Status is earned**: `draft` (written), `agreed` (reviewed and accepted by the owner),
+   `implemented` (every binding exists and its test passes). Nothing skips a step.
+9. **A breaking behaviour change** bumps the spec's contract version
+   ([`docs/spec/README.md`](../../docs/spec/README.md), "Versioning") and ships expand, then
+   migrate, then contract, like any contract change.
+10. **Write each acceptance criterion for a reader who has only that sentence.** State the
+    **sufficient** condition and the **observable** that settles it. If a plausible implementation
+    that conforms to the sentence would still be wrong, the sentence is wrong.
+
+## Where a fact belongs
+
+| Fact | Home |
+|------|------|
+| What a user sees, can do, and is prevented from doing | The spec entry |
+| The payload fields and their meaning | The contract document (`API.md` or `ARCHITECTURE.md`) |
+| How the code is organised | `ARCHITECTURE.md` |
+| A known deviation between spec and code | `issues.md`, linked from the entry |
+
+## Checklist
+
+- [ ] The spec entry, both sides of the code, and their tests changed in one change set
+- [ ] The entry was copied from a template and keeps every section (`None.` where empty)
+- [ ] Its id is in the registry; its bindings name existing paths and a passing test
+- [ ] Each criterion states its sufficient condition and observable
+- [ ] Status reflects what is true (`draft`, `agreed`, `implemented`)

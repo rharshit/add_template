@@ -242,6 +242,7 @@ These six differ by design:
 | `13-api-and-contracts.mdc` | Root as canonical contract source, and deployment skew |
 | `23-time-and-timezones.mdc` | on relevance | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge |
 | `24-service-health-and-version.mdc` | profile: service | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
+| `25-behaviour-spec.mdc` | profile: spec | The behaviour specification under docs/spec/ and its bindings to code |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
 
 ## Template tooling
