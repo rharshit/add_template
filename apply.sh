@@ -145,6 +145,9 @@ if [ "$DIFF" -eq 1 ]; then
   same=0; changed=0; missing=0
   while IFS= read -r rel; do
     [ -z "$rel" ] && continue
+    # apply.sh appends its own ignore line to .gitignore, and a project adds its own entries:
+    # it is never drift, so it is not compared.
+    [ "$rel" = .gitignore ] && continue
     if [ ! -f "$PROJECT_ROOT/$rel" ]; then printf '  missing %s\n' "$rel"; missing=$((missing + 1))
     elif cmp -s "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel"; then same=$((same + 1))
     else printf '  changed %s\n' "$rel"; changed=$((changed + 1)); fi
