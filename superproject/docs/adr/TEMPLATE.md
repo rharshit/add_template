@@ -1,4 +1,4 @@
-# NNNN - `<short decision title, imperative or declarative>`
+# NNNN - `<<FILL: short decision title, imperative or declarative>>`
 
 `<One or two sentences stating the decision, so a reader knows what this record is about without
 reading further.>`
@@ -9,7 +9,7 @@ reading further.>`
 
 Date: `<YYYY-MM-DD>`
 
-Deciders: `<who agreed to this>`
+Deciders: `<<FILL: who agreed to this>>`
 
 ## Context
 

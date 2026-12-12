@@ -10,7 +10,7 @@ Preserve documentation and architectural integrity on every edit. This file is t
 every rule in `.cursor/rules/` extends a section here, and prose across the repository
 cross-references these sections as `§<N>` (for example `§4` for Strict TDD).
 
-> **Adopting this template:** replace every `<PLACEHOLDER>` below, delete the
+> **Adopting this template:** replace every `<<FILL: ...>>` below, delete the
 > "Repository shape" note that does not apply, and work through
 > [`SETUP.md`](../../SETUP.md). Sections are **language-, framework-, and
 > application-agnostic** by construction: they state the requirement, and the concrete
@@ -25,15 +25,15 @@ product source.
 
 | Repository | Path | Remote | Role |
 |------------|------|--------|------|
-| Workspace root | `.` | `<ROOT_REMOTE_URL>` | Rules, cross-product docs, submodule pointers |
-| `<PRODUCT_A>` | `<product_a>/` | `<PRODUCT_A_REMOTE_URL>` | `<what it is>` |
-| `<PRODUCT_B>` | `<product_b>/` | `<PRODUCT_B_REMOTE_URL>` | `<what it is>` |
+| Workspace root | `.` | `<<FILL: ROOT_REMOTE_URL>>` | Rules, cross-product docs, submodule pointers |
+| `<<FILL: PRODUCT_A>>` | `<product_a>/` | `<<FILL: PRODUCT_A_REMOTE_URL>>` | `<what it is>` |
+| `<<FILL: PRODUCT_B>>` | `<product_b>/` | `<<FILL: PRODUCT_B_REMOTE_URL>>` | `<what it is>` |
 
 | Fact | Value |
 |------|-------|
-| Workspace name | `<WORKSPACE_NAME>` |
-| Default branch | `<DEFAULT_BRANCH>` |
-| Products | `<PRODUCT_A>`, `<PRODUCT_B>` |
+| Workspace name | `<<FILL: WORKSPACE_NAME>>` |
+| Default branch | `<<FILL: DEFAULT_BRANCH>>` |
+| Products | `<<FILL: PRODUCT_A>>`, `<<FILL: PRODUCT_B>>` |
 | Languages in use | `<per product>` |
 | Products with a user interface | `<which ones>` (gates §16, §25, and the `20-`/`21-`/`22-` rules) |
 
@@ -701,7 +701,7 @@ product's toolchain.
    [`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc).
 6. Maintain the per-prompt agent ledger described in
    [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc), and keep its directory gitignored (§11).
-7. A freshly-seeded, uninitialized project - rules and docs still full of `<PLACEHOLDER>` - is
+7. A freshly-seeded, uninitialized project - rules and docs still full of `<<FILL: ...>>` - is
    brought up on its **first prompt** via [`bootstrap.md`](../../bootstrap.md): the stack is a §1
    decision, and `bootstrap.md` is deleted once initialization is done
    ([`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc)).

@@ -1,6 +1,6 @@
 # Known issues
 
-The living register of defects and risks **internal to `<PRODUCT_NAME>`** that are **not yet
+The living register of defects and risks **internal to `<<FILL: PRODUCT_NAME>>`** that are **not yet
 fixed** - bugs, races, lifecycle hazards, security concerns, packaging traps, performance cliffs,
 anti-patterns.
 

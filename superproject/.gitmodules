@@ -1,6 +1,0 @@
-[submodule "<product_a>"]
-	path = <product_a>
-	url = <PRODUCT_A_REMOTE_URL>
-[submodule "<product_b>"]
-	path = <product_b>
-	url = <PRODUCT_B_REMOTE_URL>

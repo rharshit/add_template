@@ -3,15 +3,15 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this
 repository. It is a **thin index** into the canonical rules, not a copy of them.
 
-`<WORKSPACE_NAME>` is a git **superproject**: it holds shared agent context, rules, and system
+`<<FILL: WORKSPACE_NAME>>` is a git **superproject**: it holds shared agent context, rules, and system
 documentation, and tracks each product as a **submodule**. Product source is never stored here -
 only `.gitmodules` and gitlink commit SHAs.
 
 | Path | Product | Stack | Role |
 |------|---------|-------|------|
 | `.` (root) | Workspace | Markdown, rules | Docs, rules, submodule pointers |
-| [`<product_a>/`](<product_a>/) | **`<PRODUCT_A>`** | `<stack>` | `<what it does>` |
-| [`<product_b>/`](<product_b>/) | **`<PRODUCT_B>`** | `<stack>` | `<what it does>` |
+| [`<product_a>/`](<product_a>/) | **`<<FILL: PRODUCT_A>>`** | `<stack>` | `<<FILL: what it does>>` |
+| [`<product_b>/`](<product_b>/) | **`<<FILL: PRODUCT_B>>`** | `<stack>` | `<<FILL: what it does>>` |
 
 `<State the communication topology in one line - for example: A talks only to B over its
 documented transport, never peer to peer.>` See [`ARCHITECTURE.md`](ARCHITECTURE.md) for topology
@@ -90,28 +90,28 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 Workspace setup is in [`SETUP.md`](SETUP.md). Each product has its own toolchain; **always work
 inside that product's isolated environment**, from inside that product's directory.
 
-### `<PRODUCT_A>`
+### `<<FILL: PRODUCT_A>>`
 
 ```bash
 cd <product_a>
-<ENVIRONMENT_ACTIVATION_COMMAND>
-<INSTALL_COMMAND>
-<RUN_COMMAND>
-<TEST_COMMAND>
-<LINT_COMMAND>
-<BUILD_COMMAND>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
+<<FILL: INSTALL_COMMAND>>
+<<FILL: RUN_COMMAND>>
+<<FILL: TEST_COMMAND>>
+<<FILL: LINT_COMMAND>>
+<<FILL: BUILD_COMMAND>>
 ```
 
-### `<PRODUCT_B>`
+### `<<FILL: PRODUCT_B>>`
 
 ```bash
 cd <product_b>
-<ENVIRONMENT_ACTIVATION_COMMAND>
-<INSTALL_COMMAND>
-<RUN_COMMAND>
-<TEST_COMMAND>
-<LINT_COMMAND>
-<BUILD_COMMAND>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
+<<FILL: INSTALL_COMMAND>>
+<<FILL: RUN_COMMAND>>
+<<FILL: TEST_COMMAND>>
+<<FILL: LINT_COMMAND>>
+<<FILL: BUILD_COMMAND>>
 ```
 
 ### Workspace

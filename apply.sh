@@ -151,7 +151,7 @@ if [ "$VARIANT" = "superproject" ]; then
 Superproject next steps - for each product:
   git submodule add <PRODUCT_REMOTE_URL> <product_path>
   cp -R product-template/. <product_path>/ && ( cd <product_path> && ./tools/install-git-hooks.sh )
-product-template/ stays as the scaffold for the next product; delete it once you will not add more.
+product-template/ stays as the scaffold for every later product; keep it.
 EOF
 fi
 

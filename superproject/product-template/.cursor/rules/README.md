@@ -1,6 +1,6 @@
 # Product-local rules
 
-Stack-specific rules for `<PRODUCT_NAME>`. This directory is **optional and additive**: a product
+Stack-specific rules for `<<FILL: PRODUCT_NAME>>`. This directory is **optional and additive**: a product
 may have none, and the workspace rules still govern.
 
 ## The inheritance contract

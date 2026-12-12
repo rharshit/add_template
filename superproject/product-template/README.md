@@ -1,8 +1,8 @@
-# `<PRODUCT_NAME>`
+# `<<FILL: PRODUCT_NAME>>`
 
 `<One to three sentences: what this product is, what it does, and who it serves.>`
 
-This repository is a **git submodule** of the [`<WORKSPACE_NAME>`](<ROOT_REMOTE_URL>) workspace
+This repository is a **git submodule** of the [`<<FILL: WORKSPACE_NAME>>`](<<FILL: ROOT_REMOTE_URL>>) workspace
 superproject, which holds the canonical cross-product contracts and the shared engineering rules.
 
 See [`ARCHITECTURE.md`](ARCHITECTURE.md) for this product's structure and its side of the
@@ -14,13 +14,13 @@ defects. Agents start at [`AGENTS.md`](AGENTS.md) or [`CLAUDE.md`](CLAUDE.md).
 
 | Concern | Choice | Version |
 |---------|--------|---------|
-| Language | `<LANGUAGE>` | `<VERSION>` |
-| Framework | `<FRAMEWORK>` | `<VERSION>` |
-| Build / package manager | `<TOOL>` | `<VERSION>` |
-| Test runner | `<TOOL>` | `<VERSION>` |
-| Lint / format | `<TOOL>` | `<VERSION>` |
-| Datastore | `<TOOL or none>` | `<VERSION>` |
-| Packaging / deployment | `<TOOL>` | `<VERSION>` |
+| Language | `<<FILL: LANGUAGE>>` | `<<FILL: VERSION>>` |
+| Framework | `<<FILL: FRAMEWORK>>` | `<<FILL: VERSION>>` |
+| Build / package manager | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
+| Test runner | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
+| Lint / format | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
+| Datastore | `<TOOL or none>` | `<<FILL: VERSION>>` |
+| Packaging / deployment | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
 
 ## Local setup
 
@@ -30,54 +30,54 @@ from the workspace `SETUP.md` - it clones with submodules and then sends you her
 From this directory:
 
 ```bash
-<ENVIRONMENT_CREATE_COMMAND>
-<ENVIRONMENT_ACTIVATION_COMMAND>
-<INSTALL_COMMAND>
+<<FILL: ENVIRONMENT_CREATE_COMMAND>>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
+<<FILL: INSTALL_COMMAND>>
 cp .env.example .env
-<VERIFY_COMMAND>
+<<FILL: VERIFY_COMMAND>>
 ```
 
 ### Run
 
 ```bash
-<RUN_COMMAND>
+<<FILL: RUN_COMMAND>>
 ```
 
 ### Test
 
 ```bash
-<TEST_COMMAND>
+<<FILL: TEST_COMMAND>>
 ```
 
 ```bash
-<SINGLE_TEST_COMMAND>
+<<FILL: SINGLE_TEST_COMMAND>>
 ```
 
 ### Quality gates
 
 ```bash
-<FORMAT_COMMAND>
-<LINT_COMMAND>
-<TYPECHECK_COMMAND>
+<<FILL: FORMAT_COMMAND>>
+<<FILL: LINT_COMMAND>>
+<<FILL: TYPECHECK_COMMAND>>
 ```
 
 ### Build
 
 ```bash
-<BUILD_COMMAND>
+<<FILL: BUILD_COMMAND>>
 ```
 
 ## Layout
 
 | Path | Holds |
 |------|-------|
-| `<src>/` | `<application source>` |
-| `<src>/<entry>` | `<process entry point and wiring>` |
-| `<src>/<domain>/` | `<entities, value objects, invariants - depends on nothing>` |
-| `<src>/<services>/` | `<use-case orchestration>` |
-| `<src>/<infrastructure>/` | `<storage, network clients, external systems>` |
-| `<src>/<interface>/` | `<controllers, views, or command-line surface>` |
-| `<tests>/` | `<test suite>` |
+| `<src>/` | `<<FILL: application source>>` |
+| `<src>/<entry>` | `<<FILL: process entry point and wiring>>` |
+| `<src>/<domain>/` | `<<FILL: entities, value objects, invariants - depends on nothing>>` |
+| `<src>/<services>/` | `<<FILL: use-case orchestration>>` |
+| `<src>/<infrastructure>/` | `<<FILL: storage, network clients, external systems>>` |
+| `<src>/<interface>/` | `<<FILL: controllers, views, or command-line surface>>` |
+| `<tests>/` | `<<FILL: test suite>>` |
 | `docs/adr/` | Decision records internal to this product |
 
 Each significant folder carries its own `ARCHITECTURE.md` (§5).
@@ -92,7 +92,7 @@ of truth (§17, §19).>`
 
 | Task | Where |
 |------|-------|
-| Feature or fix here | Branch from `<DEFAULT_BRANCH>`, commit, push, open a pull request |
+| Feature or fix here | Branch from `<<FILL: DEFAULT_BRANCH>>`, commit, push, open a pull request |
 | Task and context tracking | [`TODO.md`](TODO.md) |
 | Defect internal to this product | [`issues.md`](issues.md) |
 | Defect in the contract with another product | The **workspace-root** `issues.md` |
@@ -108,6 +108,6 @@ is pushed - see the submodule commit order in the workspace `README.md`.
 
 | Area | State |
 |------|-------|
-| `<capability>` | `<implemented / in progress / planned>` |
+| `<capability>` | `<<FILL: implemented / in progress / planned>>` |
 
 Keep this role-neutral and current. Never write `## Phase N (current)` - it goes stale silently.

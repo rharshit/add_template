@@ -31,7 +31,7 @@ document belongs to is not a matter of taste; it is the rule.
 | `docs/adr/` | Cross-product decisions | Decisions internal to that product |
 | `docs/` | Cross-product auxiliary docs (system vision, workspace good-to-knows); add or remove only with approval | That product's auxiliary docs; add or remove only with approval |
 | `docs/docs.md` | Index of the root `docs/` folder | Index of that product's `docs/` folder |
-| `LAYOUT.md`, `DESIGN.md` | - | Interface products only |
+| `LAYOUT.md`, `DESIGN.md` | A short index pointing at each interface product's own file; delete both if no product has an interface | Interface products only: the product's design language and layout |
 | `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section restating the root rules |
 | `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Inherited; a product repo may add its own |
 | `bootstrap.md` | First-prompt workspace-initialization guide; deleted once bootstrapped | Per product: first-prompt product initialization; deleted once bootstrapped |

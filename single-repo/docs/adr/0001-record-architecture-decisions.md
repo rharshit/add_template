@@ -9,7 +9,7 @@ Accepted
 
 Date: `<YYYY-MM-DD>`
 
-Deciders: `<who agreed to this>`
+Deciders: `<<FILL: who agreed to this>>`
 
 ## Context
 

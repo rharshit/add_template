@@ -1,4 +1,4 @@
-# `<PROJECT_NAME>`
+# `<<FILL: PROJECT_NAME>>`
 
 `<One to three sentences: what this project is, what it does, and who it serves.>`
 
@@ -12,13 +12,13 @@ running locally, [`CODE_STYLE.md`](CODE_STYLE.md) for conventions,
 
 | Concern | Choice | Version |
 |---------|--------|---------|
-| Language | `<LANGUAGE>` | `<VERSION>` |
-| Framework | `<FRAMEWORK>` | `<VERSION>` |
-| Build / package manager | `<TOOL>` | `<VERSION>` |
-| Test runner | `<TOOL>` | `<VERSION>` |
-| Lint / format | `<TOOL>` | `<VERSION>` |
-| Datastore | `<TOOL or none>` | `<VERSION>` |
-| Packaging / deployment | `<TOOL>` | `<VERSION>` |
+| Language | `<<FILL: LANGUAGE>>` | `<<FILL: VERSION>>` |
+| Framework | `<<FILL: FRAMEWORK>>` | `<<FILL: VERSION>>` |
+| Build / package manager | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
+| Test runner | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
+| Lint / format | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
+| Datastore | `<TOOL or none>` | `<<FILL: VERSION>>` |
+| Packaging / deployment | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` |
 
 ## Local setup
 
@@ -26,54 +26,54 @@ Full instructions, including prerequisites and troubleshooting, are in [`SETUP.m
 The short version, from a clean clone:
 
 ```bash
-<ENVIRONMENT_CREATE_COMMAND>
-<ENVIRONMENT_ACTIVATION_COMMAND>
-<INSTALL_COMMAND>
+<<FILL: ENVIRONMENT_CREATE_COMMAND>>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
+<<FILL: INSTALL_COMMAND>>
 cp .env.example .env
-<VERIFY_COMMAND>
+<<FILL: VERIFY_COMMAND>>
 ```
 
 ### Run
 
 ```bash
-<RUN_COMMAND>
+<<FILL: RUN_COMMAND>>
 ```
 
 ### Test
 
 ```bash
-<TEST_COMMAND>
+<<FILL: TEST_COMMAND>>
 ```
 
 ```bash
-<SINGLE_TEST_COMMAND>
+<<FILL: SINGLE_TEST_COMMAND>>
 ```
 
 ### Quality gates
 
 ```bash
-<FORMAT_COMMAND>
-<LINT_COMMAND>
-<TYPECHECK_COMMAND>
+<<FILL: FORMAT_COMMAND>>
+<<FILL: LINT_COMMAND>>
+<<FILL: TYPECHECK_COMMAND>>
 ```
 
 ### Build
 
 ```bash
-<BUILD_COMMAND>
+<<FILL: BUILD_COMMAND>>
 ```
 
 ## Layout
 
 | Path | Holds |
 |------|-------|
-| `<src>/` | `<application source>` |
-| `<src>/<entry>` | `<process entry point and wiring>` |
-| `<src>/<domain>/` | `<entities, value objects, invariants - depends on nothing>` |
-| `<src>/<services>/` | `<use-case orchestration>` |
-| `<src>/<infrastructure>/` | `<storage, network clients, external systems>` |
-| `<src>/<interface>/` | `<controllers, views, or command-line surface>` |
-| `<tests>/` | `<test suite>` |
+| `<src>/` | `<<FILL: application source>>` |
+| `<src>/<entry>` | `<<FILL: process entry point and wiring>>` |
+| `<src>/<domain>/` | `<<FILL: entities, value objects, invariants - depends on nothing>>` |
+| `<src>/<services>/` | `<<FILL: use-case orchestration>>` |
+| `<src>/<infrastructure>/` | `<<FILL: storage, network clients, external systems>>` |
+| `<src>/<interface>/` | `<<FILL: controllers, views, or command-line surface>>` |
+| `<tests>/` | `<<FILL: test suite>>` |
 | `docs/adr/` | Architecture Decision Records |
 | `.cursor/rules/` | The canonical agent and engineering rules |
 
@@ -83,7 +83,7 @@ Each significant folder carries its own `ARCHITECTURE.md` (§5).
 
 | Task | Where |
 |------|-------|
-| Feature or fix | Branch from `<DEFAULT_BRANCH>`, commit, open a pull request |
+| Feature or fix | Branch from `<<FILL: DEFAULT_BRANCH>>`, commit, open a pull request |
 | Task and context tracking | [`TODO.md`](TODO.md) |
 | Known open defects and risks | [`issues.md`](issues.md) |
 | A decision worth recording | A new ADR in [`docs/adr/`](docs/adr/) |
@@ -98,12 +98,12 @@ The merge bar is the Definition of Done in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 | Area | State |
 |------|-------|
-| `<capability>` | `<implemented / in progress / planned>` |
-| `<capability>` | `<implemented / in progress / planned>` |
+| `<capability>` | `<<FILL: implemented / in progress / planned>>` |
+| `<capability>` | `<<FILL: implemented / in progress / planned>>` |
 
 Keep this section role-neutral and current. Never write `## Phase N (current)` - it goes stale
 silently. Update this table in the same change set as the code.
 
 ## License
 
-`<LICENSE>` - see [`LICENSE`](LICENSE).
+`<<FILL: LICENSE>>` - see [`LICENSE`](LICENSE).

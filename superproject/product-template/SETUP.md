@@ -1,10 +1,10 @@
-# Local setup - `<PRODUCT_NAME>`
+# Local setup - `<<FILL: PRODUCT_NAME>>`
 
 Everything needed to go from a clean clone to a passing test suite for **this product**, with no
 tribal knowledge. If a step here does not work, that is a bug in this document - fix it in the
 same change set that discovers it (§26).
 
-This product is normally checked out as a **submodule** of the `<WORKSPACE_NAME>` workspace. Start
+This product is normally checked out as a **submodule** of the `<<FILL: WORKSPACE_NAME>>` workspace. Start
 from the workspace `SETUP.md` if you have not cloned yet; it handles
 `git clone --recurse-submodules` and then sends you here. Everything below also works when this
 repository is cloned standalone.
@@ -19,11 +19,11 @@ that are hard to diagnose.
 
 | Tool | Version | Check with | Notes |
 |------|---------|-----------|-------|
-| `<language runtime>` | `<exact version>` | `<version command>` | `<how to install it>` |
-| `<build or package manager>` | `<exact version>` | `<version command>` | |
+| `<<FILL: language runtime>>` | `<<FILL: exact version>>` | `<<FILL: version command>>` | `<<FILL: how to install it>>` |
+| `<<FILL: build or package manager>>` | `<<FILL: exact version>>` | `<<FILL: version command>>` | |
 | `git` | `<2.x or later>` | `git --version` | |
-| `<datastore, if needed locally>` | `<version>` | `<version command>` | `<or: use the container setup below>` |
-| `<container runtime, if used>` | `<version>` | `<version command>` | |
+| `<<FILL: datastore, if needed locally>>` | `<version>` | `<<FILL: version command>>` | `<<FILL: or: use the container setup below>>` |
+| `<<FILL: container runtime, if used>>` | `<version>` | `<<FILL: version command>>` | |
 
 `<Note any platform differences here: a different install path, a different shell, a different
 activation command on Windows versus macOS and Linux.>`
@@ -34,11 +34,11 @@ Normally this directory already exists, populated by the workspace clone. To wor
 repository standalone:
 
 ```bash
-git clone <PRODUCT_REMOTE_URL>
+git clone <<FILL: PRODUCT_REMOTE_URL>>
 ```
 
 ```bash
-cd <PRODUCT_DIRECTORY>
+cd <<FILL: PRODUCT_DIRECTORY>>
 ```
 
 ## Environment
@@ -51,13 +51,13 @@ anything that shells out.
 Create it, if it does not already exist:
 
 ```bash
-<ENVIRONMENT_CREATE_COMMAND>
+<<FILL: ENVIRONMENT_CREATE_COMMAND>>
 ```
 
 Activate it, in every shell session where you run project commands:
 
 ```bash
-<ENVIRONMENT_ACTIVATION_COMMAND>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
 ```
 
 `<If the activation command differs by platform, give each one here, clearly labelled.>`
@@ -65,7 +65,7 @@ Activate it, in every shell session where you run project commands:
 Confirm you are in it before continuing:
 
 ```bash
-<COMMAND_THAT_PRINTS_THE_ACTIVE_TOOLCHAIN_PATH>
+<<FILL: COMMAND_THAT_PRINTS_THE_ACTIVE_TOOLCHAIN_PATH>>
 ```
 
 The path printed must be inside the project directory. If it is not, activation did not take
@@ -74,7 +74,7 @@ effect - do not continue.
 ## Install
 
 ```bash
-<INSTALL_COMMAND_INCLUDING_DEVELOPMENT_DEPENDENCIES>
+<<FILL: INSTALL_COMMAND_INCLUDING_DEVELOPMENT_DEPENDENCIES>>
 ```
 
 This installs from the committed lockfile, so everyone gets identical versions. If it reports
@@ -94,8 +94,8 @@ comment and a non-secret placeholder.
 
 | Variable | Required | What it is | Where to get it |
 |----------|----------|------------|-----------------|
-| `<KEY>` | yes | `<description>` | `<source>` |
-| `<KEY>` | no | `<description, and the default>` | |
+| `<<FILL: KEY>>` | yes | `<description>` | `<source>` |
+| `<<FILL: KEY>>` | no | `<<FILL: description, and the default>>` | |
 
 `<Any additional configuration: a local datastore to start, a certificate to trust, a service to
 run alongside. Give the commands.>`
@@ -106,18 +106,18 @@ This is the step that proves the setup works. Run it before making any change, s
 whether a later failure is yours.
 
 ```bash
-<TEST_COMMAND>
+<<FILL: TEST_COMMAND>>
 ```
 
-Expected: `<the exact success signal - for example, all tests pass with no failures and no
-errors>`.
+Expected: `<<FILL: the exact success signal - for example, all tests pass with no failures and no
+errors>>`.
 
 ```bash
-<RUN_COMMAND>
+<<FILL: RUN_COMMAND>>
 ```
 
-Expected: `<what a healthy start looks like - the log line, the port, the window, or the health
-response>`.
+Expected: `<<FILL: what a healthy start looks like - the log line, the port, the window, or the health
+response>>`.
 
 If both succeed, the setup is complete.
 
@@ -126,21 +126,21 @@ If both succeed, the setup is complete.
 ### Run
 
 ```bash
-<RUN_COMMAND>
+<<FILL: RUN_COMMAND>>
 ```
 
 ### Test
 
 ```bash
-<TEST_COMMAND>
+<<FILL: TEST_COMMAND>>
 ```
 
 ```bash
-<SINGLE_TEST_COMMAND>
+<<FILL: SINGLE_TEST_COMMAND>>
 ```
 
 ```bash
-<TEST_WITH_COVERAGE_COMMAND>
+<<FILL: TEST_WITH_COVERAGE_COMMAND>>
 ```
 
 ### Quality gates
@@ -148,28 +148,28 @@ If both succeed, the setup is complete.
 These are the same commands CI runs. Run them before opening a pull request.
 
 ```bash
-<FORMAT_COMMAND>
+<<FILL: FORMAT_COMMAND>>
 ```
 
 ```bash
-<LINT_COMMAND>
+<<FILL: LINT_COMMAND>>
 ```
 
 ```bash
-<TYPECHECK_COMMAND>
+<<FILL: TYPECHECK_COMMAND>>
 ```
 
 ```bash
-<SECURITY_SCAN_COMMAND>
+<<FILL: SECURITY_SCAN_COMMAND>>
 ```
 
 ### Build
 
 ```bash
-<BUILD_COMMAND>
+<<FILL: BUILD_COMMAND>>
 ```
 
-Output lands in `<PATH>`.
+Output lands in `<<FILL: PATH>>`.
 
 ## Git hooks
 
@@ -190,14 +190,14 @@ here. Run the command above inside this directory as well.
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `<command not found>` | The environment is not activated | Re-run the activation command in this shell |
-| `<wrong version reported>` | A system-wide toolchain is shadowing the project one | Check the toolchain path; deactivate and re-activate |
-| `<install fails resolving dependencies>` | Manifest and lockfile disagree | Do not work around it; regenerate the lock deliberately and review the diff |
-| `<tests fail immediately on a fresh clone>` | Configuration missing | Confirm `.env` exists and every required key has a value |
-| `<tests pass locally but fail in CI>` | An environment assumption: timezone, locale, ordering, or a real network call | See the determinism rules in the workspace-root `.cursor/rules/04-tdd-and-testing.mdc` |
-| `<a test passes alone but fails in the suite>` | Shared state or order dependence | Each test must create what it needs and reset shared singletons |
-| `<intermittent failure>` | A timing assumption or a real race | Stress-loop the file with caching disabled; do not re-run until green |
-| `<hooks do not run>` | Hooks path not configured for this clone | Re-run `./tools/install-git-hooks.sh` |
+| `<<FILL: command not found>>` | The environment is not activated | Re-run the activation command in this shell |
+| `<<FILL: wrong version reported>>` | A system-wide toolchain is shadowing the project one | Check the toolchain path; deactivate and re-activate |
+| `<<FILL: install fails resolving dependencies>>` | Manifest and lockfile disagree | Do not work around it; regenerate the lock deliberately and review the diff |
+| `<<FILL: tests fail immediately on a fresh clone>>` | Configuration missing | Confirm `.env` exists and every required key has a value |
+| `<<FILL: tests pass locally but fail in CI>>` | An environment assumption: timezone, locale, ordering, or a real network call | See the determinism rules in the workspace-root `.cursor/rules/04-tdd-and-testing.mdc` |
+| `<<FILL: a test passes alone but fails in the suite>>` | Shared state or order dependence | Each test must create what it needs and reset shared singletons |
+| `<<FILL: intermittent failure>>` | A timing assumption or a real race | Stress-loop the file with caching disabled; do not re-run until green |
+| `<<FILL: hooks do not run>>` | Hooks path not configured for this clone | Re-run `./tools/install-git-hooks.sh` |
 
 `<Add the failures your newcomers actually hit. This table is only useful if it reflects real
 experience - add to it every time someone gets stuck.>`

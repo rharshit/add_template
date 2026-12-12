@@ -1,7 +1,7 @@
 # Bootstrap
 
 This file guides the **first prompt** on a freshly-seeded, not-yet-initialized **workspace
-superproject** - the state where the workspace docs still contain `<PLACEHOLDER>` values. Work
+superproject** - the state where the workspace docs still contain `<<FILL: ...>>` values. Work
 through it once, then delete it: a bootstrapped workspace has no `bootstrap.md`.
 
 The workspace root holds shared rules, cross-product contracts, and submodule pointers - **no

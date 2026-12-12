@@ -1,4 +1,4 @@
-# Code Style - `<WORKSPACE_NAME>` (workspace)
+# Code Style - `<<FILL: WORKSPACE_NAME>>` (workspace)
 
 Conventions for this workspace. The canonical rules live in [`.cursor/rules/`](.cursor/rules/);
 this file records the **concrete choices** that make those language-agnostic rules executable
@@ -31,8 +31,8 @@ table below indexes them.
 
 | Product | Language | Manifest | Test command | Details |
 |---------|----------|----------|--------------|---------|
-| `<PRODUCT_A>` | `<language>` | `<file>` | `<command>` | [`<product_a>/CODE_STYLE.md`](<product_a>/CODE_STYLE.md) |
-| `<PRODUCT_B>` | `<language>` | `<file>` | `<command>` | [`<product_b>/CODE_STYLE.md`](<product_b>/CODE_STYLE.md) |
+| `<<FILL: PRODUCT_A>>` | `<language>` | `<file>` | `<command>` | [`<product_a>/CODE_STYLE.md`](<product_a>/CODE_STYLE.md) |
+| `<<FILL: PRODUCT_B>>` | `<language>` | `<file>` | `<command>` | [`<product_b>/CODE_STYLE.md`](<product_b>/CODE_STYLE.md) |
 
 The shared requirement, which every product's copy must satisfy: this is what makes [`15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc)
 concrete. **Always work inside the isolated environment**, activated in the same shell session.
@@ -41,17 +41,17 @@ inside the environment directory by path.
 
 | Concern | Tool | Version | Pinned in |
 |---------|------|---------|-----------|
-| Language runtime | `<TOOL>` | `<VERSION>` | `<toolchain version file>` |
-| Environment isolation | `<TOOL>` | - | `<SETUP.md>` |
-| Dependency manifest | `<FILE>` | - | `<FILE>` |
-| Lockfile | `<FILE>` | - | committed |
-| Test runner | `<TOOL>` | `<VERSION>` | manifest |
-| Linter | `<TOOL>` | `<VERSION>` | manifest |
-| Formatter | `<TOOL>` | `<VERSION>` | manifest |
-| Type checker | `<TOOL>` | `<VERSION>` | manifest |
+| Language runtime | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | `<<FILL: toolchain version file>>` |
+| Environment isolation | `<<FILL: TOOL>>` | - | `<SETUP.md>` |
+| Dependency manifest | `<<FILL: FILE>>` | - | `<<FILL: FILE>>` |
+| Lockfile | `<<FILL: FILE>>` | - | committed |
+| Test runner | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
+| Linter | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
+| Formatter | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
+| Type checker | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
 
 ```bash
-<ENVIRONMENT_ACTIVATION_COMMAND>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
 ```
 
 **Dependency groups.** Declare every direct dependency in the correct group; never rely on a
@@ -59,9 +59,9 @@ transitive one; never list the standard library; remove one the moment nothing n
 
 | Group | Use for |
 |-------|---------|
-| `<runtime group name>` | Imported by shipped code |
-| `<development group name>` | Tests, linters, formatters, type checkers |
-| `<build group name>` | Producing an artifact, not running it |
+| `<<FILL: runtime group name>>` | Imported by shipped code |
+| `<<FILL: development group name>>` | Tests, linters, formatters, type checkers |
+| `<<FILL: build group name>>` | Producing an artifact, not running it |
 
 **Version constraints.** `<State the convention - for example, allow patch updates for
 well-behaved dependencies and pin exactly for the rest - and apply it consistently.>`
@@ -93,13 +93,13 @@ path the unit actually has - and no invented tests for errors it never raises.
 
 Project specifics:
 
-- Test layout: `<where tests live and how they mirror the source tree>`.
-- Naming: `<the convention for test names>`.
-- Fixtures and doubles: `<the approach - builders, factories, fakes over mocks>`.
+- Test layout: `<<FILL: where tests live and how they mirror the source tree>>`.
+- Naming: `<<FILL: the convention for test names>>`.
+- Fixtures and doubles: `<<FILL: the approach - builders, factories, fakes over mocks>>`.
 - Determinism: clock injected via `<mechanism>`; randomness seeded via `<mechanism>`; no test
   touches the network or the real filesystem outside a temporary directory.
 - Coverage floor: `<N>` percent, ratcheted upward only.
-- Any command tests need beyond the default: `<for example a headless or offscreen flag>`.
+- Any command tests need beyond the default: `<<FILL: for example a headless or offscreen flag>>`.
 
 ## Best practices and `CODE_STYLE.md` lifecycle
 
@@ -125,7 +125,7 @@ Aligns with §3. Anyone writing code here must:
 | Branches | `<type>/<kebab-description>` | `feat/device-presence-sweep` |
 
 Formatting is not a matter of opinion here: the formatter decides, it runs in the pre-commit gate
-and in CI, and its configuration lives in `<FILE>`. Do not hand-format around it.
+and in CI, and its configuration lives in `<<FILL: FILE>>`. Do not hand-format around it.
 
 Names carry units where a bare value would be ambiguous (`timeout_ms`, `size_bytes`,
 `amount_minor`), and the project uses **one word per concept** - see
@@ -146,9 +146,9 @@ Aligns with §15, full text in
 
 Project specifics:
 
-- Concurrency primitives in use: `<threads / async runtime / worker pool / actor queue>`.
-- Shared state owner: `<the singleton or service through which all shared state is reached>`.
-- Per-entity serialization: `<mechanism, if used>`.
+- Concurrency primitives in use: `<<FILL: threads / async runtime / worker pool / actor queue>>`.
+- Shared state owner: `<<FILL: the singleton or service through which all shared state is reached>>`.
+- Per-entity serialization: `<<FILL: mechanism, if used>>`.
 - `<For interface projects: the mechanism for moving work off the interface thread and marshalling
   results back.>`
 
@@ -171,13 +171,13 @@ Project specifics:
 | Concern | Choice |
 |---------|--------|
 | Logging facility | `<library>` |
-| Configuration | `<where the shared setup lives>` |
-| Logger acquisition | `<how each module or class obtains its logger, by name>` |
-| Format or pattern | `<the exact pattern, including the mandatory origin field>` |
-| Levels in use | `<what each level means here>` |
-| Application error type | `<type name and where it lives>` |
-| Boundary handler | `<the interceptor, middleware, or wrapper and where it lives>` |
-| Correlation identifier | `<how it is generated and propagated>` |
+| Configuration | `<<FILL: where the shared setup lives>>` |
+| Logger acquisition | `<<FILL: how each module or class obtains its logger, by name>>` |
+| Format or pattern | `<<FILL: the exact pattern, including the mandatory origin field>>` |
+| Levels in use | `<<FILL: what each level means here>>` |
+| Application error type | `<<FILL: type name and where it lives>>` |
+| Boundary handler | `<<FILL: the interceptor, middleware, or wrapper and where it lives>>` |
+| Correlation identifier | `<<FILL: how it is generated and propagated>>` |
 
 Never write application logs to raw standard output. Never log secrets, tokens, or personal data.
 
@@ -263,7 +263,7 @@ Delete this section for projects without a user interface. Full rules in
 |---------|-----------------|--------------------------|
 | Style tokens (color, radius, stroke, typography, motion) | `<module>` | `<bridge>` |
 | Dimensions (size, margin, spacing) | `<module>` | `<bridge>` |
-| Localizable strings | `<catalog>` | `<lookup mechanism>` |
+| Localizable strings | `<catalog>` | `<<FILL: lookup mechanism>>` |
 
 Never hardcode a style or layout literal in a view, template, or stylesheet. Documented in
 [`DESIGN.md`](DESIGN.md) and [`LAYOUT.md`](LAYOUT.md), updated in the same change set as the code.

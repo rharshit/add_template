@@ -7,7 +7,7 @@
 
 ## Current
 - [ ] `<A task actively in progress.>` *(Context: [C1])*
-  * *Note: `<caveat, blocker, or detail>`*
+  * *Note: `<<FILL: caveat, blocker, or detail>>`*
 
 ## Later
 - [ ] `<A deferred task, piece of debt, or cleanup.>` *(Context: [C1])*

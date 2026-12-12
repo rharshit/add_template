@@ -79,28 +79,28 @@ Full setup is in [`SETUP.md`](SETUP.md); run its verification step before making
 know whether a later failure is yours. Always work inside the project's isolated environment.
 
 ```bash
-<ENVIRONMENT_ACTIVATION_COMMAND>
-<INSTALL_COMMAND>
-<RUN_COMMAND>
-<TEST_COMMAND>
-<SINGLE_TEST_COMMAND>
-<LINT_COMMAND>
-<FORMAT_COMMAND>
-<TYPECHECK_COMMAND>
-<BUILD_COMMAND>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
+<<FILL: INSTALL_COMMAND>>
+<<FILL: RUN_COMMAND>>
+<<FILL: TEST_COMMAND>>
+<<FILL: SINGLE_TEST_COMMAND>>
+<<FILL: LINT_COMMAND>>
+<<FILL: FORMAT_COMMAND>>
+<<FILL: TYPECHECK_COMMAND>>
+<<FILL: BUILD_COMMAND>>
 ```
 
 ## Architecture and conventions
 
-- **Layout:** `<describe the top-level source layout: where entry points, services, domain,
-  persistence, interface, and tests live>`.
+- **Layout:** `<<FILL: describe the top-level source layout: where entry points, services, domain,
+  persistence, interface, and tests live>>`.
 - **Boundaries:** dependencies point inward; the domain depends on nothing; transport and storage
   shapes are mapped at the boundary, never leaked through (§6).
 - **Errors:** one catch-all per boundary; raise the project's application error with a user-safe
   `"Error in <operation>"` message; the handler returns it verbatim and logs the full stack.
-- **Logging:** `<the project's single logging facility>`, obtained per module or class by name.
+- **Logging:** `<<FILL: the project's single logging facility>>`, obtained per module or class by name.
   Never raw standard output; never log secrets.
-- **Shared state:** reached only through `<the singleton or service that owns it>`, behind an
+- **Shared state:** reached only through `<<FILL: the singleton or service that owns it>>`, behind an
   interface so the backing implementation can be swapped (§19).
 - **Contracts:** [`ARCHITECTURE.md`](ARCHITECTURE.md) is the single source of truth for every
   payload that crosses a boundary; a package that exposes or calls an API also carries an `API.md`

@@ -4,7 +4,7 @@ Instructions for any AI coding agent working in this repository - Cursor, Codex,
 Aider, or any other. Claude Code reads [`CLAUDE.md`](CLAUDE.md), the same index under its expected
 filename. This file is a **thin index**, not a copy of the rules.
 
-`<PRODUCT_NAME>` is a **git submodule** of the `<WORKSPACE_NAME>` workspace superproject. The
+`<<FILL: PRODUCT_NAME>>` is a **git submodule** of the `<<FILL: WORKSPACE_NAME>>` workspace superproject. The
 workspace root holds the canonical cross-product contracts and the cross-cutting agent rules.
 
 ## Commands
@@ -14,17 +14,17 @@ know whether a later failure is yours. Always work inside this product's isolate
 activated in the same shell session.
 
 ```bash
-<ENVIRONMENT_CREATE_COMMAND>
-<ENVIRONMENT_ACTIVATION_COMMAND>
-<INSTALL_COMMAND>
+<<FILL: ENVIRONMENT_CREATE_COMMAND>>
+<<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
+<<FILL: INSTALL_COMMAND>>
 
-<RUN_COMMAND>
-<TEST_COMMAND>
-<SINGLE_TEST_COMMAND>
-<LINT_COMMAND>
-<FORMAT_COMMAND>
-<TYPECHECK_COMMAND>
-<BUILD_COMMAND>
+<<FILL: RUN_COMMAND>>
+<<FILL: TEST_COMMAND>>
+<<FILL: SINGLE_TEST_COMMAND>>
+<<FILL: LINT_COMMAND>>
+<<FILL: FORMAT_COMMAND>>
+<<FILL: TYPECHECK_COMMAND>>
+<<FILL: BUILD_COMMAND>>
 ```
 
 This repository is a **full, independent repository** with its own branches, remote, history,
@@ -33,14 +33,14 @@ before working, or your commits will be hard to find.
 
 ## Architecture and conventions
 
-- **Layout:** `<where entry points, services, domain, persistence, interface, and tests live>`.
+- **Layout:** `<<FILL: where entry points, services, domain, persistence, interface, and tests live>>`.
 - **Boundaries:** dependencies point inward; the domain depends on nothing; transport and storage
   shapes are mapped at the boundary, never leaked through (§6).
 - **Errors:** one catch-all per boundary; raise the application error with a user-safe
   `"Error in <operation>"` message; the handler returns it **verbatim** and logs the full stack.
-- **Logging:** `<the single logging facility>`, obtained per module or class by name. Never raw
+- **Logging:** `<<FILL: the single logging facility>>`, obtained per module or class by name. Never raw
   standard output; never log secrets.
-- **Shared state:** reached only through `<the singleton or service that owns it>`, behind an
+- **Shared state:** reached only through `<<FILL: the singleton or service that owns it>>`, behind an
   interface so the backing implementation can be swapped (§19).
 - **Roles and enumerations:** one source of truth; never compare a hardcoded string at a call site.
 - **Contracts:** the workspace-root `ARCHITECTURE.md` is canonical for every cross-product payload;
@@ -51,7 +51,7 @@ See [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md),
 [`CODE_STYLE.md`](CODE_STYLE.md), [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md), and
 [`issues.md`](issues.md). `<State plainly which parts are implemented and which are planned.>`
 
-## Workspace rules (from the `<WORKSPACE_NAME>` superproject)
+## Workspace rules (from the `<<FILL: WORKSPACE_NAME>>` superproject)
 
 **The canonical rules live in the workspace root, not here.** Cursor loads `.cursor/rules/`
 relative to the folder that is open, so opening this product standalone loads **only** this

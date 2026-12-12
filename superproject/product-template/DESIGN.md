@@ -1,4 +1,4 @@
-# Design language - `<PRODUCT_NAME>`
+# Design language - `<<FILL: PRODUCT_NAME>>`
 
 The visual design language: the styling system, the design tokens, and the per-component visual
 treatment. Governed by the workspace-root `.cursor/rules/20-ui-design.mdc`.
@@ -14,12 +14,12 @@ the other is a bug. Geometry - size, margin, spacing, container sizing - belongs
 
 | Concern | Choice |
 |---------|--------|
-| Interface toolkit | `<toolkit and version>` |
-| Styling mechanism | `<theme engine / stylesheet system / component library / utility classes>` |
-| Style variant | `<the specific style or preset in use, if the system has them>` |
-| Token source of truth | `<path to the module holding every named token>` |
-| Bridge to the view layer | `<the object exposing tokens to views; it defines no values of its own>` |
-| Theme variants supported | `<light / dark / high contrast>` |
+| Interface toolkit | `<<FILL: toolkit and version>>` |
+| Styling mechanism | `<<FILL: theme engine / stylesheet system / component library / utility classes>>` |
+| Style variant | `<<FILL: the specific style or preset in use, if the system has them>>` |
+| Token source of truth | `<<FILL: path to the module holding every named token>>` |
+| Bridge to the view layer | `<<FILL: the object exposing tokens to views; it defines no values of its own>>` |
+| Theme variants supported | `<<FILL: light / dark / high contrast>>` |
 
 `<If the project mixes styling stacks during a migration, describe how they coexist and which one
 is the target.>`
@@ -33,27 +33,27 @@ change; `light-grey-3` does not.
 
 | Token | Role | Light | Dark |
 |-------|------|-------|------|
-| `<surface>` | `<the base background of a container>` | `<value>` | `<value>` |
-| `<on-surface>` | `<primary text on that surface>` | `<value>` | `<value>` |
-| `<accent>` | `<primary interactive affordance>` | `<value>` | `<value>` |
-| `<danger>` | `<destructive action, error state>` | `<value>` | `<value>` |
-| `<border-subtle>` | `<low-emphasis separation>` | `<value>` | `<value>` |
+| `<surface>` | `<<FILL: the base background of a container>>` | `<value>` | `<value>` |
+| `<on-surface>` | `<<FILL: primary text on that surface>>` | `<value>` | `<value>` |
+| `<accent>` | `<<FILL: primary interactive affordance>>` | `<value>` | `<value>` |
+| `<danger>` | `<<FILL: destructive action, error state>>` | `<value>` | `<value>` |
+| `<border-subtle>` | `<<FILL: low-emphasis separation>>` | `<value>` | `<value>` |
 
 ### Typography
 
 | Token | Role | Family | Size | Weight | Line height |
 |-------|------|--------|------|--------|-------------|
-| `<body>` | `<default running text>` | `<family>` | `<size>` | `<weight>` | `<height>` |
-| `<heading>` | `<section title>` | `<family>` | `<size>` | `<weight>` | `<height>` |
-| `<caption>` | `<secondary or metadata text>` | `<family>` | `<size>` | `<weight>` | `<height>` |
+| `<body>` | `<<FILL: default running text>>` | `<family>` | `<size>` | `<weight>` | `<height>` |
+| `<heading>` | `<<FILL: section title>>` | `<family>` | `<size>` | `<weight>` | `<height>` |
+| `<caption>` | `<<FILL: secondary or metadata text>>` | `<family>` | `<size>` | `<weight>` | `<height>` |
 
 ### Shape, stroke, and elevation
 
 | Token | Role | Value |
 |-------|------|-------|
-| `<radius-default>` | `<corner radius for containers>` | `<value>` |
-| `<stroke-default>` | `<border weight>` | `<value>` |
-| `<elevation-raised>` | `<shadow for a raised surface>` | `<value>` |
+| `<radius-default>` | `<<FILL: corner radius for containers>>` | `<value>` |
+| `<stroke-default>` | `<<FILL: border weight>>` | `<value>` |
+| `<elevation-raised>` | `<<FILL: shadow for a raised surface>>` | `<value>` |
 
 No custom border, shadow, or elevation exists outside this table. Adding one means adding a token
 here **and** in the style module, in the same change set.
@@ -62,7 +62,7 @@ here **and** in the style module, in the same change set.
 
 | Token | Role | Duration | Easing |
 |-------|------|----------|--------|
-| `<transition-fast>` | `<state change on an interactive element>` | `<ms>` | `<curve>` |
+| `<transition-fast>` | `<<FILL: state change on an interactive element>>` | `<ms>` | `<curve>` |
 
 All motion is disabled under a reduced-motion preference.
 
@@ -72,21 +72,21 @@ All motion is disabled under a reduced-motion preference.
 
 | State | Treatment |
 |-------|-----------|
-| Default | `<which tokens apply>` |
-| Hover | `<which tokens change>` |
-| Focus | `<the focus indicator - never removed>` |
+| Default | `<<FILL: which tokens apply>>` |
+| Hover | `<<FILL: which tokens change>>` |
+| Focus | `<<FILL: the focus indicator - never removed>>` |
 | Active | `<treatment>` |
 | Selected | `<treatment>` |
 | Disabled | `<treatment>` |
 | Loading | `<treatment>` |
 | Error | `<treatment>` |
-| Empty | `<what is shown when there is nothing to show>` |
+| Empty | `<<FILL: what is shown when there is nothing to show>>` |
 
 `<Repeat one `###` per component with a distinct visual treatment.>`
 
 ## Iconography
 
-- Source: `<icon set, or how icons are generated or painted>`.
+- Source: `<<FILL: icon set, or how icons are generated or painted>>`.
 - Icons are **theme-aware** and re-render on theme change. An icon baked in one theme's colors is
   a bug the first time the theme changes.
 - `<Coordinate frame that painted or generated glyphs are authored on, if any. This lives with the
@@ -102,7 +102,7 @@ Governed by the workspace-root `.cursor/rules/22-ui-accessibility-and-i18n.mdc`.
 | Text contrast | `<ratio>` |
 | Non-text and focus-indicator contrast | `<ratio>` |
 | Minimum touch or pointer target | `<size>` |
-| Text scaling supported to | `<percentage or platform maximum>` |
+| Text scaling supported to | `<<FILL: percentage or platform maximum>>` |
 
 Meaning is **never** conveyed by color alone: every color-coded state is paired with text, an
 icon, a pattern, or a position.
@@ -113,4 +113,4 @@ icon, a pattern, or a position.
 - Reduced motion
 - Font scale
 - High contrast
-- `<any other platform preference this project respects>`
+- `<<FILL: any other platform preference this project respects>>`

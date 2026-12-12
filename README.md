@@ -64,8 +64,8 @@ git submodule add <PRODUCT_REMOTE_URL> <product_path>
 cp -R product-template/. <product_path>/ && ( cd <product_path> && ./tools/install-git-hooks.sh )
 ```
 
-`product-template/` stays in the workspace as the scaffold for the next product. Delete it once
-you are sure you will not add another.
+`product-template/` stays in the workspace as the scaffold for every later product; keep it. It is
+also what `bootstrap.md` and the variant sync check read.
 
 ### Manual alternative
 
@@ -85,11 +85,16 @@ silently omit `.cursor/`, `.claude/`, `.githooks/`, and `.gitignore` - the parts
 
 ## Then fill in the placeholders
 
-Every placeholder is written as `<UPPER_SNAKE>` or `<descriptive phrase>`. Find them all:
+Every placeholder is written as `<<FILL: NAME>>` or `<<FILL: descriptive phrase>>`, a marker no
+real prose uses (an older `<UPPER_SNAKE>` form also matched ordinary text such as `<PEM>` or
+`<METHOD>`). Find them all:
 
 ```bash
-grep -rn '<[A-Z_]\{3,\}>' . --include='*.md' --include='*.mdc' --include='*.json' --include='*.yml'
+grep -rn '<<FILL:' . --include='*.md' --include='*.mdc' --include='*.json' --include='*.yml'
 ```
+
+A few short examples in tables (`<path>`, `<shape>`) are left as plain angle brackets; replace them
+as you fill the row they sit in.
 
 Work through them in this order:
 

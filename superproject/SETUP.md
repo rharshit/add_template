@@ -24,11 +24,11 @@ authoritative list, and they change.
 Clone with submodules in one step:
 
 ```bash
-git clone --recurse-submodules <ROOT_REMOTE_URL>
+git clone --recurse-submodules <<FILL: ROOT_REMOTE_URL>>
 ```
 
 ```bash
-cd <WORKSPACE_DIRECTORY>
+cd <<FILL: WORKSPACE_DIRECTORY>>
 ```
 
 If you already cloned without `--recurse-submodules`, the product directories will be empty.
@@ -99,11 +99,11 @@ The workspace is set up correctly when each product's own verification step pass
 product's test suite from inside that product, in its activated environment:
 
 ```bash
-cd <product_a> && <ACTIVATION_COMMAND> && <TEST_COMMAND>
+cd <product_a> && <<FILL: ACTIVATION_COMMAND>> && <<FILL: TEST_COMMAND>>
 ```
 
 ```bash
-cd <product_b> && <ACTIVATION_COMMAND> && <TEST_COMMAND>
+cd <product_b> && <<FILL: ACTIVATION_COMMAND>> && <<FILL: TEST_COMMAND>>
 ```
 
 `<If the products must run together to be meaningfully verified - a client against a service -
@@ -130,7 +130,7 @@ specific commit rather than a branch. Check out a branch before making changes, 
 be hard to find afterwards:
 
 ```bash
-cd <product_a> && git checkout <DEFAULT_BRANCH>
+cd <product_a> && git checkout <<FILL: DEFAULT_BRANCH>>
 ```
 
 ## Troubleshooting
@@ -145,7 +145,7 @@ cd <product_a> && git checkout <DEFAULT_BRANCH>
 | Commits inside a product seem to disappear | The submodule was in detached HEAD | `git reflog` inside the submodule; check out a branch before working |
 | A collaborator's clone fails resolving a submodule commit | Root was pushed before the child | Push the child now; never push root first (§14) |
 | Hooks do not run inside a product | Hooks are per-repository | Run `./tools/install-git-hooks.sh` inside that product too |
-| `<product-specific failure>` | | See that product's `SETUP.md` troubleshooting table |
+| `<<FILL: product-specific failure>>` | | See that product's `SETUP.md` troubleshooting table |
 
 ## Next steps
 

@@ -1,7 +1,7 @@
-# `<WORKSPACE_NAME>` (workspace)
+# `<<FILL: WORKSPACE_NAME>>` (workspace)
 
 This repository is the home for shared context, agent rules, and system documentation that govern
-how `<PRODUCT_A>` and `<PRODUCT_B>` are built. It is also a git **superproject**: product source
+how `<<FILL: PRODUCT_A>>` and `<<FILL: PRODUCT_B>>` are built. It is also a git **superproject**: product source
 lives in separate repositories tracked here as **submodules**, so this repository stores only
 commit pointers, never product code.
 
@@ -15,9 +15,9 @@ active tasks, and [`issues.md`](issues.md) for known cross-product defects. Agen
 
 | Repository | Path | Remote | Role |
 |------------|------|--------|------|
-| **This workspace** | `.` | `<ROOT_REMOTE_URL>` | Rules, cross-product docs, submodule pointers |
-| **`<PRODUCT_A>`** | [`<product_a>/`](<product_a>/) | `<PRODUCT_A_REMOTE_URL>` | `<what it is and does>` |
-| **`<PRODUCT_B>`** | [`<product_b>/`](<product_b>/) | `<PRODUCT_B_REMOTE_URL>` | `<what it is and does>` |
+| **This workspace** | `.` | `<<FILL: ROOT_REMOTE_URL>>` | Rules, cross-product docs, submodule pointers |
+| **`<<FILL: PRODUCT_A>>`** | [`<product_a>/`](<product_a>/) | `<<FILL: PRODUCT_A_REMOTE_URL>>` | `<<FILL: what it is and does>>` |
+| **`<<FILL: PRODUCT_B>>`** | [`<product_b>/`](<product_b>/) | `<<FILL: PRODUCT_B_REMOTE_URL>>` | `<<FILL: what it is and does>>` |
 
 Each product is its own project root: its own `README.md`, `ARCHITECTURE.md`, `CODE_STYLE.md`,
 `SETUP.md`, `TODO.md`, `issues.md`, tests, dependency manifest, and commit stream.
@@ -25,7 +25,7 @@ Each product is its own project root: its own `README.md`, `ARCHITECTURE.md`, `C
 ## Clone
 
 ```bash
-git clone --recurse-submodules <ROOT_REMOTE_URL>
+git clone --recurse-submodules <<FILL: ROOT_REMOTE_URL>>
 ```
 
 If you already cloned without submodules, initialise each product path-scoped:
@@ -82,7 +82,7 @@ root rule, never relax it.
 
 1. Ask first - a new product is a structural decision (§1), and usually deserves an ADR.
 2. Create the product's own repository and push an initial commit.
-3. From the root: `git submodule add <REMOTE_URL> <path>`.
+3. From the root: `git submodule add <<FILL: REMOTE_URL>> <path>`.
 4. Copy [`product-template/`](product-template/) into it and fill in every placeholder.
 5. Add the product to the tables in this file and in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 6. Commit the child first, then the root pointer - per the order above.
@@ -91,6 +91,6 @@ root rule, never relax it.
 
 | Area | State |
 |------|-------|
-| `<capability>` | `<implemented / in progress / planned>` |
+| `<capability>` | `<<FILL: implemented / in progress / planned>>` |
 
 Keep this role-neutral and current. Never write `## Phase N (current)` - it goes stale silently.

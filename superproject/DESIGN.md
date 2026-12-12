@@ -14,5 +14,5 @@ for the rule that governs it.
 
 | Product | `DESIGN.md` |
 |---------|----------|
-| `<PRODUCT_A>` | `<path, or "none - no user interface">` |
-| `<PRODUCT_B>` | `<path, or "none - no user interface">` |
+| `<<FILL: PRODUCT_A>>` | `<<FILL: path, or "none - no user interface">>` |
+| `<<FILL: PRODUCT_B>>` | `<<FILL: path, or "none - no user interface">>` |

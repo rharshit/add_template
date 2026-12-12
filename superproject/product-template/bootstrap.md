@@ -1,7 +1,7 @@
 # Bootstrap
 
 This file guides the **first prompt** on a freshly-added, not-yet-initialized **product** in the
-`<WORKSPACE_NAME>` workspace - the state where this product's docs still contain `<PLACEHOLDER>`
+`<<FILL: WORKSPACE_NAME>>` workspace - the state where this product's docs still contain `<<FILL: ...>>`
 values. Work through it once, then delete it: a bootstrapped product has no `bootstrap.md`.
 
 This repository is a **git submodule**. A fresh checkout is in detached HEAD - **check out a branch

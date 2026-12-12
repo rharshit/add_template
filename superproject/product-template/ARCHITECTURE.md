@@ -1,4 +1,4 @@
-# `<PRODUCT_NAME>` Architecture
+# `<<FILL: PRODUCT_NAME>>` Architecture
 
 The structure of this product, the responsibilities of each module, and **this product's side** of
 the contracts it shares with the rest of the workspace.
@@ -36,7 +36,7 @@ diffable in review.>`
 
 | Component | Responsibility | Talks to | Over |
 |-----------|----------------|----------|------|
-| `<name>` | `<what it owns>` | `<name>` | `<protocol>` |
+| `<name>` | `<<FILL: what it owns>>` | `<name>` | `<protocol>` |
 
 ## Module layout
 
@@ -59,12 +59,12 @@ Required whenever the system owns shared mutable state or runs work concurrently
 
 | State | Owner | Access rule | Protection |
 |-------|-------|-------------|------------|
-| `<what>` | `<which component or thread>` | `<single-writer / serial queue / immutable snapshot>` | `<none needed / per-key lock / atomic>` |
+| `<what>` | `<<FILL: which component or thread>>` | `<<FILL: single-writer / serial queue / immutable snapshot>>` | `<<FILL: none needed / per-key lock / atomic>>` |
 
-- **Lock order (global):** `<lock A>` before `<lock B>`. Never acquire in the reverse order.
+- **Lock order (global):** `<<FILL: lock A>>` before `<<FILL: lock B>>`. Never acquire in the reverse order.
 - **Never hold a lock across** network I/O, a subprocess, `await`, or a callback into unknown
   code. Snapshot under the lock, release, then act.
-- **Cancellation and shutdown:** `<how in-flight work is drained or cancelled, and the deadline>`.
+- **Cancellation and shutdown:** `<<FILL: how in-flight work is drained or cancelled, and the deadline>>`.
 - `<For interface projects: which work runs on the interface thread and which on workers, and how
   results are marshalled back.>`
 
@@ -94,13 +94,13 @@ action or type selects the payload shape.>`
 
 | Action | Direction | Payload | Response | Status |
 |--------|-----------|---------|----------|--------|
-| `<name>` | `<A -> B>` | `<fields and types>` | `<shape>` | implemented / planned |
+| `<name>` | `<A -> B>` | `<<FILL: fields and types>>` | `<shape>` | implemented / planned |
 
 ### Endpoints
 
 | Method | Path | Auth | Request | Response | Status |
 |--------|------|------|---------|----------|--------|
-| `<GET>` | `<path>` | `<public / token>` | `<shape>` | `<shape>` | implemented / planned |
+| `<<FILL: GET>>` | `<path>` | `<<FILL: public / token>>` | `<shape>` | `<shape>` | implemented / planned |
 
 ### Error envelope
 
@@ -127,13 +127,13 @@ change against the previous version of this software (§17.4).
 
 | Path or table | Shape | Written by | Read by | Migration |
 |---------------|-------|------------|---------|-----------|
-| `<path>` | `<fields and types>` | `<component>` | `<component>` | `<how a version change is handled>` |
+| `<path>` | `<<FILL: fields and types>>` | `<component>` | `<component>` | `<<FILL: how a version change is handled>>` |
 
 ### Contract status
 
 | Contract | State | Notes |
 |----------|-------|-------|
-| `<name>` | implemented / partial / planned | `<what is missing>` |
+| `<name>` | implemented / partial / planned | `<<FILL: what is missing>>` |
 
 ## Data and control flow
 
@@ -148,7 +148,7 @@ what state changes, and what leaves. This is what a newcomer reads to orient.>`
 Deliberate trade-offs and their consequences. Anything here that is an actual defect belongs in
 [`issues.md`](issues.md) instead; this section is for accepted limits.
 
-- `<limit, why it was accepted, and what would need to change to remove it>`
+- `<<FILL: limit, why it was accepted, and what would need to change to remove it>>`
 
 ## Decisions
 

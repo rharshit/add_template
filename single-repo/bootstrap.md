@@ -1,10 +1,10 @@
 # Bootstrap
 
 This file guides the **first prompt** on a freshly-seeded, not-yet-initialized project - the state
-where the rules and docs still contain `<PLACEHOLDER>` values. Work through it once, then delete it:
+where the rules and docs still contain `<<FILL: ...>>` values. Work through it once, then delete it:
 a bootstrapped project has no `bootstrap.md`.
 
-An agent that opens a project and finds unreplaced `<PLACEHOLDER>` markers is in the **bootstrapping
+An agent that opens a project and finds unreplaced `<<FILL: ...>>` markers is in the **bootstrapping
 state**. Choosing the stack is a `§1` decision - it is architectural and expensive to reverse - so
 **ask the user before choosing one**, then initialize.
 
@@ -23,7 +23,7 @@ Each step below is its own task and its own commit - the task-execution workflow
 ([`.cursor/rules/07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc)):
 
 1. **Fill `.cursor/rules/00-master-guidelines.mdc` `## Repository shape`** - replace every
-   `<PLACEHOLDER>` with the confirmed facts, and delete the repository-shape note that does not
+   `<<FILL: ...>>` with the confirmed facts, and delete the repository-shape note that does not
    apply.
 2. **Fill [`README.md`](README.md)** - what the project is, the stack with versions, the sibling-doc
    links directly under the purpose statement, and a role-neutral `## Status` section.

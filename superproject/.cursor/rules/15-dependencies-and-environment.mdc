@@ -92,11 +92,11 @@ pattern, and **tell the user to refresh their local environment**.
 
 ## Bootstrapping an uninitialized project
 
-A freshly-seeded project still carries `<PLACEHOLDER>` values in its rules and docs, and no concrete
+A freshly-seeded project still carries `<<FILL: ...>>` values in its rules and docs, and no concrete
 toolchain. The **first prompt** on such a project is a **bootstrapping** prompt, governed by
 [`bootstrap.md`](../../bootstrap.md) at the project root.
 
-1. **Recognize the state.** Unreplaced `<PLACEHOLDER>` markers - in `00-master-guidelines.mdc`
+1. **Recognize the state.** Unreplaced `<<FILL: ...>>` markers - in `00-master-guidelines.mdc`
    `## Repository shape`, `README.md`, `CODE_STYLE.md`, or `SETUP.md` - mean the project is not yet
    initialized.
 2. **The stack is a §1 decision.** Language, framework, and application kind are architectural and
