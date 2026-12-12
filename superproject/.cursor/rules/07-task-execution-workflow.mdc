@@ -110,8 +110,10 @@ commit span two tasks.
    unit actually has (§4 Strict TDD). Run them and **see them fail for the right reason**, then
    commit. This task's commits are **red by design** - see the phase-boundary invariants below.
 2. **Implementation** - `feat:` / `fix:` / `refactor:` / `perf:` as fits. Implement the minimum
-   that makes the tests pass. Run the **full suite** in the correct environment and read the
-   output; the suite goes green here. Split a large implementation into several tasks (or several
+   that makes the tests pass. Run the task's **targeted tests** - its own, the changed code's own
+   tests, callers' tests when a contract changed, the guards over the touched surface, and a subset
+   of data ([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc), "Test scope") - and read the output;
+   they go green here. Split a large implementation into several tasks (or several
    commits within a task) rather than growing one task.
 3. **Fix found issues** - `fix:`. Each issue or edge case discovered and resolved is its **own
    task**, one concern at a time.
@@ -135,7 +137,13 @@ commit, is the atomic green unit:
 
 - **The suite is green at the end of each change set, not at every commit.** A commit need not be
   green - the failing-test commit is red by design, and other intermediate commits may be red too.
-  What must be green is the **final commit of the phase**. An abandoned, never-finished phase is the
+  What must be green is the **final commit of the phase**, and that is **proven by one run of the
+  guard pack and the full suite** on exactly the tree that merges - not assumed from the targeted
+  runs. Whatever that run finds is fixed **inside this phase**, before the next one starts. A solo
+  developer's batch is the phase; a team may batch several phases into one proving run before a
+  merge, never fewer than one per push.
+- **Red stays off shared branches.** A red intermediate commit lives on the working branch only;
+  the shared branch receives the phase once its proving run is green. An abandoned, never-finished phase is the
   defect, not a red step inside a phase still in progress. The style and format gate still passes on
   **every** commit - the pre-commit hook enforces it and it never goes red.
 - **A phase's tests, code, issue records, and docs travel together within that change set.** They
@@ -146,6 +154,26 @@ commit, is the atomic green unit:
   one document per `docs:` commit. A single task may split across **as many commits as needed**,
   with no upper limit. This one-task-per-commit mapping is what keeps every commit a small,
   reviewable, logical part.
+
+## Who does each step
+
+Each step has a role. One person or one agent may hold several roles, except that **a builder never
+reviews its own work and a verifier never fixes what it measures**. Where the project ships agent
+briefs ([`docs/agents/`](../../docs/agents/)), each step names its agent:
+
+| Step | Role | Agent brief |
+|------|------|-------------|
+| Plan the phases and smallest tasks | planner | `planner` |
+| Tests task, then implementation task | builder | `tdd-builder` |
+| A format, lint, type or build failure | builder | `gate-fixer` |
+| Review a task's commit range | reviewer | `code-reviewer`, `test-reviewer`, `error-handling-reviewer`, `security-reviewer` |
+| Check the commit is one task with matching paths | reviewer | `commit-reviewer` |
+| Docs the phase invalidated | builder | `doc-sync` |
+| Prove the phase on the merged tree, in the running product | verifier | `verifier` |
+| Orient in unfamiliar code (optional) | any | `explorer` |
+
+A reviewer reads a named range (`<base>..<sha>`), never "the working tree"; no agent commits or
+pushes on its own - the session that owns the task commits it.
 
 ## After the final phase
 
