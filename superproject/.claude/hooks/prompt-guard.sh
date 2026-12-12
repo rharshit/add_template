@@ -18,17 +18,36 @@
 # Consolidating the two former guards (ledger-guard.sh + task-workflow-guard.sh) into one file keeps
 # a single source of enforcement wired by a single settings entry.
 #
+# Context is paid on every prompt, so the guard stays short: it SUMMARISES the registry (one line
+# per prompt) instead of pasting it; a session that already owns a ledger (its current.md records
+# `session: <id>` and the harness passes that id on stdin) gets one line instead of the protocol;
+# the lock protocol appears only when the project carries the opt-in rule 09
+# (.cursor/rules/09-multi-session-work.mdc) - its presence is the multi-session switch.
+#
 # DETECTS + INSTRUCTS only; it never creates or mutates the ledger itself (an unpopulated stub would
 # make the next prompt mis-detect state). Fast, read-only, no dependencies beyond coreutils and a
 # shell. Resolves the ledger root from its own location so it works regardless of cwd or environment.
 # Always exits 0: a hook failure must never block a prompt.
 
-set -euo pipefail
+set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LEDGER_DIR="$ROOT/.cursor/ledger"
 PROMPTS_FILE="$LEDGER_DIR/prompts.md"
-CLAIMS_FILE="$LEDGER_DIR/claims.md"
+MULTI=0
+[ -f "$ROOT/.cursor/rules/09-multi-session-work.mdc" ] && MULTI=1
+
+# The harness passes the prompt event as JSON on stdin. Read it without ever blocking (a terminal
+# or an open pipe with no data), and take the session id if there is one.
+INPUT=""
+if [ ! -t 0 ]; then
+  while IFS= read -r -t 1 line; do INPUT="$INPUT$line"; done
+  INPUT="$INPUT${line:-}"
+fi
+SESSION_ID="$(printf '%s' "$INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+
+# Task lines only ("- [P1.T2] status: ..."), never a phase heading or prose that mentions a status.
+TASK_RE='^[[:space:]]*- \[[^]]*\] status: (yet-to-start|started|error)'
 
 # Enumerate live prompt ledgers: any .cursor/ledger/<prompt-id>/current.md .
 prompt_ledgers=""
@@ -41,7 +60,23 @@ fi
 # ===========================================================================================
 printf '=== MANDATORY: PER-PROMPT LEDGER RULE (enforced by the UserPromptSubmit hook) ===\n'
 
-if [ -n "$prompt_ledgers" ]; then
+# A session that already owns a ledger: one line.
+owned=""
+if [ -n "$SESSION_ID" ] && [ -n "$prompt_ledgers" ]; then
+  while IFS= read -r led; do
+    [ -z "$led" ] && continue
+    if grep -qx "session: $SESSION_ID" "$led" 2>/dev/null; then owned="$led"; break; fi
+  done <<EOF
+$prompt_ledgers
+EOF
+fi
+
+if [ -n "$owned" ]; then
+  id="$(basename "$(dirname "$owned")")"
+  pending="$(grep -cE "$TASK_RE" "$owned" 2>/dev/null || true)"
+  printf 'You own prompt ledger %s (%s task line(s) not yet completed): keep updating .cursor/ledger/%s/current.md per 02-ledger-tracking.mdc%s.\n' \
+    "$id" "${pending:-0}" "$id" "$([ "$MULTI" -eq 1 ] && printf ' and lock before editing per 09-multi-session-work.mdc')"
+elif [ -n "$prompt_ledgers" ]; then
   # ---- EXISTING PATH: one or more prompt ledgers are live ----
   count="$(printf '%s\n' "$prompt_ledgers" | grep -c . || true)"; count="${count:-0}"
 
@@ -49,17 +84,31 @@ if [ -n "$prompt_ledgers" ]; then
   while IFS= read -r led; do
     [ -z "$led" ] && continue
     id="$(basename "$(dirname "$led")")"
-    pending="$(grep -cE 'status: (yet-to-start|started|error)' "$led" 2>/dev/null || true)"; pending="${pending:-0}"
+    pending="$(grep -cE "$TASK_RE" "$led" 2>/dev/null || true)"; pending="${pending:-0}"
     hint="$hint      - $id ($pending task(s) not yet 'completed')
 "
   done <<EOF
 $prompt_ledgers
 EOF
 
+  # Summarise the registry: one line per entry, at most 20, never the whole file.
   registry="(no prompts.md yet - create it)"
-  [ -f "$PROMPTS_FILE" ] && registry="$(cat "$PROMPTS_FILE")"
-  claims="(no claims.md yet - create it before your first edit)"
-  [ -f "$CLAIMS_FILE" ] && claims="$(cat "$CLAIMS_FILE")"
+  if [ -f "$PROMPTS_FILE" ]; then
+    entries="$(grep -E '^- \[[^]]+\]' "$PROMPTS_FILE" 2>/dev/null | cut -c1-110 || true)"
+    total="$(printf '%s' "$entries" | grep -c . || true)"
+    registry="$(printf '%s\n' "$entries" | head -20 | sed 's/^/      /')"
+    [ "${total:-0}" -gt 20 ] && registry="$registry
+      ... and $((total - 20)) more - read .cursor/ledger/prompts.md"
+  fi
+  lockstep=""
+  if [ "$MULTI" -eq 1 ]; then
+    lockstep="  4. BEFORE editing any file, take its ATOMIC lock: \`mkdir .cursor/ledger/locks/file-<key>\` (<key>
+     = 16-hex sha1 of the ledger-root-relative path), or ./tools/ledger-claims.sh --take. If another
+     LIVE prompt holds it, do NOT edit - do independent work first, or ask. Re-derive claims.md with
+     ./tools/ledger-claims.sh --write (never by hand), work in your own worktree, and commit by
+     pathspec under the commit lock; release the file lock once its path has landed (09-multi-session-work.mdc).
+"
+  fi
 
   cat <<EOF
 PROMPT LEDGERS ALREADY EXIST ($count live under .cursor/ledger/). Several prompts may be running
@@ -71,19 +120,13 @@ against this project at once, each in its OWN folder. Before doing ANYTHING else
   2. CONTINUING: read that prompt's .cursor/ledger/<id>/current.md IN FULL and every file under its
      outputs/. For each 'completed' task, verify the saved output exists (redo it if missing/empty).
      Do NOT re-run genuinely-completed tasks. Resume from the first 'started' or 'yet-to-start' task.
-     Keep updating THAT SAME ledger; re-confirm any path under its '## Files in progress' in claims.md.
+     Keep updating THAT SAME ledger.
   3. NEW work: choose a prompt id <intent-slug>-<token>, atomically \`mkdir\` .cursor/ledger/<id>/
-     (retry with a new token if it exists), write <id>/current.md with the full task breakdown, and
-     add an entry to prompts.md. NEVER replace, overwrite, or delete another prompt's folder.
-  4. BEFORE editing any file, take its ATOMIC lock: \`mkdir .cursor/ledger/locks/file-<key>\` (<key>
-     = 16-hex sha1 of the ledger-root-relative path). If it is held by another ACTIVE prompt and its
-     heartbeat is fresh, do NOT edit - do independent work first, or ask the user which prompt holds
-     it. If its heartbeat is past the TTL it is stale: reclaim after a \`git status\` check. Once
-     held, write meta + heartbeat, mirror into claims.md and '## Files in progress', and re-verify
-     you still hold it before each edit. Commit under the commit lock with PATH-SCOPED staging
-     (\`git add -- <paths>\`; NEVER -A/-a); release the lock on commit.
-  5. A prompt is complete only when every task in ITS ledger is 'completed' with a verified output
-     AND it holds no locks. Only then delete ONLY that prompt's folder, remove ONLY its prompts.md
+     (retry with a new token if it exists), write <id>/current.md with the full task breakdown (and a
+     'session: <id>' line if the harness gives you one), and add an entry to prompts.md. NEVER
+     replace, overwrite, or delete another prompt's folder. Commit by pathspec (git commit -- <paths>).
+$lockstep  5. A prompt is complete only when every task in ITS ledger is 'completed' with a verified output
+     AND nothing it edited is uncommitted. Only then delete ONLY that prompt's folder, remove ONLY its prompts.md
      entry, and print: "Ledger cleared for prompt <id>, outputs cleared, all tasks completed."
   6. Follow the one documented style (see .cursor/rules/02-ledger-tracking.mdc): prompt ids
      <intent-slug>-<token>; task ids T1, T2, ... per prompt; output files "# <task-id> - <title>" /
@@ -91,11 +134,8 @@ against this project at once, each in its OWN folder. Before doing ANYTHING else
 
 Live prompt ledgers (source of truth - re-read the files, this is a hint):
 $hint
-prompts.md:
+prompts.md entries (summary):
 $registry
-
-claims.md:
-$claims
 EOF
 else
   # ---- FIRST PATH: no prompt ledgers yet ----
@@ -107,23 +147,18 @@ create a ledger for THIS prompt. Follow .cursor/rules/02-ledger-tracking.mdc exa
      does, plus a 4-6 char base36 token (e.g. implement-rate-limiting-q29b). Atomically `mkdir`
      .cursor/ledger/<id>/ ; if it already exists, pick a new token and retry.
   2. Write .cursor/ledger/<id>/current.md with the FULL, ordered task breakdown ([T1], [T2], ...)
-     for THIS prompt, BEFORE executing the first task. Append new tasks as they emerge. Each task
+     for THIS prompt (plus a 'session: <id>' line if the harness gives you one), BEFORE executing the first task. Append new tasks as they emerge. Each task
      line leads with "status: <yet-to-start|started|completed|error>", adds "| result:
      <pass|fail|blocked>" once a verdict exists, then the title; description and "output:" line go
      on indented lines beneath. Flip 'started' before working a task, 'completed'/'error' right after.
-  3. Add an entry for this prompt to .cursor/ledger/prompts.md (create prompts.md, and claims.md, if
-     absent): id, owner, started, updated, ledger path, and a one-line summary.
+  3. Add an entry for this prompt to .cursor/ledger/prompts.md (create it if absent): id, owner,
+     started, updated, ledger path, and a one-line summary.
   4. On 'completed': write the task's real, DETAILED output to
      .cursor/ledger/<id>/outputs/<task-id>.md (detailed enough to reuse without re-deriving), record
      that path next to the task, and VERIFY the file was written. Only then flip to 'completed'.
-  5. BEFORE editing any file, take its ATOMIC lock: key = 16-hex sha1 of the ledger-root-relative
-     path, then `mkdir .cursor/ledger/locks/file-$key` (success = you hold it). Write its meta with
-     owner + heartbeat ($(date +%s)); mirror it into claims.md and your '## Files in progress';
-     refresh the heartbeat as you work. Commit under the commit lock (`mkdir
-     .cursor/ledger/locks/commit`) with PATH-SCOPED staging (`git add -- <paths>`; NEVER -A/-a), then
-     release the file lock. Never edit a path another active prompt holds.
-  6. The prompt is complete ONLY when every task is 'completed' with a verified output and you hold
-     no locks. Only then delete ONLY your .cursor/ledger/<id>/ folder, remove ONLY your prompts.md
+  5. Commit each task by pathspec: `git add -- <paths>` then `git commit -- <paths>` (NEVER -A/-a).
+  6. The prompt is complete ONLY when every task is 'completed' with a verified output and nothing
+     you edited is uncommitted. Only then delete ONLY your .cursor/ledger/<id>/ folder, remove ONLY your prompts.md
      entry, and print exactly: "Ledger cleared for prompt <id>, outputs cleared, all tasks completed."
   7. .cursor/ledger/ is gitignored - never stage or commit anything under it.
 
@@ -135,6 +170,18 @@ arrows); backticks for paths/ids/commands; relative times, never fabricated; pla
 Even for a small or single-step prompt, create a minimal (e.g. one-task) ledger. This is not
 optional.
 EOF
+  if [ "$MULTI" -eq 1 ]; then
+    cat <<'EOF'
+
+MULTI-SESSION (09-multi-session-work.mdc is present): work in your own git worktree; BEFORE editing
+any file take its ATOMIC lock - key = 16-hex sha1 of the ledger-root-relative path, then
+`mkdir .cursor/ledger/locks/file-$key` (or ./tools/ledger-claims.sh --take <path> --prompt <id>);
+write its meta with owner + heartbeat; re-derive claims.md with ./tools/ledger-claims.sh --write,
+never by hand; commit under the commit lock; release the file lock once its path has landed. Never
+edit a path another live prompt holds, and never run a tree-scope git command (stash, reset --hard,
+checkout/restore/add of the whole tree, clean).
+EOF
+  fi
 fi
 
 # ===========================================================================================
@@ -167,7 +214,8 @@ Before implementing:
 Per-PHASE TASK SEQUENCE - each item is its OWN task (its own commit, or several), in THIS order;
 skip one that does not apply; NEVER fold two tasks into one; NEVER let one commit span two tasks:
   1. `test:`  the failing tests, first. This task's commits are RED by design.
-  2. impl     `feat:`/`fix:`/`refactor:`/`perf:` - the minimum to make the tests pass; suite green.
+  2. impl     `feat:`/`fix:`/`refactor:`/`perf:` - the minimum to make the tests pass; the task's
+              TARGETED tests green (own, mirrored, callers' if a contract changed, guards, data subset).
   3. `fix:`   each issue or edge case found AND resolved - its OWN task, one concern at a time.
   4. `docs:`  each issue found but NOT resolved -> the correct-level `issues.md` (proposed fix, or
               "none yet - needs investigation") - its OWN task.
@@ -176,7 +224,8 @@ skip one that does not apply; NEVER fold two tasks into one; NEVER let one commi
 Invariants:
   - ONE task per commit (the whole task or a PARTIAL slice of it); a task MAY span multiple commits,
     with no limit; a commit NEVER spans two tasks. ONE concern per commit; ONE doc per `docs:` commit.
-  - The test suite is green at every PHASE BOUNDARY (an intermediate failing-test task/commit may be red).
+  - The PHASE BOUNDARY is proven by one run of the guard pack and the full suite on exactly what
+    merges (an intermediate failing-test task/commit may be red, on the working branch only).
   - A phase's tests, code, issue records, and docs travel together WITHIN that phase - never
     deferred to a later phase.
   - Move to the NEXT task only after the current task's commits land; to the NEXT phase only after
@@ -185,9 +234,8 @@ Invariants:
     "do not commit" this request; NEVER add a co-author or attribution trailer. `git push` and any
     rewrite of published history ALWAYS need explicit approval, and the commit/push order (master 14)
     is unchanged.
-  - Take an ATOMIC file lock (`mkdir .cursor/ledger/locks/file-<key>`) before editing a path and
-    release it on commit; commit under the commit lock with path-scoped `git add -- <paths>` (never
-    -A/-a), so concurrent prompts never edit or commit the same file (02-ledger-tracking.mdc).
+  - Commit by pathspec (`git commit -- <paths>`), never -A/-a (02-ledger-tracking.mdc); when several
+    sessions write at once, rule 09 adds worktrees and file locks.
 
 The authoritative, full text is .cursor/rules/07-task-execution-workflow.mdc - read it before any
 non-trivial code work. This directive is a reminder of it, not a replacement.
