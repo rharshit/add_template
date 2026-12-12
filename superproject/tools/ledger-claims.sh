@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+#
+# ledger-claims.sh - take and release file-edit locks, and derive claims.md from them.
+#
+# Why: several sessions write to one project (rule 09-multi-session-work). The lock directories under
+# .cursor/ledger/locks/ are authoritative; claims.md is a human-readable mirror that this tool
+# regenerates, so no one writes a row by hand and the mirror cannot drift unnoticed.
+#
+# Usage (run from the ledger root, or pass --root):
+#   ledger-claims.sh [--root <dir>] [--take <path> --prompt <id>] [--release <path> --prompt <id>]
+#                    [--beat <prompt>] [--write] [--check]
+#   Several subcommands may combine in one call; they run in the order
+#   take, release, beat, write, check.
+#
+#   --take <path>     mkdir locks/file-<key>/ and write its meta (state: editing). <path> is relative
+#                     to the ledger root. Held by another prompt: print the holder, exit 1. Already
+#                     yours: refresh the heartbeat, exit 0.
+#   --release <path>  remove the lock; only its owner may (else exit 1; not held is also exit 1).
+#   --beat <prompt>   refresh the heartbeat of every lock whose meta names the prompt.
+#   --write           regenerate .cursor/ledger/claims.md from every locks/file-*/meta, under the
+#                     registry mutex (LEDGER_MUTEX_TRIES tries, default 30, 1 s apart).
+#   --check           exit 1 and print a diff if claims.md differs from what --write would produce.
+#   --root <dir>      the ledger root (default: the git top level of the current directory).
+#   -h, --help        this text.
+#
+# The key is the first 16 hex characters of the SHA-1 of the ledger-root-relative path.
+# Rows carry no age: a relative "since" would make --check drift with the clock.
+#
+# Exit codes: 0 done / equal, 1 held, not owner, or claims.md differs, 2 bad usage or no ledger,
+#             3 the registry mutex could not be taken.
+# --check ends with a VERDICT line: verified | finding | could not check.
+
+set -uo pipefail
+
+usage() { sed -n '2,/^# --check ends/p' "$0" | sed 's/^# \{0,1\}//'; }
+
+ROOT="" TAKE="" RELEASE="" BEAT="" PROMPT="" DO_WRITE=0 DO_CHECK=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h | --help) usage; exit 0 ;;
+    --root) [ $# -ge 2 ] || { echo "--root needs a directory" >&2; exit 2; }; ROOT="$2"; shift 2 ;;
+    --take) [ $# -ge 2 ] || { echo "--take needs a path" >&2; exit 2; }; TAKE="$2"; shift 2 ;;
+    --release) [ $# -ge 2 ] || { echo "--release needs a path" >&2; exit 2; }; RELEASE="$2"; shift 2 ;;
+    --beat) [ $# -ge 2 ] || { echo "--beat needs a prompt id" >&2; exit 2; }; BEAT="$2"; shift 2 ;;
+    --prompt) [ $# -ge 2 ] || { echo "--prompt needs an id" >&2; exit 2; }; PROMPT="$2"; shift 2 ;;
+    --write) DO_WRITE=1; shift ;;
+    --check) DO_CHECK=1; shift ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+if [ -z "$TAKE$RELEASE$BEAT" ] && [ "$DO_WRITE" -eq 0 ] && [ "$DO_CHECK" -eq 0 ]; then
+  echo "no subcommand given (see --help)" >&2; exit 2
+fi
+if { [ -n "$TAKE" ] || [ -n "$RELEASE" ]; } && [ -z "$PROMPT" ]; then
+  echo "--take and --release need --prompt <id>" >&2; exit 2
+fi
+
+if [ -z "$ROOT" ]; then
+  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "not in a git repository; pass --root" >&2; exit 2; }
+fi
+LEDGER="$ROOT/.cursor/ledger"
+[ -d "$LEDGER" ] || { echo "no ledger at $LEDGER" >&2; exit 2; }
+LOCKS="$LEDGER/locks"
+CLAIMS="$LEDGER/claims.md"
+mkdir -p "$LOCKS"
+
+now() { date +%s; }
+sha1() { if command -v shasum >/dev/null 2>&1; then shasum; else sha1sum; fi; }
+key_of() { printf '%s' "$1" | sha1 | cut -c1-16; }
+meta_field() { awk -v k="$1:" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$2" 2>/dev/null; }
+
+# Rewrite (or append) the heartbeat line of one meta file, keeping every other field.
+set_heartbeat() {
+  local meta="$1" t
+  t="$(now)"
+  if grep -q '^heartbeat:' "$meta" 2>/dev/null; then
+    sed "s/^heartbeat:.*/heartbeat: $t/" "$meta" > "$meta.tmp" && mv "$meta.tmp" "$meta"
+  else
+    printf 'heartbeat: %s\n' "$t" >> "$meta"
+  fi
+}
+
+do_take() {
+  local path="${TAKE#./}" dir holder
+  dir="$LOCKS/file-$(key_of "$path")"
+  if mkdir "$dir" 2>/dev/null; then
+    printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' "$path" "$PROMPT" "$(now)" > "$dir/meta"
+    echo "took $path ($PROMPT)"
+    return 0
+  fi
+  holder="$(meta_field prompt "$dir/meta")"
+  if [ "$holder" = "$PROMPT" ]; then
+    set_heartbeat "$dir/meta"
+    echo "refreshed $path ($PROMPT)"
+    return 0
+  fi
+  echo "held: $path by prompt '${holder:-unknown}' (heartbeat $(meta_field heartbeat "$dir/meta"))" >&2
+  return 1
+}
+
+do_release() {
+  local path="${RELEASE#./}" dir holder
+  dir="$LOCKS/file-$(key_of "$path")"
+  [ -d "$dir" ] || { echo "not held: $path" >&2; return 1; }
+  holder="$(meta_field prompt "$dir/meta")"
+  if [ "$holder" != "$PROMPT" ]; then
+    echo "not yours: $path is held by '${holder:-unknown}'" >&2
+    return 1
+  fi
+  rm -rf "$dir"
+  echo "released $path ($PROMPT)"
+}
+
+do_beat() {
+  local meta n=0
+  for meta in "$LOCKS"/*/meta; do
+    [ -f "$meta" ] || continue
+    grep -qx "prompt: $BEAT" "$meta" || continue
+    set_heartbeat "$meta"
+    n=$((n + 1))
+  done
+  echo "beat $n lock(s) for $BEAT"
+}
+
+# Print the claims.md this tool would write, from the lock directories.
+generate() {
+  cat <<'HDR'
+# File edit locks
+
+Human-readable mirror of the file-edit locks under `locks/`. Each row corresponds to a held
+`locks/file-<key>/` lock. Authoritative state is the lock directory; this file is updated under the
+registry lock by `tools/ledger-claims.sh --write`. Ledger-root-relative paths. See
+`.cursor/rules/09-multi-session-work.mdc`.
+
+## Claims
+
+HDR
+  local meta rows
+  rows="$(
+    for meta in "$LOCKS"/file-*/meta; do
+      [ -f "$meta" ] || continue
+      printf '%s\t%s\t%s\n' "$(meta_field path "$meta")" "$(meta_field prompt "$meta")" "$(meta_field state "$meta")"
+    done | LC_ALL=C sort
+  )"
+  if [ -z "$rows" ]; then
+    echo "- none held"
+  else
+    printf '%s\n' "$rows" | awk -F '\t' '{ printf "- `%s` -> [%s] state: %s\n", $1, $2, $3 }'
+  fi
+}
+
+# Bounded mkdir mutex on locks/registry. Stale only on a readable heartbeat older than 300 s.
+acquire_registry() {
+  local dir="$LOCKS/registry" i=0 tries="${LEDGER_MUTEX_TRIES:-30}" hb
+  while [ "$i" -lt "$tries" ]; do
+    if mkdir "$dir" 2>/dev/null; then
+      printf 'lock: registry\nprompt: ledger-claims\nheartbeat: %s\n' "$(now)" > "$dir/meta"
+      return 0
+    fi
+    hb="$(meta_field heartbeat "$dir/meta")"
+    if [ -n "$hb" ] && [ "$(( $(now) - hb ))" -gt 300 ]; then
+      rm -rf "$dir"; continue
+    fi
+    sleep 1; i=$((i + 1))
+  done
+  return 1
+}
+
+do_write() {
+  local tmp="$CLAIMS.tmp.$$"
+  if ! acquire_registry; then
+    echo "registry mutex still held by a live peer; not writing claims.md" >&2
+    return 3
+  fi
+  if generate > "$tmp" && mv "$tmp" "$CLAIMS"; then
+    rm -rf "$LOCKS/registry"
+    echo "wrote $CLAIMS"
+    return 0
+  fi
+  rm -f "$tmp"; rm -rf "$LOCKS/registry"
+  echo "could not write claims.md" >&2
+  return 2
+}
+
+do_check() {
+  local tmp cur rc=0
+  tmp="$(mktemp "${TMPDIR:-/tmp}/claims.XXXXXX")" || { echo "VERDICT: could not check"; return 2; }
+  generate > "$tmp"
+  cur="$CLAIMS"; [ -f "$cur" ] || cur=/dev/null
+  if diff -u "$cur" "$tmp" >&2; then
+    echo "claims.md matches the locks"
+    echo "VERDICT: verified"
+  else
+    echo "claims.md differs from the locks; run --write"
+    echo "VERDICT: finding"
+    rc=1
+  fi
+  rm -f "$tmp"
+  return "$rc"
+}
+
+rc=0
+if [ -n "$TAKE" ]; then do_take || rc=$?; fi
+if [ "$rc" -eq 0 ] && [ -n "$RELEASE" ]; then do_release || rc=$?; fi
+if [ "$rc" -eq 0 ] && [ -n "$BEAT" ]; then do_beat || rc=$?; fi
+if [ "$rc" -eq 0 ] && [ "$DO_WRITE" -eq 1 ]; then do_write || rc=$?; fi
+if [ "$rc" -eq 0 ] && [ "$DO_CHECK" -eq 1 ]; then do_check || rc=$?; fi
+exit "$rc"
