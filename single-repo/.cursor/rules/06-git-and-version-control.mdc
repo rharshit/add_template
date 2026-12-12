@@ -63,8 +63,14 @@ and format gate; the change set (phase) leaves the test suite green when its **f
    sweep with a fix. If a change needs "and" to describe it, it is probably two commits.
 4. **Never commit** generated output, dependency directories, local environment files, editor
    state, OS noise, coverage artifacts, credentials, or the agent ledger (§11).
-5. **Review your own diff before committing.** `git diff --staged` catches debug output, stray
-   files, and accidental deletions that review will otherwise catch more expensively.
+5. **Review your own diff before committing, then commit by pathspec.** `git diff --staged --stat`
+   then `git diff --staged` catch debug output, stray files, and accidental deletions that review
+   will otherwise catch more expensively. Commit with `git commit -- <paths>` naming exactly the
+   task's files, never `git commit -a` or a whole-tree `git add` first: a pathspec commit records
+   only the named paths even when something else is staged. A new file is added by name once;
+   `git add -A -- <paths>` scoped to named paths also records a deletion.
+7. **Never commit on a detached HEAD.** Such a commit belongs to no branch and is easily lost; the
+   pre-commit hook refuses it outside a rebase or bisect in progress. Check out a branch first.
 6. **One document per documentation commit.** A `docs:` commit edits exactly one documentation
    file. When a change touches several docs, each is its own commit - never combine two docs in one
    commit ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
@@ -120,6 +126,17 @@ Rules:
 - Keep branches short-lived. A long-running branch accumulates conflicts and hides work from CI.
 - Rebase or merge the default branch into your branch to resolve conflicts; never force-push a
   branch someone else is working on.
+- **One working tree per concurrent session.** Two sessions in one folder share one index, one
+  build output, and one stash, so one's `git add` or discard acts on the other's work. Each
+  concurrently writing session uses its own `git worktree` on its own branch
+  ([`09-multi-session-work.mdc`](09-multi-session-work.mdc), when the project has it).
+- **Merge a reviewed commit by its full sha, never by branch name.** A branch can move between the
+  review and the merge; the sha cannot. Check that the sha you merge is the one that was reviewed.
+- **Gate the merged tree before the merge commit lands.** Two branches green on their own can
+  merge into a red tree; run the batch's guard pack and full suite on the merge result
+  ([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc)).
+- **Red stays off shared branches.** A red intermediate commit (the failing test) lives on the
+  working branch; the shared branch receives a phase only once it is green.
 
 ## Pull requests
 
@@ -166,7 +183,8 @@ evolves. At minimum, ignore:
 ## Checklist before each commit
 
 - [ ] Commits are the default this request (the user has not said "do not commit"); `git push` and history rewrites still need explicit approval
-- [ ] The full test suite was run and passed at the phase boundary (an intermediate failing-test task/commit is red by design), and the output was read
+- [ ] The task's targeted tests ran and their output was read; the guard pack and full suite passed at the phase boundary, on exactly what merges (an intermediate failing-test commit is red by design, on the working branch only)
+- [ ] Committed by pathspec (`git commit -- <paths>`) after reading the staged stat, on a branch, not a detached HEAD
 - [ ] Every doc the change invalidated is updated in the same change set
 - [ ] `issues.md` reflects any issue introduced, changed, or (with confirmation) fixed
 - [ ] `TODO.md` and `CHANGELOG.md` updated where the change warrants it
