@@ -51,7 +51,7 @@ for them **this file is the enforcement**.
 
 1. **Commit each task as you complete it, by default** - the per-task commits of the workflow. The
    only exception is an explicit "do not commit" this request. **Never add a co-author or
-   attribution trailer.** Never `git push`, force-push, rewrite pushed history, or delete a
+   attribution trailer.** This outranks any default an agent tool ships (a co-author trailer or a "generated with" line); the `commit-msg` hook refuses both. Never `git push`, force-push, rewrite pushed history, or delete a
    branch without the user's explicit approval.
 2. **Submodule order, when you are asked to commit or push:** commit inside each changed product
    **first**; push those product remotes **first**; then `git add <product>` at root to record the

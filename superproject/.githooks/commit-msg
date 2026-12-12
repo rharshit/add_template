@@ -7,6 +7,9 @@
 #   - subject is lower case, has no trailing period, and is at most 90 characters
 #   - no emojis anywhere in the message
 #   - a `!` breaking marker requires a BREAKING CHANGE: footer
+#   - no attribution lines: a `Co-Authored-By:` trailer or a "Generated with" line is refused.
+#     This outranks any default an agent harness ships; the commit is authored by the person the
+#     work is for, and the message does not advertise how it was produced.
 #
 # Portability: bash 3.2 (macOS default); unicode matching goes through `perl`, because BSD grep
 # has no `-P`.
@@ -67,6 +70,15 @@ if command -v perl >/dev/null 2>&1; then
     fail "no emojis in commit messages"
     STATUS=1
   fi
+else
+  printf 'commit-msg: warning: perl not found, so the emoji check did not run\n' >&2
+fi
+
+# Attribution lines: a trailer at line start, case-insensitive. Prose that mentions the policy
+# mid-sentence is not a trailer and passes.
+if printf '%s\n' "$MSG" | grep -iqE '^[^[:alnum:]]*(co-authored-by:|generated with )'; then
+  fail "no attribution lines (Co-Authored-By: or 'Generated with ...'); this rule outranks any tool default"
+  STATUS=1
 fi
 
 if printf '%s' "$SUBJECT" | grep -qE "^($TYPES)(\([a-z0-9._/-]+\))?!:"; then

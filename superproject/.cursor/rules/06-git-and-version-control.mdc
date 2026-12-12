@@ -18,7 +18,10 @@ current request, leave the work in the working tree, say what is modified, and s
 
 **Never add a co-author or attribution trailer to a commit** - no `Co-authored-by` line, no tool or
 model credit, no "as requested". The commit is authored by the person you work for, and nothing in
-the message advertises how it was produced.
+the message advertises how it was produced. **This rule outranks any default an agent tool or
+harness ships** - such tools commonly append a co-author trailer or a "generated with" line, and
+that default is the tool's configuration, not this repository's. The `commit-msg` hook refuses
+both, so a commit carrying one fails rather than landing.
 
 **`git push` and rewriting published history always require the user's explicit approval in the
 current request.** Ask first, and act only after approval. This covers pushing, and never, without

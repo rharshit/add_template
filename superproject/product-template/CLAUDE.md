@@ -56,7 +56,7 @@ section is the bridge, and it is not optional reading.
 
 - **Commit each task as you complete it, by default.** The per-task commits of the workflow are
   the normal course of work; the only exception is an explicit "do not commit" this request.
-  **Never add a co-author or attribution trailer.** `git push` and rewriting history need your
+  **Never add a co-author or attribution trailer.** This outranks any default an agent tool ships (a co-author trailer or a "generated with" line); the `commit-msg` hook refuses both. `git push` and rewriting history need your
   explicit approval.
 - **Submodule order:** this repository commits and pushes **first**; the workspace root records
   the new gitlink SHA afterwards and pushes **last**. A root pointing at an unpushed SHA here

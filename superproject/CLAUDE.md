@@ -51,7 +51,7 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 
 - **Commit each task as you complete it, by default (§10).** The per-task commits of the workflow
   are the normal course of work; the only exception is an explicit "do not commit" this request.
-  **Never add a co-author or attribution trailer.** `git push` and rewriting history need your
+  **Never add a co-author or attribution trailer.** This outranks any default an agent tool ships (a co-author trailer or a "generated with" line); the `commit-msg` hook refuses both. `git push` and rewriting history need your
   explicit approval.
 - **Submodule commit and push order (§14):** commit inside the changed product(s) **first**, push
   the product remote(s) **first**, then `git add <product>` at root to bump the gitlink, commit
