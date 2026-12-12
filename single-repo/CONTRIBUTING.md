@@ -15,12 +15,31 @@ to get there. Applies to humans and AI agents alike; agents have additional cons
 4. **If the design choice is not obvious, ask before implementing** (§1). Always ask before
    creating a new top-level directory, adding a dependency, or changing a contract.
 
+## Definition of Ready
+
+Work starts when:
+
+- [ ] The outcome is stated as something a user or a test can observe
+- [ ] Each acceptance criterion names its sufficient condition and the observable that settles it
+- [ ] Open design questions are answered, or explicitly parked with what proceeds meanwhile
+- [ ] It is split into phases and smallest tasks, each with its test named
+- [ ] Who builds, who reviews (never the builder) and who verifies are known
+
+## Roles
+
+A role is a hat, not a person; one person may wear several, except that **a builder never reviews
+their own work and a verifier never fixes what they measure**. Builder: one task at a time,
+test-first. Reviewer: reads a named commit range against the rules. Verifier: proves the merged
+result in the running product. Where several people or sessions work at once, the coordinator and
+integrator roles in [`08-roles-and-orchestration.mdc`](.cursor/rules/08-roles-and-orchestration.mdc)
+apply too.
+
 ## The loop
 
 1. **Branch** from the default branch: `<type>/<short-kebab-description>`.
 2. **Write the failing test first** and see it fail for the right reason (§4).
 3. **Implement** the minimum that makes it pass.
-4. **Run the full suite** and read the output.
+4. **Run the task's targeted tests** - its own, the mirrored tests, callers' tests when a contract changed, the guards over the touched surface, a subset of data - and read the output. The guard pack and the full suite run once per batch, at the phase boundary and before any push (rule 04).
 5. **Update every doc the change invalidated**, in the same change set.
 6. **Run the quality gates** - format, lint, type check, security scan.
 7. **Review your own diff** before asking anyone else to.
@@ -31,8 +50,9 @@ to get there. Applies to humans and AI agents alike; agents have additional cons
 A change is done when **all** of this is true. This is the merge bar.
 
 - [ ] Tests were written first, seen failing, and now pass - positive, negative, and exception cases for every path the unit actually has
-- [ ] The full suite passes locally and in CI, and the output was read
-- [ ] Format, lint, type check, and security scan are clean
+- [ ] The task's targeted tests pass, and the guard pack and full suite passed on exactly what merges - locally once per batch and in CI - with the output read (a non-zero test count)
+- [ ] `./tools/gate.sh` is clean: format check, lint, type check; security scan clean
+- [ ] Reviewed by someone other than the builder, over the named commit range
 - [ ] Every doc the change invalidated is updated in the **same change set**: `README.md`, root and nested `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, `LAYOUT.md`, `DESIGN.md`
 - [ ] `issues.md` reflects any issue this change introduced, changed, or - with explicit user confirmation - fixed
 - [ ] `CHANGELOG.md` records any user-visible change, under `## [Unreleased]`
@@ -95,6 +115,10 @@ Ask of every change:
 6. Are the docs and contracts updated in this change set?
 7. Could this be simpler?
 
+Every finding names the line and a concrete input that fails; a high or critical finding carries
+its proof. Report what you are confident of; a review with no findings is a valid result. Work
+outside the change's scope is handed back as a follow-up, not done in the review.
+
 Be specific and kind. Distinguish "this is wrong" from "I would have done it differently" - the
 second is not a blocker.
 
@@ -120,7 +144,8 @@ Read [`AGENTS.md`](AGENTS.md) first. The constraints that most often get missed:
   commit" this request. Never add a co-author or attribution trailer. `git push` and history
   rewrites need explicit approval.
 - **Maintain a per-prompt ledger** for every prompt - each prompt in its own folder under
-  `.cursor/ledger/` so concurrent sessions do not collide - and never commit it.
+  `.cursor/ledger/` - and never commit it. Commit by pathspec (`git commit -- <paths>`).
+- **Use the agent briefs** in [`docs/agents/`](docs/agents/README.md) for the steps rule 07 names.
 - **Evidence before completion claims** - never say tests pass without having run them and read
   the output in this session.
 - **Never weaken a test or add a suppression** to make a failure disappear.
