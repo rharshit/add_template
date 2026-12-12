@@ -94,7 +94,7 @@ done
 # ---- shared enforcement files ----
 P="$B/product-template"
 shared_files() { # files under the shared roots of a variant, relative to it
-  ( cd "$1" && find .githooks .claude tools .editorconfig .gitattributes -type f 2>/dev/null ) \
+  ( cd "$1" && find .githooks .claude tools .editorconfig .gitattributes .shellcheckrc -type f 2>/dev/null ) \
     | sed 's|^\./||' | grep -v '\.DS_Store$' | sort
 }
 FILES_OK=0
