@@ -212,6 +212,13 @@ if contains "$OUT" "20-ui-design.mdc"; then fail "diff: ignores profiles not app
 [ "$before" = "$after" ] && pass "diff: changes nothing" || fail "diff: changes nothing"
 rm -rf "$root"
 
+# --- Case 16: a fresh apply reports no drift (.gitignore, which apply appends to, is not drift) ---
+root="$(setup_project single-repo)"; init_git "$root"; printf 'node_modules/\n' > "$root/.gitignore"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"; CODE=$?
+contains "$OUT" "0 changed, 0 missing" && pass "diff: a fresh apply reports no drift" || fail "diff: a fresh apply reports no drift ($OUT)"
+rm -rf "$root"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_apply.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_apply.sh)"; exit 1; fi
