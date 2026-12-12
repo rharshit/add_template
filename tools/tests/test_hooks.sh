@@ -108,6 +108,23 @@ for c in $COPIES; do
     || fail "$c pre-commit: commit on a detached HEAD refused"
 done
 
+# ---- install-git-hooks.sh -------------------------------------------------------------------
+# The superproject root sets the two settings a superproject needs; a product or single repo
+# does not touch submodule settings.
+for c in $COPIES; do
+  r="$(new_repo "$c")"; mkdir -p "$r/tools"; cp "$TEMPLATE_ROOT/$c/tools/install-git-hooks.sh" "$r/tools/"
+  ( cd "$r" && bash tools/install-git-hooks.sh >/dev/null 2>&1 ); RC=$?
+  [ "$RC" -eq 0 ] && pass "$c installer: exit 0" || fail "$c installer: exit 0"
+  [ "$(git -C "$r" config core.hooksPath)" = ".githooks" ] && pass "$c installer: hooksPath set" || fail "$c installer: hooksPath set"
+  prs="$(git -C "$r" config push.recurseSubmodules)"; sr="$(git -C "$r" config submodule.recurse)"
+  if [ "$c" = superproject ]; then
+    [ "$prs" = check ] && pass "$c installer: push.recurseSubmodules=check" || fail "$c installer: push.recurseSubmodules=check (got '$prs')"
+    [ "$sr" = false ] && pass "$c installer: submodule.recurse=false" || fail "$c installer: submodule.recurse=false (got '$sr')"
+  else
+    [ -z "$prs$sr" ] && pass "$c installer: leaves submodule settings alone" || fail "$c installer: leaves submodule settings alone"
+  fi
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_hooks.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_hooks.sh)"; exit 1; fi
