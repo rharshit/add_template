@@ -18,7 +18,7 @@ fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
 contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/check-gate-test.XXXXXX")"
-trap 'rm -rf "$W"' EXIT
+trap '[ -n "${KEEP:-}" ] || rm -rf "$W"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
 g() { git -c core.hooksPath=/dev/null -c protocol.file.allow=always "$@"; }
 run() { OUT="$(cd "$W/root" && bash "$TOOL" "$@" 2>&1)"; RC=$?; }
