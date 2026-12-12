@@ -53,7 +53,8 @@ module**, together with the functions that derive per-state container sizes.
 - **Do not lock a window to a fixed size.** Keep it resizable above its minimum unless a
   component genuinely requires a fixed size, and document why.
 - **Use the spacing scale.** Spacing values come from a defined scale in the dimension module,
-  not from arbitrary numbers chosen per screen.
+  not from arbitrary numbers chosen per screen. Padding inside containers and gaps between
+  elements, and how they are guarded and measured, are in [`29-ui-spacing.mdc`](29-ui-spacing.mdc).
 - **Content decides, chrome adapts.** Size to the content's natural requirement, then constrain -
   rather than picking a number and forcing content into it.
 - **Never assume a viewport.** Handle the smallest supported size, the largest, and the
