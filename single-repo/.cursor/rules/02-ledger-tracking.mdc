@@ -288,15 +288,33 @@ if mkdir ".cursor/ledger/locks/file-$key" 2>/dev/null; then
   # lock held: record it in claims.md (under the registry lock) and edit the file
 else
   cat ".cursor/ledger/locks/file-$key/meta"   # held by someone else - read owner + heartbeat
+  exit 1                                      # STOP: never fall through to the edit
 fi
 ```
 
+The held branch ends in `exit 1` (or `return 1` inside a function). A branch that only prints the
+owner and carries on edits a file another prompt holds - the one outcome the lock exists to stop.
+
 ```bash
-# Refresh the heartbeat while you still hold the lock (do this at every task step / before each edit).
-printf 'path: %s\nprompt: %s\nstate: %s\nheartbeat: %s\n' \
-  "src/auth/session.ts" "refactor-auth-module-7f3k" "editing" "$(date +%s)" \
-  > ".cursor/ledger/locks/file-$key/meta"
+# Refresh the heartbeat of EVERY lock your prompt holds (at every task step / before each edit).
+# Rewrites only the heartbeat line, keeps every other field, and adds the line if it is missing.
+# $1 is your prompt id. Run from the ledger root.
+refresh_heartbeats() {
+  prompt="$1"; now="$(date +%s)"
+  for meta in .cursor/ledger/locks/*/meta; do
+    [ -f "$meta" ] || continue
+    grep -qx "prompt: $prompt" "$meta" || continue
+    if grep -q '^heartbeat:' "$meta"; then
+      sed "s/^heartbeat:.*/heartbeat: $now/" "$meta" > "$meta.tmp" && mv "$meta.tmp" "$meta"
+    else
+      printf 'heartbeat: %s\n' "$now" >> "$meta"
+    fi
+  done
+}
 ```
+
+Refresh every lock, not just the one being edited: a lock you hold but are not touching right now
+ages like any other, and a peer judging liveness reads all of them.
 
 ```bash
 # Release the lock (as the edit commits, or when the work is deliberately discarded).
@@ -338,11 +356,43 @@ The file-edit lock is what guarantees two prompts never touch the same file at o
    commit:
 
    ```bash
-   mkdir ".cursor/ledger/locks/commit" 2>/dev/null || :   # wait/retry if held; reclaim if stale
-   git add -- src/auth/session.ts src/auth/session_test.ts   # NEVER `git add -A`, `git add .`, or `git commit -a`
-   git commit -m "<conventional message>"
-   rm -rf ".cursor/ledger/locks/commit"
+   if acquire_mutex commit refactor-auth-module-7f3k; then
+     git add -- src/auth/session.ts src/auth/session_test.ts   # NEVER `git add -A`, `git add .`, or `git commit -a`
+     git commit -m "<conventional message>" -- src/auth/session.ts src/auth/session_test.ts
+     rm -rf ".cursor/ledger/locks/commit"   # release on HOLDING the mutex, whatever the commit did
+   else
+     echo "commit lock still held by a live peer - not committing" >&2; exit 1
+   fi
    ```
+
+   `acquire_mutex` is the bounded helper below. **Bind it with `if` or `||`, never as a bare
+   statement above the commit**: a bare acquire whose failure is ignored commits without the lock
+   and then deletes a lock that by then belongs to someone else.
+
+   ```bash
+   # Acquire a short mutex ("registry" or "commit"). $1 the name, $2 your prompt id.
+   # Returns 0 when held, 1 when a live peer still holds it after MUTEX_TRIES attempts.
+   acquire_mutex() {
+     name="$1"; prompt="$2"; dir=".cursor/ledger/locks/$name"; i=0; tries="${MUTEX_TRIES:-30}"
+     while [ "$i" -lt "$tries" ]; do
+       if mkdir "$dir" 2>/dev/null; then
+         printf 'lock: %s\nprompt: %s\nheartbeat: %s\n' "$name" "$prompt" "$(date +%s)" > "$dir/meta"
+         return 0
+       fi
+       hb="$(awk '/^heartbeat:/{print $2}' "$dir/meta" 2>/dev/null)"
+       # no meta (mid-acquire) or no heartbeat (malformed): age unknown, so never stale - wait
+       if [ -n "$hb" ] && [ "$(( $(date +%s) - hb ))" -gt 300 ]; then
+         rm -rf "$dir"; continue          # past MUTEX_TTL on a heartbeat that could be read
+       fi
+       sleep 1; i=$((i + 1))
+     done
+     return 1
+   }
+   ```
+
+   Only an expired, readable heartbeat is stale. A directory with no `meta` is an acquire caught
+   mid-way; a `meta` with no heartbeat is malformed and only its owner repairs it. Waiting on a dead
+   lock costs a session; deleting a live one costs the work behind it.
 
    Path-scoped staging keeps another prompt's uncommitted edits out of your commit; the commit lock
    serializes the one shared git index so two commits never interleave. Then, under the registry

@@ -156,7 +156,7 @@ done
 
 # --- Executable snippets: the rule's own helpers, run against a scratch ledger --------------
 # extract_fn <rule> <name>: print the shell function <name>() { ... } as the rule documents it.
-extract_fn() { awk -v n="$2" '$0 ~ "^"n"\\(\\) \\{" {f=1} f {print} f && /^}/ {exit}' "$1"; }
+extract_fn() { awk -v n="$2" '$0 ~ "^[ ]*"n"\\(\\) \\{" {f=1} f {print} f && /^[ ]*}[ ]*$/ {exit}' "$1"; }
 
 for variant in single-repo superproject; do
   rule="$TEMPLATE_ROOT/$variant/.cursor/rules/02-ledger-tracking.mdc"
