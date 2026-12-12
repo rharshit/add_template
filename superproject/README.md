@@ -28,10 +28,10 @@ Each product is its own project root: its own `README.md`, `ARCHITECTURE.md`, `C
 git clone --recurse-submodules <ROOT_REMOTE_URL>
 ```
 
-If you already cloned without submodules:
+If you already cloned without submodules, initialise each product path-scoped:
 
 ```bash
-git submodule update --init --recursive
+git submodule update --init -- <product_a>
 ```
 
 Then follow [`SETUP.md`](SETUP.md), which covers each product's toolchain.
@@ -61,10 +61,11 @@ on the child's remote.
 Skip unused steps: one product only means skipping the other; a root-meta-only change means a
 root commit and push alone, with no child push and no submodule `git add`.
 
-**Habits.** Keep product commits and pointer bumps as separate commits. After pulling root
-elsewhere, run `git submodule update --init --recursive`. Use `git submodule status` when a
-submodule shows as modified - a leading `+` means the checked-out SHA differs from the recorded
-gitlink.
+**Habits.** Keep product commits and pointer bumps as separate commits. Compare gitlinks with
+`./tools/check-gitlinks.sh`, never `git submodule status` (it prints the recorded sha, so a product
+ahead of its gitlink looks current), and never run a whole-tree `git submodule update`, which
+detaches every product at its recorded commit. Run `./tools/check-gitlinks.sh --published` right
+before pushing root.
 
 **Agents commit each task by default, with no co-author; `git push` and history rewrites need explicit approval.**
 

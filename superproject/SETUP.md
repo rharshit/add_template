@@ -32,21 +32,28 @@ cd <WORKSPACE_DIRECTORY>
 ```
 
 If you already cloned without `--recurse-submodules`, the product directories will be empty.
-Populate them:
+Populate each one, path-scoped:
 
 ```bash
-git submodule update --init --recursive
+git submodule update --init -- <product_a>
+git submodule update --init -- <product_b>
 ```
 
-Verify every submodule is present and at the recorded commit:
+Verify every product is checked out and at the recorded commit:
 
 ```bash
-git submodule status
+./tools/check-gitlinks.sh
 ```
 
-Each line should show a SHA and a path with **no** leading marker. A leading `-` means the
-submodule is not initialized; a leading `+` means the checked-out commit differs from the one the
-root records.
+Each product should read `current`. `ahead` is normal while you work in a product during a phase;
+`not checked out` means the path-scoped init above was skipped.
+
+**Never run `git submodule update --init --recursive` or rely on `git submodule status` in a
+working superproject.** Products run ahead of their recorded gitlinks for a whole phase by design.
+The first command checks every product out at its recorded commit, detached, so the checkout loses
+the commits made since; the second prints the sha the root *records*, so a product five commits
+ahead and one in sync look alike. Compare with `./tools/check-gitlinks.sh`, and initialise a missing
+product path-scoped: `git submodule update --init -- <product>`.
 
 ## Per-product setup
 
@@ -108,16 +115,17 @@ like.>`
 | Task | Command |
 |------|---------|
 | See which submodules have local changes | `git submodule foreach --recursive 'git status --short'` |
-| Update every submodule to the commit root records | `git submodule update --init --recursive` |
-| Pull the latest root and sync submodules | `git pull && git submodule update --init --recursive` |
-| See which submodules moved since the last root commit | `git submodule status` |
+| Compare every gitlink with its product's checkout | `./tools/check-gitlinks.sh` |
+| Before pushing root: is every recorded commit on a remote? | `./tools/check-gitlinks.sh --published` |
+| Initialise one missing product | `git submodule update --init -- <product>` |
+| Move one product to the commit root records, deliberately | `git -C <product> checkout <sha>` after checking `check-gitlinks.sh` |
 | Run a command in every submodule | `git submodule foreach '<command>'` |
 
 **A submodule is a full repository.** Inside one, git behaves normally: it has its own branches,
 its own remote, and its own history. Commit inside it, push it, and only then record the new
 pointer at root - see the submodule commit order in [`README.md`](README.md).
 
-**A submodule checkout is detached by default.** After `git submodule update`, you are on a
+**A submodule checkout is detached by default.** After a path-scoped init, you are on a
 specific commit rather than a branch. Check out a branch before making changes, or the commit will
 be hard to find afterwards:
 
@@ -129,10 +137,11 @@ cd <product_a> && git checkout <DEFAULT_BRANCH>
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Product directory is empty after clone | Cloned without `--recurse-submodules` | `git submodule update --init --recursive` |
-| `git submodule status` shows a leading `-` | Submodule not initialized | `git submodule update --init --recursive` |
-| `git submodule status` shows a leading `+` | Checked-out commit differs from the recorded gitlink | Intentional while working there; otherwise `git submodule update` |
-| Root shows a submodule as modified with no changes inside | The submodule is on a different commit than root records | `git submodule status`; commit the pointer deliberately, or `git submodule update` to discard |
+| Product directory is empty after clone | Cloned without `--recurse-submodules` | `git submodule update --init -- <product>` |
+| `check-gitlinks.sh` reports `not checked out` | Product not initialised | `git submodule update --init -- <product>` |
+| `check-gitlinks.sh` reports `ahead` | Product has commits the root has not recorded | Normal during a phase; bump the gitlink once at the phase boundary |
+| Root shows a submodule as modified with no changes inside | The product is on a different commit than root records | `./tools/check-gitlinks.sh`; commit the pointer deliberately |
+| A product is suddenly detached and its recent commits seem gone | A whole-tree `git submodule update` moved it to the recorded gitlink | `git -C <product> checkout <branch>`; the branch still holds the commits |
 | Commits inside a product seem to disappear | The submodule was in detached HEAD | `git reflog` inside the submodule; check out a branch before working |
 | A collaborator's clone fails resolving a submodule commit | Root was pushed before the child | Push the child now; never push root first (§14) |
 | Hooks do not run inside a product | Hooks are per-repository | Run `./tools/install-git-hooks.sh` inside that product too |

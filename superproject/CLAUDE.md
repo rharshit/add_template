@@ -117,8 +117,8 @@ cd <product_b>
 ### Workspace
 
 ```bash
-git submodule status
-git submodule update --init --recursive
+./tools/check-gitlinks.sh              # is each gitlink current? use THIS, not git submodule status
+./tools/check-gitlinks.sh --published  # BEFORE pushing root: is every recorded commit on a remote?
 ./tools/install-git-hooks.sh
 ```
 

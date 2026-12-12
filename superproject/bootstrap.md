@@ -23,8 +23,8 @@ Each step is its own task and its own commit
    product table and the one-line topology statement.
 2. **Fill the workspace-root [`ARCHITECTURE.md`](ARCHITECTURE.md)** - `## System topology`, the
    cross-product `## Communication`, and the canonical contract.
-3. **Fill [`SETUP.md`](SETUP.md)** - submodule bootstrap (`git submodule update --init
-   --recursive`), the git-hooks install, and how to run the whole system locally (§26,
+3. **Fill [`SETUP.md`](SETUP.md)** - submodule bootstrap (path-scoped `git submodule update --init -- <product>`,
+   checked with `./tools/check-gitlinks.sh`), the git-hooks install, and how to run the whole system locally (§26,
    [`.cursor/rules/15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc)).
 4. **Add each product as a submodule** (a `§1` decision each), starting each from
    [`product-template/`](product-template/); initialize each product through its own `bootstrap.md`.
