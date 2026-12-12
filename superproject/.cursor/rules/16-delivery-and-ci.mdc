@@ -102,10 +102,19 @@ the top, then one section per released version, newest first, with `### Added`, 
    verify the artifact came from this pipeline unmodified (§21,
    [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
 
+## Release readiness
+
+Keep a living [`docs/release-readiness.md`](../../docs/release-readiness.md): what must be
+demonstrable for the next release, one row per item, each with an owner, the evidence that shows it
+(a test, a recorded run, a check), and its state. A release goes out when every row's evidence is
+current, not when the calendar says so; a row that cannot be demonstrated is a blocker or an
+explicit, recorded deferral.
+
 ## Feature flags
 
 A flag decouples deploy from release, but every flag is branching state that has to be managed like
-any other.
+any other. Roll a risky change out **progressively** - a small share of users, tenants or nodes
+first, widened on a defined health signal and rolled back on its absence.
 
 1. **A flag is typed, centrally defined, and default-safe.** Its off state is the safe one, so an
    unconfigured environment or a lookup failure fails closed rather than exposing an unfinished
@@ -123,15 +132,25 @@ any other.
 
 Any change to a persisted schema or stored data:
 
-1. **Is versioned, ordered, and applied by tooling**, never by hand on a live system.
-2. **Is forward-only.** Do not edit a migration that has run anywhere; add a new one.
+1. **Is versioned, ordered, and applied by tooling**, never by hand on a live system. **Its version
+   number comes from a reservation, never "highest visible + 1"**: two branches that each take the
+   next number collide on merge, and one migration silently never runs. Reserve the number when
+   the branch starts (`tools/allocate-name.sh`, multi-session profile), or use a scheme that cannot
+   collide (a timestamp plus a short random suffix).
+2. **Is forward-only.** Do not edit a migration that has run anywhere; add a new one. The
+   pre-commit hook enforces this where the project lists its migration folder: a staged change to
+   an already-committed migration file is refused.
 3. **Is reversible** where possible, with the reverse tested. Where it is genuinely irreversible
    (a destructive drop, a lossy transform), say so explicitly and require confirmation.
 4. **Deploys independently of the code that needs it**, using expand-migrate-contract: add the
    new structure, deploy code that writes both and reads the new, backfill, verify, then remove
    the old. Each step is separately deployable and separately reversible.
 5. **Never assumes an empty or small table.** A migration that locks a large table is an outage;
-   batch it.
+   batch it. **Bound its wait for a lock** (the database's lock-timeout setting), so a migration
+   queued behind a long transaction fails fast instead of blocking every query queued behind it.
+   **Build an index concurrently, and outside the migration's transaction**, where the database
+   supports it - a concurrent build cannot run inside a transaction, and a plain one blocks writes
+   for its whole duration.
 6. **Has a verified backup** before anything destructive, and a tested restore path.
 
 ## Deprecation
@@ -146,12 +165,13 @@ Never remove a public capability without a deprecation cycle:
 
 ## Checklist
 
+- [ ] `docs/release-readiness.md` rows touched by this change have current evidence
 - [ ] CI runs the same commands as local development, pinned, and passes on this change
 - [ ] The change is small, single-purpose, and separates mechanical from behavioral edits
 - [ ] Every item in the Definition of Done is satisfied
 - [ ] `CHANGELOG.md` updated under `## [Unreleased]`, written for the user
 - [ ] Version impact classified as MAJOR, MINOR, or PATCH
-- [ ] Any migration is versioned, forward-only, independently deployable, and batched for size; its reverse is tested (or the irreversibility stated and confirmed), with a verified backup and a tested restore path before anything destructive
+- [ ] Any migration takes a reserved version number, bounds its lock wait, builds indexes concurrently outside its transaction, and is versioned, forward-only, independently deployable, and batched for size; its reverse is tested (or the irreversibility stated and confirmed), with a verified backup and a tested restore path before anything destructive
 - [ ] Rollback is possible, or the irreversibility was raised explicitly
 - [ ] Any new feature flag is typed, default-safe, tested in both states, and tracked for removal
 - [ ] Release tags and artifacts are signed with recorded build provenance where the ecosystem supports it
