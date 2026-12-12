@@ -94,7 +94,9 @@ Each prompt has a **stable prompt id** that names its folder: `<intent-slug>-<to
 
 A session **owns exactly one prompt id** for its whole life and mutates only that folder and its own
 rows in `prompts.md` (and, under rule 09, its own locks and `claims.md` rows). Record the id the moment you create or
-adopt it, and use it for the rest of the session. **Never drive two prompts from one session.** On a
+adopt it, and use it for the rest of the session. **When the harness exposes a session id, write it
+into the ledger as a line `session: <id>`**: the prompt hook then recognises the owning session and
+gives it one line instead of the whole protocol. **Never drive two prompts from one session.** On a
 cold resume - a fresh process with no memory of the id - re-derive ownership by reading `prompts.md`
 and matching the intent you were asked to continue; if more than one entry plausibly matches, **ask
 the user which prompt id to resume** rather than guessing. Never write into another prompt's folder,
