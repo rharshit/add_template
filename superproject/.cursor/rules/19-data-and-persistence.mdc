@@ -106,6 +106,15 @@ the reverse, the two systems disagree permanently.
 4. **Size the connection pool from its submitters** and never let a long transaction or a leaked
    connection exhaust it ([`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc));
    pool exhaustion under load is almost always a connection returned only on the happy path.
+5. **Index every foreign key.** A delete or update on the parent row checks the child table through
+   that column; without an index each check is a scan, and a cascade becomes a table lock. A guard
+   test that lists foreign keys without an index keeps it true.
+6. **Paginate by key, not by offset.** An offset re-reads and discards every skipped row and
+   returns duplicates or gaps when rows move between pages. Page with a stable sort and a
+   "rows after this key" condition (keyset pagination) for anything that grows.
+7. **Connect with least privilege.** The application's database role can read and write its own
+   tables and nothing else: no schema changes, no superuser, no other application's data.
+   Migrations run under a separate role that owns the schema.
 
 ## Consistency and reads
 
@@ -147,6 +156,8 @@ retention and delete semantics. The persisted shapes themselves are contracts an
 - [ ] Database constraints enforce the invariants application validation checks
 - [ ] Events are emitted via a transactional outbox, never a best-effort dual write; consumers are idempotent
 - [ ] Queries on growing tables are indexed, projected, bounded, and free of N+1; the connection pool cannot be exhausted by a long transaction
+- [ ] Every foreign key is indexed; growing lists paginate by key; the application role is least-privilege and migrations run under their own role
+- [ ] Timestamp columns follow [`23-time-and-timezones.mdc`](23-time-and-timezones.mdc) where the project carries it: an instant type with zone, written and read in UTC
 - [ ] Read-after-write and replica-lag expectations are known and documented
 - [ ] Delete semantics, retention, and deletion rights are deliberate; backups are verified with a tested restore
 - [ ] `ARCHITECTURE.md` `## Data model` documents entities, ownership, transaction boundaries, and concurrency control
