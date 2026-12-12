@@ -26,7 +26,15 @@ fi
 chmod +x .githooks/* 2>/dev/null || true
 git config core.hooksPath .githooks
 
+# Superproject root only. push.recurseSubmodules=check refuses a root push whose recorded product
+# commits are not on the product's remote yet. submodule.recurse=false keeps a root checkout, reset
+# or restore from moving every product back to its recorded gitlink and detaching it - products
+# run ahead of their gitlinks for a whole phase by design. Do not set these inside a product.
+git config push.recurseSubmodules check
+git config submodule.recurse false
+
 printf 'Git hooks installed. core.hooksPath -> .githooks\n'
+printf 'Superproject settings: push.recurseSubmodules=check, submodule.recurse=false\n'
 printf 'Active hooks:\n'
 for h in .githooks/*; do
   [ -f "$h" ] && printf '  %s\n' "$(basename "$h")"
