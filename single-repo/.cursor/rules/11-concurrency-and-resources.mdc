@@ -318,6 +318,24 @@ coupling these rules replace is exactly the kind that grows back silently, one f
 and review does not reliably catch a single reintroduced line. A failing test names the file and
 the line; a reviewer's memory does not.
 
+## Capacity of the workers (builds, tests, agents)
+
+The machine is a shared resource too. Parallel builds, test runs and agent sessions contend for
+memory, CPU and disk exactly as threads contend for a lock, and the failure is the same: everyone
+slows, then something is killed.
+
+- **Cap concurrent workers by the machine's budget, not by the backlog.** The number of sessions or
+  jobs that run at once is set from measured memory and CPU, written down as a number, and never
+  raised because more work is waiting.
+- **Every build or test run takes a slot** from one shared, memory-gated semaphore (for example
+  `tools/slot.sh`, multi-session profile) and gives it back when done, on every exit path.
+- **A heavy run takes all the slots and runs alone** - a full suite, a container build, anything
+  measured to need most of the memory.
+- **A brief handed to another worker carries the literal command**, slot included, so the limit
+  is not lost in translation.
+- **Thresholds are parameters, not prose**: memory floors, slot counts and usage limits live in
+  one configuration file the tools read, so changing one is an edit, not a hunt.
+
 ## Escalation - when a race looks unavoidable
 
 If a correct design still appears to require a race window, a lock-cycle risk, or hope that
