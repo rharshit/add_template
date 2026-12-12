@@ -97,6 +97,28 @@ duplicating a few lines over inventing an abstraction nobody can name.
 An abstraction with a boolean parameter that switches between two behaviors is usually two
 functions that were merged too early.
 
+### The reuse ladder
+
+Before writing a new function, component, module or service, climb this ladder and stop at the
+first rung that works:
+
+1. **Reuse** what exists unchanged.
+2. **Modify** what exists - extend it, parameterise it, fix it - when the change keeps it coherent
+   and its other callers' tests still pass.
+3. **Create** something new, only when neither of the above fits, and say in the commit or
+   review why the existing candidates did not.
+
+Name the candidates you checked. A new thing whose author never looked for the old one is the
+duplicate this section exists to prevent.
+
+### Pluggable domain modules (optional)
+
+When the domain has several variants of one concept - payment providers, file formats, rule sets,
+regions - consider one interface with a module per variant, registered in one place, rather than
+branches scattered through the code. Each module carries its own tests against the shared
+interface's contract tests, and adding a variant touches the new module and the registry only.
+Use it when the third variant appears, not the first (the counterweight above).
+
 ## Singleton discipline (§19)
 
 Use a single shared instance when something genuinely must be unique: a connection pool, a
@@ -175,6 +197,17 @@ ones - and `## Alternatives considered` with the reason each was rejected.
 **ADRs are immutable once accepted.** A decision that changes gets a **new** ADR that supersedes
 the old one; the old file stays, with its status updated. Rewriting history erases the reasoning.
 
+Two edits to an accepted ADR are allowed, both visible:
+
+- **An amendment** - a narrow refinement that does not reverse the decision (a limit raised, a
+  case clarified) - is appended under `## Amendments`, dated, with what changed and why. Anything
+  that reverses or replaces the decision is a new, superseding ADR instead.
+- **A wording-only edit** (a typo, a broken link, a renamed file) is marked as such in its commit
+  message and changes no meaning.
+
+A citation of an ADR is checked against its `## Status`: a superseded or rejected record is never
+cited as in force ([`03-doc-style.mdc`](03-doc-style.mdc)).
+
 ## Checklist
 
 - [ ] Each new or changed unit has one purpose, a stated interface, and named dependencies
@@ -185,4 +218,5 @@ the old one; the old file stays, with its status updated. Rewriting history eras
 - [ ] Any new shared instance is behind an interface, injected, thread-safe, and resettable in tests
 - [ ] The folder's `ARCHITECTURE.md` updated in the same change set, with `## Concurrency` if it owns shared mutable state
 - [ ] Any architecture or state diagram that would aid understanding is present and updated to match the change (§5)
-- [ ] A decision meeting the ADR bar has an ADR
+- [ ] Climbed the reuse ladder (reuse, then modify, then create) and named the candidates checked
+- [ ] A decision meeting the ADR bar has an ADR; a change to an accepted one is a superseding ADR, a dated amendment, or a marked wording-only edit
