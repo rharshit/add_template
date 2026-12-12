@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+#
+# slot.sh - a memory-gated semaphore for builds and test runs.
+#
+# Why: several sessions on one machine each start a build or a test suite, and together they run
+# the machine out of memory. This tool lets only SLOTS runs go at once, and holds a run back until
+# enough memory is free. A --heavy run (a full suite, an image build) takes every slot, so it runs
+# alone.
+#
+# Usage:
+#   slot.sh run [--heavy] [--wait <seconds>] [--conf <file>] -- <command> [args...]
+#   slot.sh status [--conf <file>]
+#
+#   --heavy   take ALL slots and require HEAVY_MIN_FREE_MEM_PCT free memory
+#   --wait    seconds to wait for free memory and slots (default 0 = try once)
+#   --conf    settings file (default: slot.conf beside this script)
+#
+# Settings (slot.conf; KEY=value lines, read with grep/sed and never sourced):
+#   SLOTS=2                  concurrent normal runs
+#   MIN_FREE_MEM_PCT=30      percent of memory that must be free to start a normal run
+#   HEAVY_MIN_FREE_MEM_PCT=50  the same for a heavy run
+#
+# Free memory: Linux /proc/meminfo (MemAvailable / MemTotal); macOS vm_stat (free + inactive +
+# speculative pages) over `sysctl hw.memsize`. If neither can be read a warning is printed and
+# the run proceeds. Env SLOT_FREE_MEM_PCT overrides the reading (tests use it).
+#
+# Slots: <state>/slots/slot-<i> directories taken with atomic mkdir (under a short mkdir mutex),
+# <state> being $TOOL_STATE_DIR if set, else "$(git rev-parse --git-common-dir)/tool-state". The
+# slot's meta file records the pid of this tool; a slot whose pid is gone is reclaimed. A heavy
+# run takes slots in index order and gives back what it took if it cannot get all of them in time.
+# Every slot is released on every exit path (exit, INT, TERM). One clone's worktrees share slots;
+# separate clones and machines do not.
+#
+# Exit codes: the command's own status; 2 usage or config error; 3 the wait expired without a
+# slot or enough free memory.
+
+set -uo pipefail
+
+die() { printf 'slot: %s\n' "$1" >&2; exit 2; }
+help() { sed -n '3,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//; s/^#$//'; }
+
+CMD="" HEAVY=0 WAIT=0 CONF="" ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) help; exit 0 ;;
+    --heavy) HEAVY=1; shift ;;
+    --wait|--conf)
+      [ $# -ge 2 ] || die "$1 needs a value"
+      if [ "$1" = --wait ]; then WAIT="$2"; else CONF="$2"; fi
+      shift 2 ;;
+    --) shift; ARGS=("$@"); break ;;
+    -*) die "unknown option: $1" ;;
+    *) [ -z "$CMD" ] || die "unexpected argument: $1"; CMD="$1"; shift ;;
+  esac
+done
+
+case "$CMD" in run|status) ;; '') die "missing command (see --help)" ;; *) die "unknown command: $CMD" ;; esac
+case "$WAIT" in ''|*[!0-9]*) die "--wait must be a whole number of seconds" ;; esac
+if [ "$CMD" = run ] && [ "${#ARGS[@]}" -eq 0 ]; then die "run needs -- <command> [args...]"; fi
+
+[ -n "$CONF" ] || CONF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/slot.conf"
+[ -f "$CONF" ] || die "config file not found: $CONF"
+
+# conf_get <KEY> <default>: last KEY=value line, spaces, quotes and a trailing comment stripped.
+conf_get() {
+  local v
+  v="$(grep -E "^[[:space:]]*$1[[:space:]]*=" "$CONF" | tail -n 1 | sed -E 's/^[^=]*=//; s/[[:space:]]*#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^["'"'"']//; s/["'"'"']$//')"
+  [ -n "$v" ] || v="$2"
+  case "$v" in *[!0-9]*) die "$1 in $CONF must be a whole number (got: $v)" ;; esac
+  printf '%s\n' "$v"
+}
+SLOTS="$(conf_get SLOTS 2)"
+MIN_PCT="$(conf_get MIN_FREE_MEM_PCT 30)"
+HEAVY_PCT="$(conf_get HEAVY_MIN_FREE_MEM_PCT 50)"
+[ "$SLOTS" -ge 1 ] || die "SLOTS must be at least 1"
+
+STATE="${TOOL_STATE_DIR:-}"
+if [ -z "$STATE" ]; then
+  COMMON="$(git rev-parse --git-common-dir 2>/dev/null)" || die "not in a git repository and TOOL_STATE_DIR is unset"
+  case "$COMMON" in /*) ;; *) COMMON="$(pwd)/$COMMON" ;; esac
+  STATE="$COMMON/tool-state"
+fi
+SD="$STATE/slots"
+mkdir -p "$SD" || die "cannot create $SD"
+
+# free_mem_pct: prints an integer percent, or nothing when it cannot be read.
+free_mem_pct() {
+  local total avail ps free inact spec mem
+  if [ -n "${SLOT_FREE_MEM_PCT:-}" ]; then printf '%s\n' "$SLOT_FREE_MEM_PCT"; return; fi
+  if [ -r /proc/meminfo ]; then
+    total="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+    avail="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+    if [ -n "$total" ] && [ -n "$avail" ] && [ "$total" -gt 0 ]; then echo $((avail * 100 / total)); return; fi
+  fi
+  if command -v vm_stat >/dev/null 2>&1 && command -v sysctl >/dev/null 2>&1; then
+    mem="$(sysctl -n hw.memsize 2>/dev/null)"
+    ps="$(vm_stat | sed -n 's/.*page size of \([0-9]*\) bytes.*/\1/p' | head -n 1)"
+    free="$(vm_stat | awk '/^Pages free:/ {gsub(/\./,"",$3); print $3}')"
+    inact="$(vm_stat | awk '/^Pages inactive:/ {gsub(/\./,"",$3); print $3}')"
+    spec="$(vm_stat | awk '/^Pages speculative:/ {gsub(/\./,"",$3); print $3}')"
+    if [ -n "$mem" ] && [ -n "$ps" ] && [ "$mem" -gt 0 ]; then
+      echo $(((${free:-0} + ${inact:-0} + ${spec:-0}) * ps * 100 / mem)); return
+    fi
+  fi
+}
+
+# --- slot bookkeeping, all under a short mkdir mutex -------------------------------------------
+HAVE_MUTEX=0
+mutex_take() {
+  local tries=0 owner
+  while ! mkdir "$SD/.mutex" 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ $((tries % 50)) -eq 0 ]; then
+      owner="$(cat "$SD/.mutex/pid" 2>/dev/null || true)"
+      if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$SD/.mutex"; continue; fi
+    fi
+    [ "$tries" -lt 3000 ] || die "could not take mutex $SD/.mutex"
+    sleep 0.02 2>/dev/null || sleep 1
+  done
+  printf '%s\n' "$$" > "$SD/.mutex/pid"; HAVE_MUTEX=1
+}
+mutex_release() { if [ "$HAVE_MUTEX" -eq 1 ]; then rm -rf "$SD/.mutex"; HAVE_MUTEX=0; fi; return 0; }
+
+holder_pid() { sed -n 's/^pid=//p' "$SD/slot-$1/meta" 2>/dev/null | head -n 1; }
+
+MINE=""   # indexes this process holds, space separated
+release_all() {
+  local i
+  for i in $MINE; do
+    [ "$(holder_pid "$i")" = "$$" ] && rm -rf "${SD:?}/slot-$i"
+  done
+  MINE=""
+}
+
+# try_take <i>: take slot i if free or held by a dead pid. 0 taken, 1 busy.
+try_take() {
+  local i="$1" pid
+  mutex_take
+  if [ -d "$SD/slot-$i" ]; then
+    pid="$(holder_pid "$i")"
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      printf 'slot: reclaimed slot-%s from dead pid %s\n' "$i" "$pid" >&2
+      rm -rf "${SD:?}/slot-$i"
+    fi
+  fi
+  if mkdir "$SD/slot-$i" 2>/dev/null; then
+    printf 'pid=%s\n' "$$" > "$SD/slot-$i/meta"
+    MINE="$MINE $i"; mutex_release; return 0
+  fi
+  mutex_release; return 1
+}
+
+nap() { sleep 0.2 2>/dev/null || sleep 1; }
+
+if [ "$CMD" = status ]; then
+  i=1
+  while [ "$i" -le "$SLOTS" ]; do
+    if [ -d "$SD/slot-$i" ]; then
+      pid="$(holder_pid "$i")"
+      if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then echo "slot-$i: held by dead pid=$pid (reclaimable)"
+      else echo "slot-$i: held pid=$pid"; fi
+    else echo "slot-$i: free"; fi
+    i=$((i + 1))
+  done
+  m="$(free_mem_pct)"
+  echo "memory: ${m:-unknown}% free (normal needs $MIN_PCT, heavy needs $HEAVY_PCT)"
+  exit 0
+fi
+
+# --- run ---------------------------------------------------------------------------------------
+CHILD=""
+on_signal() { # $1 = exit code
+  [ -z "$CHILD" ] || kill "$CHILD" 2>/dev/null
+  release_all; mutex_release; exit "$1"
+}
+trap 'release_all; mutex_release' EXIT
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
+
+NEED="$MIN_PCT"; [ "$HEAVY" -eq 1 ] && NEED="$HEAVY_PCT"
+END=$((SECONDS + WAIT))
+
+# 1. Memory gate (waiting here holds no slot).
+WARNED=0
+while :; do
+  m="$(free_mem_pct)"
+  if [ -z "$m" ]; then
+    [ "$WARNED" -eq 1 ] || echo "slot: warning: cannot read free memory; proceeding without the memory gate" >&2
+    break
+  fi
+  [ "$m" -ge "$NEED" ] && break
+  if [ "$SECONDS" -ge "$END" ]; then
+    echo "slot: only $m% memory free, need $NEED%" >&2; exit 3
+  fi
+  nap
+done
+
+# 2. Slots: one for a normal run; every one, in index order, for a heavy run.
+if [ "$HEAVY" -eq 1 ]; then
+  i=1
+  while [ "$i" -le "$SLOTS" ]; do
+    if try_take "$i"; then i=$((i + 1)); continue; fi
+    if [ "$SECONDS" -ge "$END" ]; then release_all; echo "slot: could not get every slot in time" >&2; exit 3; fi
+    nap
+  done
+else
+  GOT=0
+  while [ "$GOT" -eq 0 ]; do
+    i=1
+    while [ "$i" -le "$SLOTS" ]; do
+      if try_take "$i"; then GOT=1; break; fi
+      i=$((i + 1))
+    done
+    [ "$GOT" -eq 1 ] && break
+    if [ "$SECONDS" -ge "$END" ]; then echo "slot: no free slot" >&2; exit 3; fi
+    nap
+  done
+fi
+
+# 3. Run the command in the background and wait, so a signal reaches the trap promptly.
+"${ARGS[@]}" <&0 &
+CHILD=$!
+wait "$CHILD"
+RC=$?
+CHILD=""
+exit "$RC"
