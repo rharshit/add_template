@@ -48,6 +48,7 @@ governs your work first.
 | [`25-behaviour-spec.mdc`](.cursor/rules/25-behaviour-spec.mdc) | The behaviour specification under docs/spec/ and its bindings to code |
 | [`26-multi-arch-and-multi-platform-builds.mdc`](.cursor/rules/26-multi-arch-and-multi-platform-builds.mdc) | Every artifact for every target architecture and platform in one matrix |
 | [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) | Padding in every container and gaps between elements, guarded and measured |
+| [`30-inclusive-wording.mdc`](.cursor/rules/30-inclusive-wording.mdc) | Neutral wording for people and idioms, a per-project keep list, history left as it stands |
 
 ### The load-bearing rules, restated
 

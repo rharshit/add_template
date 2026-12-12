@@ -52,6 +52,7 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 | [`25-behaviour-spec.mdc`](.cursor/rules/25-behaviour-spec.mdc) | Changing anything a user can observe (spec profile) |
 | [`26-multi-arch-and-multi-platform-builds.mdc`](.cursor/rules/26-multi-arch-and-multi-platform-builds.mdc) | Building any artifact another machine will run (artifacts profile) |
 | [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) | Any interface change (interface profile) |
+| [`30-inclusive-wording.mdc`](.cursor/rules/30-inclusive-wording.mdc) | Writing any doc, interface string, comment, identifier or message that names a person or uses a loaded idiom |
 
 ### The load-bearing rules, restated
 
