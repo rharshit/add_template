@@ -20,8 +20,9 @@
 #      `migrations-dir:` named in tools/gate.conf                 (16-delivery-and-ci.mdc)
 #  12. Shipped checkers, when present: the gate (tools/gate.sh --staged), register summaries
 #      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
-#      paths (tools/check-portable-paths.sh), and, in a superproject root, each bumped product's
-#      gate (tools/check-gate.sh)
+#      paths (tools/check-portable-paths.sh), agent wrappers generated from their briefs
+#      (tools/gen-agents.sh --check), and, in a superproject root, each bumped product's gate
+#      (tools/check-gate.sh)
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
@@ -349,6 +350,13 @@ EOF
       fail "executed configuration names a home-directory path; use a relative path or a variable"
       STATUS=1
     fi
+  fi
+fi
+if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
+  if ! out="$(bash tools/gen-agents.sh --check 2>&1)"; then
+    printf '%s\n' "$out" | sed 's/^/    /' >&2
+    fail "agent wrappers out of step with their briefs (tools/gen-agents.sh --write, then stage them)"
+    STATUS=1
   fi
 fi
 if [ -f tools/check-gate.sh ]; then
