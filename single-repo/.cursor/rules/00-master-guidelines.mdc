@@ -73,6 +73,7 @@ time (`apply.sh --with`, recorded in `.template-version`); once present it appli
 | [`29-ui-spacing.mdc`](29-ui-spacing.mdc) | interface | Padding in every container and gaps between elements, guarded and measured | §3, §25 |
 | [`30-inclusive-wording.mdc`](30-inclusive-wording.mdc) | 2 | Neutral wording for people and idioms, a per-project keep list, history left as it stands | §13 |
 | [`31-operations-and-reliability.mdc`](31-operations-and-reliability.mdc) | service | Service levels, symptom alerts with runbooks, incidents, recovery targets | §20 |
+| [`32-privacy-and-data-protection.mdc`](32-privacy-and-data-protection.mdc) | 2 | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit | §21 |
 
 ---
 

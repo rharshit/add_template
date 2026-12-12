@@ -1,0 +1,45 @@
+---
+description: Apply when code collects, stores, logs, transmits, exports or deletes personal data - minimise it, keep it out of URLs, logs and client storage, protect it at rest and in transit, honour access and deletion, and keep an audit trail on sensitive records
+alwaysApply: false
+---
+
+# Privacy and data protection
+
+Extends [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc) (protection) and
+[`19-data-and-persistence.mdc`](19-data-and-persistence.mdc) (lifecycle). Personal data is
+anything that identifies a person directly or in combination: names, contact details, account
+identifiers, device and network identifiers, location, and anything sensitive by nature (health,
+finances, beliefs).
+
+## Rules
+
+1. **Collect the minimum** the feature needs, and record why each personal field exists in the
+   owning `ARCHITECTURE.md` (a data inventory: field, purpose, retention, who can read it).
+2. **Never put personal data in a URL** (path or query) - URLs are logged, cached, and sent in
+   referrer headers. Send it in a request body or by an opaque identifier.
+3. **Never log personal data or secrets.** Log an opaque identifier instead; redact at the logging
+   boundary, and test the redaction ([`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc)).
+4. **Keep it out of client storage** (browser storage, local files, caches) unless the feature
+   requires it there, and then encrypted and cleared on sign-out.
+5. **Protect at rest and in transit**: encrypted connections everywhere; encryption at rest for
+   stores holding personal data; access by least privilege.
+6. **Retention is stated and enforced.** Each kind of personal data has a retention period, and a
+   scheduled job deletes or anonymises what has expired.
+7. **Honour the person's rights by design**: they can obtain a copy of their data and have it
+   deleted. Deletion reaches every store, backup policy included, and is tested.
+8. **Records that must outlive their subject are not cascade-deleted** with their parent (an audit
+   record, a financial record): they are anonymised instead, and that is explicit in the schema.
+9. **Sensitive records keep an audit trail** - who read or changed what, when (an instant, rule 23),
+   and whether it was allowed - written by the system, not editable by the reader.
+10. **Isolation between customers is tested.** In a multi-customer system, every read and write path
+    has a test that one customer cannot see or change another's data, and the customer identity
+    comes from the authenticated principal, never from input.
+11. **Test data is synthetic.** Never copy production personal data into a test, a fixture, a
+    screenshot or an issue.
+
+## Checklist
+
+- [ ] Each new personal field has a purpose, a retention period and a reader list in the data inventory
+- [ ] No personal data in URLs, logs or unencrypted client storage; redaction is tested
+- [ ] Access and deletion reach every store; must-outlive records are anonymised, not cascade-deleted
+- [ ] Sensitive records are audited; cross-customer isolation is tested; test data is synthetic

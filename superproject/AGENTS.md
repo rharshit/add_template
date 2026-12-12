@@ -50,6 +50,7 @@ governs your work first.
 | [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) | Padding in every container and gaps between elements, guarded and measured |
 | [`30-inclusive-wording.mdc`](.cursor/rules/30-inclusive-wording.mdc) | Neutral wording for people and idioms, a per-project keep list, history left as it stands |
 | [`31-operations-and-reliability.mdc`](.cursor/rules/31-operations-and-reliability.mdc) | Service levels, symptom alerts with runbooks, incidents, recovery targets |
+| [`32-privacy-and-data-protection.mdc`](.cursor/rules/32-privacy-and-data-protection.mdc) | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 
 ### The load-bearing rules, restated
 

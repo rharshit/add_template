@@ -247,6 +247,7 @@ These six differ by design:
 | `29-ui-spacing.mdc` | profile: interface | Padding in every container and gaps between elements, guarded and measured |
 | `30-inclusive-wording.mdc` | on relevance | Neutral wording for people and idioms, a per-project keep list, history left as it stands |
 | `31-operations-and-reliability.mdc` | profile: service | Service levels, symptom alerts with runbooks, incidents, recovery targets |
+| `32-privacy-and-data-protection.mdc` | on relevance | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
 
 ## Template tooling
