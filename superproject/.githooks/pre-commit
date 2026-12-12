@@ -14,6 +14,14 @@
 #   6. Markdown: no tabs, no unicode arrows/curly quotes/ellipsis, no bare code fences
 #   7. No merge-conflict markers; warn on an oversized file
 #   8. No commit on a detached HEAD (outside a rebase or bisect in progress)
+#   9. No staged file above the size ceiling (95 MiB; PRECOMMIT_MAX_BYTES overrides)
+#  10. Run files are executable: tools/*.sh and the git hooks
+#  11. Forward-only migrations: no edit, rename or delete of a committed file under the
+#      `migrations-dir:` named in tools/gate.conf                 (16-delivery-and-ci.mdc)
+#  12. Shipped checkers, when present: the gate (tools/gate.sh --staged), register summaries
+#      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
+#      paths (tools/check-portable-paths.sh), and, in a superproject root, each bumped product's
+#      gate (tools/check-gate.sh)
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
@@ -247,6 +255,99 @@ while IFS= read -r f; do
 done <<EOF
 $SCAN
 EOF
+
+# ---- 9. Size ceiling ---------------------------------------------------------------------------
+MAX_BYTES="${PRECOMMIT_MAX_BYTES:-99614720}"
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  size="$(git cat-file -s ":$f" 2>/dev/null || echo 0)"
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    fail "file above the size ceiling ($size bytes > $MAX_BYTES): $f - keep large artefacts out of git"
+    STATUS=1
+  fi
+done <<EOF
+$STAGED
+EOF
+
+# ---- 10. Run files are executable --------------------------------------------------------------
+while IFS= read -r f; do
+  case "$f" in
+    tools/*.sh | .githooks/pre-commit | .githooks/commit-msg | .githooks/post-merge) ;;
+    *) continue ;;
+  esac
+  mode="$(git ls-files -s -- "$f" | awk '{ print $1 }')"
+  if [ "$mode" = "100644" ]; then
+    fail "run file is not executable (chmod +x, then stage it again): $f"
+    STATUS=1
+  fi
+done <<EOF
+$STAGED
+EOF
+
+# ---- 11. Forward-only migrations ---------------------------------------------------------------
+MIG_DIR=""
+[ -f tools/gate.conf ] && MIG_DIR="$(sed -n 's/^migrations-dir:[[:space:]]*//p' tools/gate.conf | head -1)"
+if [ -n "$MIG_DIR" ]; then
+  MIG_DIR="${MIG_DIR%/}/"
+  changed="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=MDR -- "$MIG_DIR" 2>/dev/null)"
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    fail "a committed migration is never edited, renamed or deleted - add a new one: $f"
+    STATUS=1
+  done <<EOF
+$changed
+EOF
+fi
+
+# ---- 12. Shipped checkers ------------------------------------------------------------------------
+if [ -f tools/gate.sh ]; then
+  out="$(bash tools/gate.sh --staged 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" | grep -E '^(FAIL|  )' | sed 's/^/    /' >&2
+    if [ "$rc" -eq 1 ]; then fail "the verification gate failed (tools/gate.sh)"; STATUS=1
+    else warn "the verification gate could not run (tools/gate.sh exit $rc)"; fi
+  fi
+fi
+if [ -f tools/issue-register.sh ]; then
+  while IFS= read -r f; do
+    case "$f" in issues.md | */issues.md) ;; *) continue ;; esac
+    [ -f "$B/$f" ] || continue
+    if ! out="$(bash tools/issue-register.sh --check "$B/$f" 2>&1)"; then
+      printf '%s\n' "$out" | sed '$d' | sed 's/^/    /' >&2
+      fail "register summary out of step with its entries (tools/issue-register.sh --write fixes it): $f"
+      STATUS=1
+    fi
+  done <<EOF
+$SCAN
+EOF
+fi
+if [ -f tools/check-portable-paths.sh ]; then
+  cfg=""
+  while IFS= read -r f; do
+    case "$f" in
+      .claude/settings.json | .cursor/hooks.json | .cursor/mcp.json | .mcp.json | .githooks/* | .github/workflows/*)
+        [ -f "$B/$f" ] && cfg="$cfg$B/$f
+" ;;
+    esac
+  done <<EOF
+$SCAN
+EOF
+  if [ -n "$cfg" ]; then
+    # shellcheck disable=SC2086 # one staged-blob path per word is intended
+    if ! out="$(printf '%s' "$cfg" | tr '\n' '\0' | xargs -0 bash tools/check-portable-paths.sh 2>&1)"; then
+      printf '%s\n' "$out" | sed '$d' | sed "s|$B/||; s/^/    /" >&2
+      fail "executed configuration names a home-directory path; use a relative path or a variable"
+      STATUS=1
+    fi
+  fi
+fi
+if [ -f tools/check-gate.sh ]; then
+  if ! out="$(bash tools/check-gate.sh 2>&1)"; then
+    printf '%s\n' "$out" | sed 's/^/    /' >&2
+    fail "a bumped product's gate failed (tools/check-gate.sh)"
+    STATUS=1
+  fi
+fi
 
 if [ "$STATUS" -ne 0 ]; then
   printf '\n%spre-commit: commit rejected. Fix the above, or use --no-verify deliberately.%s\n' "$RED" "$RST" >&2

@@ -152,7 +152,8 @@ for c in $COPIES; do
   # A staged register whose summary disagrees with its entries is refused.
   if [ -f "$r/tools/issue-register.sh" ]; then
     cp "$TEMPLATE_ROOT/$c/issues.md" "$r/issues.md"
-    printf '\n## R-01 - stray entry\n\n**Severity:** low\n**State:** open\n' >> "$r/issues.md"; git -C "$r" add issues.md
+    pfx=R; [ "$c" = superproject ] && pfx=X
+    printf '\n## %s-01 - stray entry\n\n**Severity:** low\n**State:** open\n' "$pfx" >> "$r/issues.md"; git -C "$r" add issues.md
     precommit "$r"
     [ "$RC" -ne 0 ] && pass "$c pre-commit: register summary drift refused" || fail "$c pre-commit: register summary drift refused"
     git -C "$r" reset -q -- issues.md; rm -f "$r/issues.md"
