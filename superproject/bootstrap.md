@@ -28,7 +28,15 @@ Each step is its own task and its own commit
    [`.cursor/rules/15-dependencies-and-environment.mdc`](.cursor/rules/15-dependencies-and-environment.mdc)).
 4. **Add each product as a submodule** (a `§1` decision each), starting each from
    [`product-template/`](product-template/); initialize each product through its own `bootstrap.md`.
-5. **Delete this file** (`bootstrap.md`) once the workspace and its first products are initialized.
+5. **Fill `tools/gate.conf`** with the format, lint, type-check and test commands from
+   `CODE_STYLE.md`, and run `./tools/gate.sh --tests` until it passes with nothing important
+   `SKIPPED`.
+6. **Activate CI**: rename `.github/workflows/ci.yml.example` to `ci.yml`, pin its actions to
+   commit shas, and fill its placeholders; it runs the same gate. Do the same for
+   `dependency-audit.yml.example` once `tools/audit.conf` names a scanner.
+7. **Prove bootstrapping is complete**: `./tools/check-placeholders.sh` passes - no `<<FILL: ...>>`
+   marker remains outside the template files that keep them on purpose.
+8. **Delete this file** (`bootstrap.md`) - the project is initialized.
 
 ## What stays
 
