@@ -1,0 +1,118 @@
+# CI pipeline - rename to `ci.yml` and fill in the placeholders to activate.
+#
+# Shipped as `.example` so the template does not start a workflow in a repository whose commands
+# do not exist yet. Adapt the syntax if you use a platform other than GitHub Actions - the stages,
+# their order, and the gating behavior are what matter, not the file format.
+#
+# Principles (see .cursor/rules/16-delivery-and-ci.mdc):
+#   - CI runs the SAME commands a developer runs locally. If CI needs a special invocation, the
+#     local workflow is wrong, not the pipeline.
+#   - Stages are ordered cheapest-first so feedback is fast.
+#   - Every action and tool is pinned; a mutable tag is an unreviewed dependency.
+#   - A red pipeline blocks merge. No exceptions.
+
+name: CI
+
+on:
+  push:
+    branches: [<<FILL: DEFAULT_BRANCH>>]
+  pull_request:
+    branches: [<<FILL: DEFAULT_BRANCH>>]
+
+# Cancel superseded runs on the same branch; do not waste capacity on stale commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege by default; grant more only in the job that needs it.
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Quality gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Pin actions by commit SHA, not by tag - a tag can be moved.
+      - name: Check out
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>  # v4.x
+
+      - name: Set up toolchain
+        uses: <<FILL: SETUP_ACTION>>@<<FILL: COMMIT_SHA>>
+        with:
+          <toolchain-version>: "<<FILL: VERSION>>"   # must match the version file in the repo
+
+      # Reproducible install: exactly the lockfile, failing if it disagrees with the manifest.
+      - name: Install dependencies
+        run: <<FILL: REPRODUCIBLE_INSTALL_COMMAND>>
+
+      # The one gate, the same command a developer runs (rule 17): shell checks, format check,
+      # lint, type check, targeted tests, the shipped self-tests, the guard pack and the full suite.
+      # A step not configured in tools/gate.conf is printed as SKIPPED, never passed silently.
+      - name: Verification gate
+        run: ./tools/gate.sh --full
+
+      - name: Enforce coverage threshold
+        run: <<FILL: COVERAGE_CHECK_COMMAND>>
+
+      - name: Build
+        run: <<FILL: BUILD_COMMAND>>
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@<<FILL: COMMIT_SHA>>
+        with:
+          name: <<FILL: ARTIFACT_NAME>>
+          path: <<FILL: BUILD_OUTPUT_PATH>>
+          retention-days: 7
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
+        with:
+          # Full history so the secret scan can inspect the whole range, not just the tip.
+          fetch-depth: 0
+
+      - name: Dependency vulnerability and licence scan
+        run: ./tools/audit.sh   # the scanners named in tools/audit.conf
+
+      - name: Secret scan
+        run: <<FILL: SECRET_SCAN_COMMAND>>
+
+      - name: Static analysis
+        run: <<FILL: SAST_COMMAND>>
+
+  docs:
+    name: Documentation gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
+
+      # The same mechanical checks the pre-commit hook runs, so a --no-verify commit still gets
+      # caught before merge.
+      - name: Run repository hooks against the diff
+        run: |
+          git config core.hooksPath .githooks
+          ./tools/install-git-hooks.sh
+          # <invoke the hook against the changed files, or run a dedicated doc linter here>
+
+      - name: No placeholders left
+        run: ./tools/check-placeholders.sh
+
+      - name: Executed config has no home-directory paths
+        run: ./tools/check-portable-paths.sh
+
+      - name: Register summaries match their entries
+        run: ./tools/issue-register.sh --check issues.md
+
+      - name: Check links
+        run: <<FILL: LINK_CHECK_COMMAND>>
