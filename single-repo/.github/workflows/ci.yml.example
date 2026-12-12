@@ -15,9 +15,9 @@ name: CI
 
 on:
   push:
-    branches: [<DEFAULT_BRANCH>]
+    branches: [<<FILL: DEFAULT_BRANCH>>]
   pull_request:
-    branches: [<DEFAULT_BRANCH>]
+    branches: [<<FILL: DEFAULT_BRANCH>>]
 
 # Cancel superseded runs on the same branch; do not waste capacity on stale commits.
 concurrency:
@@ -37,41 +37,34 @@ jobs:
     steps:
       # Pin actions by commit SHA, not by tag - a tag can be moved.
       - name: Check out
-        uses: actions/checkout@<COMMIT_SHA>  # v4.x
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>  # v4.x
 
       - name: Set up toolchain
-        uses: <SETUP_ACTION>@<COMMIT_SHA>
+        uses: <<FILL: SETUP_ACTION>>@<<FILL: COMMIT_SHA>>
         with:
-          <toolchain-version>: "<VERSION>"   # must match the version file in the repo
+          <toolchain-version>: "<<FILL: VERSION>>"   # must match the version file in the repo
 
       # Reproducible install: exactly the lockfile, failing if it disagrees with the manifest.
       - name: Install dependencies
-        run: <REPRODUCIBLE_INSTALL_COMMAND>
+        run: <<FILL: REPRODUCIBLE_INSTALL_COMMAND>>
 
-      - name: Format check
-        run: <FORMAT_CHECK_COMMAND>
+      # The one gate, the same command a developer runs (rule 17): shell checks, format check,
+      # lint, type check, targeted tests, the shipped self-tests, the guard pack and the full suite.
+      # A step not configured in tools/gate.conf is printed as SKIPPED, never passed silently.
+      - name: Verification gate
+        run: ./tools/gate.sh --full
 
-      - name: Lint
-        run: <LINT_COMMAND>
-
-      - name: Type check
-        run: <TYPECHECK_COMMAND>
-
-      - name: Test
-        run: <TEST_COMMAND_WITH_COVERAGE>
-
-      # Coverage is a floor that only ratchets upward.
       - name: Enforce coverage threshold
-        run: <COVERAGE_CHECK_COMMAND>
+        run: <<FILL: COVERAGE_CHECK_COMMAND>>
 
       - name: Build
-        run: <BUILD_COMMAND>
+        run: <<FILL: BUILD_COMMAND>>
 
       - name: Upload artifact
-        uses: actions/upload-artifact@<COMMIT_SHA>
+        uses: actions/upload-artifact@<<FILL: COMMIT_SHA>>
         with:
-          name: <ARTIFACT_NAME>
-          path: <BUILD_OUTPUT_PATH>
+          name: <<FILL: ARTIFACT_NAME>>
+          path: <<FILL: BUILD_OUTPUT_PATH>>
           retention-days: 7
 
   security:
@@ -81,19 +74,19 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@<COMMIT_SHA>
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
         with:
           # Full history so the secret scan can inspect the whole range, not just the tip.
           fetch-depth: 0
 
-      - name: Dependency vulnerability scan
-        run: <VULNERABILITY_SCAN_COMMAND>
+      - name: Dependency vulnerability and licence scan
+        run: ./tools/audit.sh   # the scanners named in tools/audit.conf
 
       - name: Secret scan
-        run: <SECRET_SCAN_COMMAND>
+        run: <<FILL: SECRET_SCAN_COMMAND>>
 
       - name: Static analysis
-        run: <SAST_COMMAND>
+        run: <<FILL: SAST_COMMAND>>
 
   docs:
     name: Documentation gate
@@ -102,7 +95,7 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@<COMMIT_SHA>
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
 
       # The same mechanical checks the pre-commit hook runs, so a --no-verify commit still gets
       # caught before merge.
@@ -112,5 +105,14 @@ jobs:
           ./tools/install-git-hooks.sh
           # <invoke the hook against the changed files, or run a dedicated doc linter here>
 
+      - name: No placeholders left
+        run: ./tools/check-placeholders.sh
+
+      - name: Executed config has no home-directory paths
+        run: ./tools/check-portable-paths.sh
+
+      - name: Register summaries match their entries
+        run: ./tools/issue-register.sh --check issues.md
+
       - name: Check links
-        run: <LINK_CHECK_COMMAND>
+        run: <<FILL: LINK_CHECK_COMMAND>>
