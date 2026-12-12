@@ -13,6 +13,11 @@
 #   5. No trailing whitespace, no missing final newline
 #   6. Markdown: no tabs, no unicode arrows/curly quotes/ellipsis, no bare code fences
 #   7. No merge-conflict markers; warn on an oversized file
+#   8. No commit on a detached HEAD (outside a rebase or bisect in progress)
+#
+# Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
+# secret staged and then overwritten in the tree is still what the commit would record. File names
+# are read with core.quotepath=off, so a non-ASCII name is scanned rather than skipped.
 #
 # Portability: POSIX-ish bash 3.2 (macOS default), no `mapfile`, no bash 4 features. Unicode
 # matching goes through `perl`, because BSD grep has no `-P`. If perl is unavailable, the unicode
@@ -43,9 +48,26 @@ SKIP_RE='(^|/)(node_modules|vendor|dist|build|target|\.venv|venv|__pycache__|\.g
 # Add this project's own scratch directories here rather than reformatting their contents.
 DOC_EXEMPT_RE='(^|/)(docs/(superpowers|plans|specs|scratch)|\.superpowers|\.aider[^/]*|\.cursor/ledger)(/|$)'
 
+# ---- 8. Detached HEAD ---------------------------------------------------------------------------
+# A commit on a detached HEAD belongs to no branch and is easily lost. A rebase or bisect in
+# progress detaches HEAD on purpose, so those are allowed.
+GIT_DIR_PATH="$(git rev-parse --git-dir 2>/dev/null)"
+if ! git symbolic-ref -q HEAD >/dev/null 2>&1; then
+  if [ ! -d "$GIT_DIR_PATH/rebase-merge" ] && [ ! -d "$GIT_DIR_PATH/rebase-apply" ] \
+    && [ ! -f "$GIT_DIR_PATH/BISECT_LOG" ]; then
+    fail "HEAD is detached - a commit here belongs to no branch. Check out a branch first (git switch <branch>)."
+    exit 1
+  fi
+fi
+
 # Staged files that still exist, newline-separated (bash 3.2 has no mapfile).
-STAGED="$(git diff --cached --name-only --diff-filter=ACMR)"
+STAGED="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)"
 [ -z "$STAGED" ] && exit 0
+
+# Materialise each staged blob under $B, at its own path, so every check below reads exactly what
+# the commit would record.
+B="$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX")"
+trap 'rm -rf "$B"' EXIT
 
 is_binary() { git diff --cached --numstat -- "$1" | head -1 | grep -q '^-[[:space:]]*-'; }
 
@@ -54,8 +76,10 @@ SCAN=""
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   printf '%s' "$f" | grep -qE "$SKIP_RE" && continue
-  [ -f "$f" ] || continue
   is_binary "$f" && continue
+  mkdir -p "$B/$(dirname "$f")"
+  git show ":$f" > "$B/$f" 2>/dev/null || continue
+  [ -f "$B/$f" ] || continue
   SCAN="$SCAN$f
 "
 done <<EOF
@@ -69,7 +93,7 @@ if [ "$HAVE_PERL" -eq 1 ]; then
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     case "$f" in *03-doc-style.mdc) continue ;; esac
-    hits="$(perl -CSD -ne 'print "$.: $_" if /[\p{Extended_Pictographic}\x{1F1E6}-\x{1F1FF}\x{FE0F}]/' "$f" 2>/dev/null | head -3)"
+    hits="$(perl -CSD -ne 'print "$.: $_" if /[\p{Extended_Pictographic}\x{1F1E6}-\x{1F1FF}\x{FE0F}]/' "$B/$f" 2>/dev/null | head -3)"
     if [ -n "$hits" ]; then
       fail "emoji found (rule: no emojis anywhere): $f"
       printf '%s\n' "$hits" | sed 's/^/    /' >&2
@@ -104,9 +128,9 @@ while IFS= read -r f; do
   if [ "$HAVE_PERL" -eq 1 ]; then
     # `-e`, not `-ne`: the script supplies its own `while (<>)` loop. With `-n`, perl would wrap
     # it in a second one and the outer loop would swallow the first line unscanned.
-    hits="$(perl -e "$SECRET_PL" "$f" 2>/dev/null | head -3)"
+    hits="$(perl -e "$SECRET_PL" "$B/$f" 2>/dev/null | head -3)"
   else
-    hits="$(grep -nE '^-+BEGIN [A-Z ]*PRIVATE KEY-+|(AKIA|ASIA)[0-9A-Z]{16}' "$f" 2>/dev/null | head -3)"
+    hits="$(grep -nE '^-+BEGIN [A-Z ]*PRIVATE KEY-+|(AKIA|ASIA)[0-9A-Z]{16}' "$B/$f" 2>/dev/null | head -3)"
   fi
   if [ -n "$hits" ]; then
     fail "possible secret detected - if it is real, ROTATE it; unstaging is not enough: $f"
@@ -150,8 +174,8 @@ fi
 
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  [ -s "$f" ] || continue
-  if [ "$(tail -c1 "$f" | wc -l | tr -d ' ')" -eq 0 ]; then
+  [ -s "$B/$f" ] || continue
+  if [ "$(tail -c1 "$B/$f" | wc -l | tr -d ' ')" -eq 0 ]; then
     fail "file does not end with a newline: $f"
     STATUS=1
   fi
@@ -171,7 +195,7 @@ while IFS= read -r f; do
   # Scratch and spec docs are exempt from doc-style (see DOC_EXEMPT_RE above).
   printf '%s' "$f" | grep -qE "$DOC_EXEMPT_RE" && continue
 
-  hits="$(grep -n "$(printf '\t')" "$f" 2>/dev/null | head -3)"
+  hits="$(grep -n "$(printf '\t')" "$B/$f" 2>/dev/null | head -3)"
   if [ -n "$hits" ]; then
     fail "tab in Markdown (indent with spaces): $f"
     printf '%s\n' "$hits" | sed 's/^/    /' >&2
@@ -181,7 +205,7 @@ while IFS= read -r f; do
   if [ "$HAVE_PERL" -eq 1 ]; then
     # Curly quotes, unicode arrows, single-character ellipsis. The em-dash and section sign are
     # permitted and deliberately absent from this class.
-    hits="$(perl -CSD -ne 'print "$.: $_" if /[\x{2018}\x{2019}\x{201C}\x{201D}\x{2026}\x{2190}-\x{21FF}\x{27F5}-\x{27FF}]/' "$f" 2>/dev/null | head -3)"
+    hits="$(perl -CSD -ne 'print "$.: $_" if /[\x{2018}\x{2019}\x{201C}\x{201D}\x{2026}\x{2190}-\x{21FF}\x{27F5}-\x{27FF}]/' "$B/$f" 2>/dev/null | head -3)"
     if [ -n "$hits" ]; then
       fail "non-ASCII glyph - use -> <-> straight quotes and ...: $f"
       printf '%s\n' "$hits" | sed 's/^/    /' >&2
@@ -199,7 +223,7 @@ while IFS= read -r f; do
           gsub(/[[:space:]]/, "", line)
           if (line == "") print NR ": bare code fence"
         }
-      }' "$f" 2>/dev/null | head -3)"
+      }' "$B/$f" 2>/dev/null | head -3)"
   if [ -n "$hits" ]; then
     fail "untagged code fence - use bash, json, text, python, ...: $f"
     printf '%s\n' "$hits" | sed 's/^/    /' >&2
@@ -212,11 +236,11 @@ EOF
 # ---- 7. Conflict markers and file size --------------------------------------------------------
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  if grep -nE '^(<<<<<<< |=======$|>>>>>>> )' "$f" >/dev/null 2>&1; then
+  if grep -nE '^(<<<<<<< |=======$|>>>>>>> )' "$B/$f" >/dev/null 2>&1; then
     fail "merge conflict marker left in: $f"
     STATUS=1
   fi
-  size="$(wc -c < "$f" | tr -d ' ')"
+  size="$(wc -c < "$B/$f" | tr -d ' ')"
   if [ "$size" -gt 1048576 ]; then
     warn "large file staged ($((size / 1024)) KiB): $f - is this meant to be in git?"
   fi
