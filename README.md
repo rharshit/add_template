@@ -42,17 +42,24 @@ cp -R template /path/to/new-project/template
 cd /path/to/new-project/template && ./apply.sh single-repo
 ```
 
-Pass `superproject` instead of `single-repo` for a multi-product workspace. `apply.sh`:
+Pass `superproject` instead of `single-repo` for a multi-product workspace, and name the opt-in
+profiles the project needs with `--with` (see "Profiles" below), for example
+`./apply.sh single-repo --with interface,service`. `apply.sh`:
 
-- copies the chosen variant's files into the project (dotfiles included),
-- adds `template/` to the project's `.gitignore`, so the template itself never enters the project's
-  history,
+- copies the chosen variant's core files plus the chosen profiles' files (dotfiles included),
+- adds its own folder name (`template/` here) to the project's `.gitignore`, so the template itself
+  never enters the project's history,
+- writes `.template-version` (template sha, variant, profiles, time applied),
 - installs the git hooks (or tells you to `git init` first and re-run with `--force`),
-- best-effort installs the Superpowers plugin, falling back to the declarative `enabledPlugins`
-  prompt baked into `.claude/settings.json`,
-- stages the applied files and prints the exact `git commit` command - it **never commits for you**.
+- optionally installs the Superpowers plugin, falling back to the declarative `enabledPlugins`
+  prompt in `.claude/settings.json`; nothing in the rules depends on it,
+- stages exactly the applied files by path and prints the `git commit` command - it **never
+  commits for you**.
 
-Re-running against a project that already has a rule set requires `--force`.
+Re-running against a project that already has a rule set requires `--force`. `--dry-run` prints
+what would happen and changes nothing. Later, `./template/apply.sh --diff` reads
+`.template-version` and lists the files that differ from the template and the template commits
+since the version applied - the way to bring a project forward.
 
 For a superproject, after `apply.sh superproject`, add each product:
 
@@ -116,7 +123,7 @@ Work through them in this order:
 ## What is in a variant
 
 ```text
-.cursor/rules/          21 rule files - the canonical, agent-agnostic rule set
+.cursor/rules/          the canonical, agent-agnostic rule set: the core plus chosen profiles
 .claude/                Claude Code settings, the single per-prompt guard hook, and the
                         enabled-plugins declaration
 .githooks/              pre-commit and commit-msg gates (portable bash, no dependencies)
@@ -144,7 +151,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 |------|------|---------|
 | `00-master-guidelines.mdc` | always | The §1-§29 spine every other rule extends |
 | `01-agent-operating-rules.mdc` | always | Agent permission boundaries, when to ask, evidence before completion claims |
-| `02-ledger-tracking.mdc` | always | Per-prompt task ledgers - one folder per concurrent prompt, the file-claim registry, and the resume protocol |
+| `02-ledger-tracking.mdc` | always | Per-prompt task ledgers - one folder per prompt, the registry, the resume protocol, and commits by pathspec |
 | `03-doc-style.mdc` | always | Markdown format and the document map |
 | `04-tdd-and-testing.mdc` | always | Strict TDD, determinism, the pyramid, flaky-test policy |
 | `05-issues-tracking.mdc` | always | The `issues.md` living register |
@@ -160,13 +167,28 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `17-code-quality-and-correctness.mdc` | on relevance | Naming, immutability, and the time, money, text, and number traps |
 | `18-performance-and-efficiency.mdc` | on relevance | Measure-first performance, complexity, caching, and budgets |
 | `19-data-and-persistence.mdc` | on relevance | Transactions, database deadlocks, query and index discipline, and the outbox |
-| `20-ui-design.mdc` | interface only | `DESIGN.md` and the style-token source of truth |
-| `21-ui-layout.mdc` | interface only | `LAYOUT.md` and the dimension source of truth |
-| `22-ui-accessibility-and-i18n.mdc` | interface only | Keyboard operability, assistive technology, localization |
+| `20-ui-design.mdc` | profile: interface | `DESIGN.md` and the style-token source of truth |
+| `21-ui-layout.mdc` | profile: interface | `LAYOUT.md` and the dimension source of truth |
+| `22-ui-accessibility-and-i18n.mdc` | profile: interface | Keyboard operability, assistive technology, localization |
+| `09-multi-session-work.mdc` | profile: multi-session | One worktree per concurrent session, banned tree-scope git commands, file locks, derived claims |
 
-Tier 1 rules carry `alwaysApply: true`, so Cursor injects them on every request. Tier 2 and 3
-carry `alwaysApply: false` with a description, so they attach by relevance - which keeps the
-context budget sane while still making every rule discoverable through the index.
+Always-on rules carry `alwaysApply: true`, so Cursor injects them on every request. On-relevance
+rules carry `alwaysApply: false` with a description, so they attach by relevance - which keeps the
+context budget sane while still making every rule discoverable through the index. A profile rule
+is copied only when its profile is chosen; once present it applies like any other rule.
+
+### Profiles
+
+Opt-in tier, chosen at apply time with `--with`. [`profiles.manifest`](profiles.manifest) lists
+every file each profile adds; anything not listed there is core and always applied.
+
+| Profile | Choose it when | Adds |
+|---------|----------------|------|
+| `interface` | The project has a user interface | UI design, layout, accessibility and spacing rules; `DESIGN.md`, `LAYOUT.md` |
+| `service` | The project runs a long-lived service | Service health and version; operations and reliability |
+| `artifacts` | It ships binaries, images or installers other machines run | Multi-architecture build rule and its check |
+| `spec` | It keeps a behaviour specification | The behaviour-spec rule and a `docs/spec/` skeleton |
+| `multi-session` | Several sessions or people write to it at once | Roles and orchestration, multi-session work, the lock, slot and worktree tools, a work register |
 
 ### Enforcement
 
@@ -190,16 +212,20 @@ Install them per clone, and **per submodule** - git hooks are not inherited:
 
 ## Keeping the two variants in sync
 
-The variants are self-contained by design, so 15 of the 21 rule files exist twice, byte for byte.
-That duplication will drift unless something checks it:
+The variants are self-contained by design, so most rule files, every git hook, the agent hooks and
+the shared tools exist two or three times, byte for byte. That duplication will drift unless
+something checks it:
 
 ```bash
 ./template/tools/check-variant-sync.sh
 ```
 
-It asserts that the 15 topology-neutral rules are byte-identical, that no rule exists in only one
-variant, and - in the other direction - that each of the 6 topology-sensitive rules actually
-*does* differ, since an identical one means the superproject copy was never adapted.
+It asserts that the topology-neutral rules are byte-identical, that no rule exists in only one
+variant, and - in the other direction - that each topology-sensitive rule actually *does* differ,
+since an identical one means the superproject copy was never adapted. It also compares every
+shared enforcement file (`.githooks/`, `.claude/`, `tools/`, `.editorconfig`, `.gitattributes`)
+of `single-repo/` with the superproject root and with `superproject/product-template/`; a file only
+one variant carries is allowed.
 
 **Run it after editing any rule.** When you change a shared rule, change it in both variants in
 the same edit.
@@ -214,14 +240,16 @@ These six differ by design:
 | `06-git-and-version-control.mdc` | Submodule commit and push order |
 | `10-architecture-and-modularity.mdc` | Product boundaries and ADR level |
 | `13-api-and-contracts.mdc` | Root as canonical contract source, and deployment skew |
+| `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
 
 ## Template tooling
 
 The template root (not the variants) holds the machinery that applies and maintains it:
 
 ```text
-apply.sh                  Copies a variant into a project and wires it up (see "Start a new project")
-tools/check-variant-sync.sh   Asserts rule parity across the two variants
+apply.sh                  Copies a variant and its chosen profiles into a project and wires it up
+profiles.manifest         Which files each opt-in profile adds
+tools/check-variant-sync.sh   Asserts rule and enforcement-file parity across the variants
 tools/tests/              Self-tests, portable bash, no dependencies
 ```
 
@@ -230,15 +258,18 @@ variant's `.claude/hooks/prompt-guard.sh` or `.claude/settings.json`, or the loc
 `.cursor/rules/02-ledger-tracking.mdc`:
 
 ```bash
-bash template/tools/tests/test_prompt_guard.sh && bash template/tools/tests/test_apply.sh && bash template/tools/tests/test_ledger_locks.sh
+for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
 ```
+
+`test_hooks.sh` drives each copy of the git hooks and installers; `test_variant_sync.sh` plants
+drift and checks the sync check catches it; each shipped tool has a sibling `<tool>.test.sh`.
 
 `test_prompt_guard.sh` asserts the single consolidated guard emits both the ledger and
 task-execution-workflow directives on the first-prompt and existing-prompts paths and always exits
 0, and that both variants ship an identical guard and settings. `test_apply.sh` drives `apply.sh` against throwaway
 projects to check the copy, the `template/` ignore entry, hook installation, the best-effort plugin
 step, staging without committing, and the refuse-without-`--force` guard. `test_ledger_locks.sh`
-exercises the atomic file-edit lock lifecycle the ledger rule documents - key derivation, atomic
+exercises the atomic file-edit lock lifecycle rule 09 documents, runs that rule's own snippets - key derivation, atomic
 acquire, mutual exclusion including a concurrent race, heartbeat and TTL staleness, reclaim,
 release, and the registry and commit mutexes - and asserts the rule still documents that mechanism.
 
