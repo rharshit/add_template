@@ -84,6 +84,18 @@ interface it describes.
 9. **Store in a neutral form, present in a local one.** Persist UTC instants and neutral
    identifiers; convert at the presentation edge only (§24).
 
+### Unicode text
+
+- **Normalise on write and before comparing** - one normal form (NFC is the usual choice) for
+  stored text, search keys and equality checks, so two spellings of the same character match.
+- **Truncate by grapheme cluster**, never by byte or code unit: cutting inside a cluster splits a
+  character, a combining mark or a joined sequence into garbage.
+- **Sort with the locale's collation**, not by code point.
+- **Declare UTF-8 explicitly** at every boundary that reads or writes text (files, HTTP, the
+  database connection); never rely on a platform default.
+- **Keep the joiners.** Zero-width joiners and non-joiners are meaningful in several scripts;
+  input cleaning that strips "invisible" characters corrupts real words.
+
 ## Verification
 
 Automated checks catch a minority of accessibility defects. Both are required:
@@ -108,4 +120,5 @@ fails the build rather than reaching a user (§4).
 - [ ] Reduced-motion, high-contrast, and font-scale preferences honored
 - [ ] No user-visible string hardcoded; no concatenated sentences; plurals use the plural mechanism
 - [ ] Dates, numbers, and currency formatted through the locale layer; direction-neutral layout
+- [ ] Text normalised on write and compare, truncated by grapheme, sorted by locale collation, UTF-8 declared at each boundary, joiners kept
 - [ ] Automated scan clean, and the manual keyboard, screen-reader, scaling, and long-string passes were done
