@@ -1,0 +1,25 @@
+# dependency-audit.yml.example - a scheduled dependency audit (rule 14).
+#
+# A vulnerability disclosed after the last merge still affects you, so the audit runs on a
+# schedule, not only on change. Rename to dependency-audit.yml once tools/audit.conf names at least
+# one scanner. Pin every action to a full commit sha (rule 14); the placeholders below must be
+# replaced with real shas.
+name: dependency-audit
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"   # weekly, Monday 03:17 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@<<FILL: full commit sha of actions/checkout>>
+      # <<FILL: install the toolchain and the scanners audit.conf names>>
+      - name: Run the audit
+        run: ./tools/audit.sh
