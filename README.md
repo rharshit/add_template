@@ -157,6 +157,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `05-issues-tracking.mdc` | always | The `issues.md` living register |
 | `06-git-and-version-control.mdc` | always | Commits, branches, pull requests, submodule order |
 | `07-task-execution-workflow.mdc` | always | The phased execution loop: ask, strict TDD, subagent/workflow, work split into phases then the smallest tasks, and the ordered per-phase task sequence (one task per commit) |
+| `08-roles-and-orchestration.mdc` | profile: multi-session | Roles, invariants, messages, liveness, handoff and capacity for concurrent workers |
 | `10-architecture-and-modularity.mdc` | on relevance | Boundaries, layering, DRY, singletons, ADRs |
 | `11-concurrency-and-resources.mdc` | on relevance | Races, deadlocks, cancellation, resource lifecycle |
 | `12-errors-logging-observability.mdc` | on relevance | Error taxonomy, the boundary pattern, logs, metrics, traces |

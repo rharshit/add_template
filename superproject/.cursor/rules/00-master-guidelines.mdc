@@ -87,6 +87,7 @@ time (`apply.sh --with`, recorded in `.template-version`); once present it appli
 | [`05-issues-tracking.mdc`](05-issues-tracking.mdc) | 1 | `issues.md` living register | §2, §5 |
 | [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc) | 1 | Commits, branches, pull requests | §10, §11, §14 |
 | [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc) | 1 | Phased execution loop: phases, tasks, and per-task commits | §4, §10, §27 |
+| [`08-roles-and-orchestration.mdc`](08-roles-and-orchestration.mdc) | multi-session | Roles, invariants, messages, liveness, handoff and capacity for concurrent workers | §1, §15 |
 | [`09-multi-session-work.mdc`](09-multi-session-work.mdc) | multi-session | Concurrent sessions: one worktree each, file locks, banned tree-scope commands | §15 |
 | [`10-architecture-and-modularity.mdc`](10-architecture-and-modularity.mdc) | 2 | Boundaries, DRY, singletons, ADRs | §5, §6, §19 |
 | [`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc) | 2 | Races, deadlocks, resource lifecycle | §15, §16 |

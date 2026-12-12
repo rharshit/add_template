@@ -25,6 +25,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc) | Introducing, changing, or fixing a known defect |
 | [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc) | Any git operation |
 | [`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc) | Any code implementation - the phased loop: ask, TDD, subagent/workflow, phases then smallest tasks, one task per commit |
+| [`08-roles-and-orchestration.mdc`](.cursor/rules/08-roles-and-orchestration.mdc) | Any work alongside other sessions, agents or people (multi-session profile) |
 | [`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc) | Any work while another session writes to the same project (multi-session profile) |
 | [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Creating or moving a module; adding an abstraction |
 | [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Anything concurrent, asynchronous, or resource-owning |

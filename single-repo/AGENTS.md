@@ -23,6 +23,7 @@ before starting it.
 
 | Read when relevant | Governs |
 |--------------------|---------|
+| [`08-roles-and-orchestration.mdc`](.cursor/rules/08-roles-and-orchestration.mdc) | Roles, invariants, messages, liveness, handoff and capacity for concurrent workers |
 | [`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc) | Concurrent sessions: one worktree each, file locks, banned tree-scope commands |
 | [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Boundaries, layering, DRY, singletons, ADRs |
 | [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Races, deadlocks, cancellation, resource lifecycle |
