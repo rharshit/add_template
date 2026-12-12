@@ -1,0 +1,54 @@
+---
+description: Apply when a service is deployed, monitored, alerted on, backed up, or recovered - service levels and error budgets, symptom-based alerts with runbooks, incident response with blameless review, and recovery targets that are drilled. Service profile
+alwaysApply: false
+---
+
+# Operations and reliability
+
+Present when the project was applied with the **service** profile. Extends master guidelines §20
+and [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc) (signals) and
+[`24-service-health-and-version.mdc`](24-service-health-and-version.mdc) (probes).
+
+## Service levels
+
+1. **Each user-facing service declares its service-level indicators** - the few measurements a
+   user would recognise as "working": success rate, latency at a stated percentile, freshness - and
+   a **target** for each over a stated window. They live in the service's `ARCHITECTURE.md`.
+2. **The error budget is the gap** between the target and perfect. While budget remains, ship;
+   when it is spent, reliability work comes before new features until it recovers.
+
+## Alerts and runbooks
+
+1. **Alert on symptoms, not causes**: page when users are affected (the budget is burning fast),
+   not when a single host's CPU is high. A cause-based signal is a dashboard, not a page.
+2. **Every alert links a runbook** - `docs/runbooks/<alert>.md` - stating the impact, the first
+   checks, the safe mitigations (including any kill switch from
+   [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc)), and who to escalate to.
+3. An alert that fired and needed no action is tuned or removed; an alert nobody acts on trains
+   everyone to ignore the ones that matter.
+
+## Incidents
+
+1. **Declare early** with a severity (for example sev1 users broadly affected, sev2 partially, sev3
+   degraded), and name one incident lead.
+2. **Mitigate before root-causing**: roll back, fail over, switch off - restore service first.
+3. **Keep a timeline in UTC** ([`23-time-and-timezones.mdc`](23-time-and-timezones.mdc)) as it
+   happens.
+4. **Review blamelessly** afterwards: what happened, why the defences did not catch it, and the
+   actions - each filed in `issues.md` or `TODO.md`, including **the regression test that would
+   have caught it**.
+
+## Recovery targets
+
+1. **State a recovery point objective and a recovery time objective per data store**: how much
+   data may be lost, and how long restoring may take.
+2. **Back up often enough to meet the recovery point**, keep at least one copy off-site or
+   immutable, and **drill the restore on a schedule**, recording the measured time against the
+   objective. A backup never restored is a hope, not a backup.
+
+## Checklist
+
+- [ ] The service's indicators, targets and window are stated; the budget policy is known
+- [ ] New alerts are symptom-based and each links a runbook with mitigations and escalation
+- [ ] Recovery point and time objectives are stated per store; the last restore drill met them
+- [ ] Any incident left a UTC timeline and filed actions, including its regression test

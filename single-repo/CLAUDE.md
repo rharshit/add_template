@@ -45,6 +45,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`26-multi-arch-and-multi-platform-builds.mdc`](.cursor/rules/26-multi-arch-and-multi-platform-builds.mdc) | Building any artifact another machine will run (artifacts profile) |
 | [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) | Any interface change (interface profile) |
 | [`30-inclusive-wording.mdc`](.cursor/rules/30-inclusive-wording.mdc) | Writing any doc, interface string, comment, identifier or message that names a person or uses a loaded idiom |
+| [`31-operations-and-reliability.mdc`](.cursor/rules/31-operations-and-reliability.mdc) | Deploying, alerting on, backing up or recovering a service (service profile) |
 
 ### The load-bearing rules, restated
 
