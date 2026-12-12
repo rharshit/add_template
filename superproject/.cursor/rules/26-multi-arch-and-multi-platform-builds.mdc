@@ -1,0 +1,68 @@
+---
+description: Apply whenever something is built that another machine will run - a binary, an image, an installer, a release artifact, a build script, or a CI job that publishes one - every supported architecture and operating system, never just the build machine's. Artifacts profile
+globs: **/Dockerfile*,**/Containerfile*,**/*compose*.yml,**/*compose*.yaml,.github/workflows/**,**/Makefile,**/*release*
+alwaysApply: false
+---
+
+# Multi-architecture and multi-platform builds
+
+Present when the project was applied with the **artifacts** profile. Extends
+[`15-dependencies-and-environment.mdc`](15-dependencies-and-environment.mdc) and
+[`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc).
+
+## The invariant
+
+**An artifact runs on every target the project supports, not only on the machine that built it.**
+The people who run it use the machines they already have; the build machine is the one
+architecture nobody is guaranteed to have. A target that cannot be produced is **recorded**, never
+silently absent.
+
+## One target matrix, defined once
+
+| Operating system | Architectures | Artifact kinds |
+|------------------|---------------|----------------|
+| `<<FILL: for example linux>>` | `<<FILL: for example amd64, arm64>>` | `<<FILL: image, binary>>` |
+| `<<FILL: for example darwin>>` | `<<FILL: amd64, arm64>>` | `<<FILL: binary, installer>>` |
+| `<<FILL: for example windows>>` | `<<FILL: amd64, arm64>>` | `<<FILL: binary, installer>>` |
+
+The matrix lives here (or in one file this section links) and nowhere else. **A target named
+anywhere is required everywhere**: the build script, the CI job, the release notes and the install
+docs all read the same list.
+
+## Images
+
+- Build shared images for every target platform at once with a multi-platform builder (for
+  example `docker buildx build --platform linux/amd64,linux/arm64`), never a single-platform build
+  of an image another machine will pull.
+- **Exchange images through a registry**, which stores every platform; a local single-platform load
+  silently drops the others.
+- Run architecture-independent build stages on the build machine's native platform and
+  cross-compile the output, rather than emulating every step.
+- Check that each base image actually publishes every target platform before depending on it.
+- Do not pin `platform:` in compose files; let the host pick its native variant.
+- Offline or air-gapped bundles keep **one folder per architecture**.
+
+## Binaries
+
+- **Cross-compile** every target from one machine where the toolchain allows (for example Go with
+  `CGO_ENABLED=0` and each `GOOS/GOARCH`; Rust with the target triples), and prefer static linking
+  or no native dependencies where the language allows.
+- **Names carry `<os>-<arch>`**, so a file is never ambiguous: `tool-linux-arm64`.
+- Build with **reproducible paths** (strip the build machine's paths, for example `-trimpath`).
+- What cannot cross-compile (native installers, platform signing) gets **one CI runner per
+  platform** in a matrix job.
+
+## Verification
+
+- Inspect what was produced: the image manifest lists every platform (`docker buildx imagetools
+  inspect`), and each binary's header names its target (`file`).
+- `tools/multiarch-check.sh` reads the matrix and checks that the build files name every target;
+  run it in the gate when a build file changes.
+- Any target that cannot be produced is an entry in `issues.md` or `TODO.md` with the reason.
+
+## Checklist
+
+- [ ] The change builds every target in the matrix, or the gap is recorded
+- [ ] Images are multi-platform and exchanged through a registry; no compose `platform:` pin
+- [ ] Binaries are cross-compiled, named `<os>-<arch>`, with reproducible paths
+- [ ] The produced artifacts were inspected, and `multiarch-check.sh` passed
