@@ -71,6 +71,11 @@ For each endpoint or action, `API.md` documents:
 
 Rules:
 
+**Proportionality.** A surface of one or two endpoints, or a module used only inside this
+repository with its types documented in code, may describe itself in its `ARCHITECTURE.md` section
+instead of a separate `API.md`; the moment a second consumer or a wire transport appears, it gets
+its own file.
+
 1. **One `API.md` per package with an API - exposed or consumed.** A package that only *calls* a
    remote API still documents the shape it depends on, so an upstream breaking change is visible
    where the dependency lives.
@@ -135,7 +140,16 @@ can act on.
 - **State units and precision in the name or the type**: `timeout_ms`, `size_bytes`,
   `amount_minor`. A bare number is an outage waiting for a unit mismatch (§24).
 - **Timestamps are unambiguous**: an explicit instant in UTC with a documented format, never a
-  local-time string, never a bare number of unspecified precision.
+  local-time string, never a bare number of unspecified precision. Name the field by what it
+  holds: `_at` for an instant (`created_at`), `_in` or a unit suffix for a duration (`expires_in_s`,
+  `timeout_ms`), so a reader never guesses which ([`23-time-and-timezones.mdc`](23-time-and-timezones.mdc),
+  where present).
+- **Never accept from a caller a fact the receiver already holds.** If the server knows the
+  caller's identity, tenant, price or current state, it reads its own copy; a field that lets the
+  caller assert it is a forgery path and a drift path.
+- **Carry a routing discriminator once.** The field that selects a handler or a variant (`type`,
+  `kind`, `action`) appears in one place in the payload, not repeated in the path, a header and the
+  body where the copies can disagree.
 - **Money carries its currency** and uses an exact representation, never a floating-point number.
 - **Enumerations are closed and documented**, and consumers handle an unknown value deliberately
   rather than crashing.
@@ -233,6 +247,20 @@ for all four; none of them is exceptional.
    in the owning `ARCHITECTURE.md`.
 5. **Every step is retryable and idempotent**, because a saga recovers by retrying forward or
    compensating backward, and both replay steps.
+
+### Declared version-skew window
+
+State, in `ARCHITECTURE.md`, how far apart producer and consumer versions may be in production
+(for example "a consumer works with the current and the previous producer release"), and hold it
+with **contract tests** that run the consumer against the oldest producer shape inside the window.
+A window nobody declared is "whatever happened to work in the last rollout".
+
+### Acceptance criteria for a contract change
+
+Write each criterion as **the sufficient condition and the observable that settles it**: "a
+consumer on the previous release receives the new optional field and ignores it - settled by the
+contract test against the previous fixture", not "the change is backward compatible". A criterion
+without an observable cannot fail, so it cannot be verified.
 
 ## Testing contracts
 
