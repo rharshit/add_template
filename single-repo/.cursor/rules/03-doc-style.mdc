@@ -141,7 +141,10 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   toolchain. H1 is `# Code Style - <Project>`.
 - **`CLAUDE.md`** and **`AGENTS.md`** - thin indexes. Skeleton: `## Commands` /
   `## Architecture and conventions` / `## Rules`. They **enumerate and link** the rule files and
-  restate only the load-bearing rules. They never become a second copy of a rule.
+  restate only the load-bearing rules. They never become a second copy of a rule. A nested
+  package's or product's agent files hold a **link** to the governing rules plus the facts local
+  to it (its commands, its stack, its exceptions) - never a restatement, which drifts the first
+  time the rule changes.
 - **`TODO.md`** - exactly the canonical `Contexts` / `Current` / `Later` format defined in
   `CODE_STYLE.md`; no other top-level sections; no purpose line. Tasks are `[ ]` open or `[x]`
   completed; a completed task is kept until the end-of-run removal confirmation (§12).
@@ -157,11 +160,17 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
 - **ADR** - one decision per file, `docs/adr/NNNN-kebab-title.md`, with
   `## Status` / `## Context` / `## Decision` / `## Consequences` / `## Alternatives considered`. The
   `docs/adr/` directory also carries a `README.md` index of records and a `TEMPLATE.md` to copy for
-  a new one.
+  a new one. **A citation of an ADR is checked twice**: against the section it cites, and against
+  the file's `## Status` - a `Superseded` or `Rejected` record is never cited as in force; cite its
+  successor.
+- **`COMPONENTS.md`** (interface code only) - the catalogue of reusable interface components: each
+  one's purpose, its inputs and states, and where it is used, so a new screen reuses before it
+  creates (see the reuse ladder in [`10-architecture-and-modularity.mdc`](10-architecture-and-modularity.mdc)).
 - **`docs.md`** - the index of the `docs/` folder ("The `docs/` folder (auxiliary documentation)",
   above). H1 `# Docs`; a one-line purpose; then a `## Documents` table of every document in `docs/`
-  with a one-line description of what it contains, kept in sync as documents are added or removed. It
-  points to `docs/adr/`'s own `README.md` rather than listing each ADR.
+  with a one-line description of what it contains, kept in sync as documents are added or removed.
+  Each row stays one line; detail belongs in the document, not the index. It points to
+  `docs/adr/`'s own `README.md` rather than listing each ADR.
 - **`CONTRIBUTING.md`** - how work reaches the default branch and the bar it must clear. Canonical
   sections: `## Before you start`, `## The loop`, `## Definition of Done` (the merge-bar checklist),
   `## Commits`, `## Pull requests`, `## Reviewing`, `## Reporting a defect`, and `## For AI agents`.
@@ -204,6 +213,9 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   cross-references.
 - **Whitespace**: indent with spaces, never tabs; no trailing whitespace; end the file with a
   single newline.
+- **Accessible docs**: every image carries alt text that states what it shows; a diagram has a
+  text equivalent beside it (the fenced `text` diagram itself, or a sentence); no meaning is carried
+  by colour alone; link text names its destination, never "here".
 
 ## Embedded code snippets
 
@@ -241,4 +253,6 @@ set.
 - [ ] Tables have a header and `|---|` separator; code tokens in backticks; sibling-doc references are links; `path:line` for code refs
 - [ ] Every fenced block is language-tagged (`text` for diagrams, trees, output); shell blocks have no `$` prompt and no output
 - [ ] ASCII arrows (`->`/`<->`), straight quotes, `...` ellipsis; no emojis; spaces not tabs; no trailing whitespace; single trailing newline
+- [ ] Images have alt text, diagrams a text equivalent, and no meaning rests on colour alone
+- [ ] Any ADR cited is in force (`## Status`), and the cited section says what is claimed
 - [ ] Every doc the change invalidated was updated in the same change set
