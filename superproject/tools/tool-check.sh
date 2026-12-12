@@ -44,12 +44,28 @@ could_not_check() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) usage; exit 0 ;;
-    --quiet) QUIET=1; shift ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --quiet)
+      QUIET=1
+      shift
+      ;;
     --conf)
-      [ $# -ge 2 ] || { echo "tool-check: --conf needs a file" >&2; echo "VERDICT: could not check"; exit 2; }
-      CONF="$2"; shift 2 ;;
-    *) echo "tool-check: unknown option: $1" >&2; echo "VERDICT: could not check"; exit 2 ;;
+      [ $# -ge 2 ] || {
+        echo "tool-check: --conf needs a file" >&2
+        echo "VERDICT: could not check"
+        exit 2
+      }
+      CONF="$2"
+      shift 2
+      ;;
+    *)
+      echo "tool-check: unknown option: $1" >&2
+      echo "VERDICT: could not check"
+      exit 2
+      ;;
   esac
 done
 
@@ -64,9 +80,9 @@ row() {
 }
 
 while read -r level cmds purpose || [ -n "$level" ]; do
-  case "$level" in ''|'#'*) continue ;; esac
+  case "$level" in '' | '#'*) continue ;; esac
   case "$level" in
-    mandatory|optional) ;;
+    mandatory | optional) ;;
     *) could_not_check "unknown level '$level' in $CONF (use mandatory or optional)" ;;
   esac
   [ -n "${cmds:-}" ] || could_not_check "no command after '$level' in $CONF"
@@ -74,7 +90,10 @@ while read -r level cmds purpose || [ -n "$level" ]; do
   found=""
   alts="${cmds//|/ }"
   for c in $alts; do
-    if command -v "$c" >/dev/null 2>&1; then found="$c"; break; fi
+    if command -v "$c" >/dev/null 2>&1; then
+      found="$c"
+      break
+    fi
   done
 
   if [ -n "$found" ]; then
@@ -87,7 +106,7 @@ while read -r level cmds purpose || [ -n "$level" ]; do
   else
     row "missing-optional" "${cmds}" "" "${purpose:-}" 1
   fi
-done < "$CONF"
+done <"$CONF"
 
 if [ "$MISSING_MANDATORY" -gt 0 ]; then
   echo "$MISSING_MANDATORY mandatory tool(s) missing"

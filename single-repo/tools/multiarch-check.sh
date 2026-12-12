@@ -31,20 +31,38 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="$HERE/multiarch.conf"
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h | --help) usage; exit 0 ;;
-    --conf) [ $# -ge 2 ] || { echo "--conf needs a file" >&2; echo "VERDICT: could not check"; exit 2; }
-      CONF="$2"; shift 2 ;;
-    *) echo "unknown option: $1" >&2; echo "VERDICT: could not check"; exit 2 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --conf)
+      [ $# -ge 2 ] || {
+        echo "--conf needs a file" >&2
+        echo "VERDICT: could not check"
+        exit 2
+      }
+      CONF="$2"
+      shift 2
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      echo "VERDICT: could not check"
+      exit 2
+      ;;
   esac
 done
 
-cant() { echo "$1" >&2; echo "VERDICT: could not check"; exit 2; }
+cant() {
+  echo "$1" >&2
+  echo "VERDICT: could not check"
+  exit 2
+}
 
 TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || cant "not in a git repository"
 [ -f "$CONF" ] || cant "conf not found: $CONF"
 
 # --- read the conf ---
-TARGETS="" GAPS=""   # newline-separated: targets; "target<TAB>reason" for gaps
+TARGETS="" GAPS="" # newline-separated: targets; "target<TAB>reason" for gaps
 NL='
 '
 while IFS= read -r line || [ -n "$line" ]; do
@@ -54,27 +72,35 @@ while IFS= read -r line || [ -n "$line" ]; do
   case "$1" in
     "#"*) continue ;;
     target) [ $# -ge 2 ] && TARGETS="$TARGETS$2$NL" ;;
-    gap) if [ $# -ge 2 ]; then p="$2"; shift 2; GAPS="$GAPS$p	$*$NL"; fi ;;
+    gap) if [ $# -ge 2 ]; then
+      p="$2"
+      shift 2
+      GAPS="$GAPS$p	$*$NL"
+    fi ;;
   esac
-done < "$CONF"
+done <"$CONF"
 [ -n "$TARGETS" ] || cant "no 'target' line in $CONF"
 
 # --- collect the files to scan ---
 cd "$TOP" || cant "cannot enter $TOP"
 FILES="$(find . \( -name .git -o -name node_modules \) -prune -o -type f ! -name 'multiarch-check*' \
   \( -name 'Dockerfile*' -o -name 'Containerfile*' -o -name '*compose*.yml' -o -name '*compose*.yaml' \
-     -o -path '*/.github/workflows/*' -o -name Makefile \
-     -o \( -name '*.sh' \( -path '*/scripts/*' -o -path '*/tools/*' \) \) \) -print | sed 's|^\./||' | LC_ALL=C sort)"
+  -o -path '*/.github/workflows/*' -o -name Makefile \
+  -o \( -name '*.sh' \( -path '*/scripts/*' -o -path '*/tools/*' \) \) \) -print | sed 's|^\./||' | LC_ALL=C sort)"
 
 FINDINGS=0
-finding() { echo "FINDING: $1"; FINDINGS=$((FINDINGS + 1)); }
+finding() {
+  echo "FINDING: $1"
+  FINDINGS=$((FINDINGS + 1))
+}
 
 # --- (a) compose platform pins ---
 for f in $FILES; do
   case "$f" in
     *compose*.yml | *compose*.yaml)
       hit="$(grep -nE '^[[:space:]]*platform:' "$f" | head -1)"
-      [ -n "$hit" ] && finding "$f:${hit%%:*}: compose file pins platform (let the host pick its native variant)" ;;
+      [ -n "$hit" ] && finding "$f:${hit%%:*}: compose file pins platform (let the host pick its native variant)"
+      ;;
   esac
 done
 
@@ -94,15 +120,19 @@ for f in $FILES; do
       else if (line ~ /docker[ \t]+buildx[ \t]+build/ && line !~ /--platform/)
         printf "FINDING: %s:%d: docker buildx build without --platform\n", F, start
     }' "$f"
-done > "${TMPDIR:-/tmp}/multiarch.$$"
-FOUND_BC="$(cat "${TMPDIR:-/tmp}/multiarch.$$")"; rm -f "${TMPDIR:-/tmp}/multiarch.$$"
+done >"${TMPDIR:-/tmp}/multiarch.$$"
+FOUND_BC="$(cat "${TMPDIR:-/tmp}/multiarch.$$")"
+rm -f "${TMPDIR:-/tmp}/multiarch.$$"
 if [ -n "$FOUND_BC" ]; then
   printf '%s\n' "$FOUND_BC"
   FINDINGS=$((FINDINGS + $(printf '%s\n' "$FOUND_BC" | wc -l)))
 fi
 
 # --- (d) every target named somewhere ---
-CORPUS="$(for f in $FILES; do cat "$f"; echo; done)"
+CORPUS="$(for f in $FILES; do
+  cat "$f"
+  echo
+done)"
 while IFS= read -r t; do
   [ -n "$t" ] || continue
   dashed="$(printf '%s' "$t" | tr '/' '-')"

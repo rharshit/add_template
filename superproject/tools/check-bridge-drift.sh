@@ -28,12 +28,23 @@ usage() { sed -n '2,/^# finding | could not check/p' "$0" | sed 's/^# \{0,1\}//'
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h | --help) usage; exit 0 ;;
-    *) echo "unknown option: $1" >&2; echo "VERDICT: could not check"; exit 2 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      echo "VERDICT: could not check"
+      exit 2
+      ;;
   esac
 done
 
-cant() { echo "$1" >&2; echo "VERDICT: could not check"; exit 2; }
+cant() {
+  echo "$1" >&2
+  echo "VERDICT: could not check"
+  exit 2
+}
 
 TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || cant "not in a git repository"
 RULES="$TOP/.cursor/rules"
@@ -63,7 +74,10 @@ always_rules() {
 
 ALWAYS="$(always_rules)"
 FINDINGS=0 PRODUCTS=0
-finding() { echo "FINDING: $1"; FINDINGS=$((FINDINGS + 1)); }
+finding() {
+  echo "FINDING: $1"
+  FINDINGS=$((FINDINGS + 1))
+}
 
 for dir in "$TOP"/*/; do
   p="$(basename "$dir")"

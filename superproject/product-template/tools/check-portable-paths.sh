@@ -42,10 +42,22 @@ could_not_check() {
 FILES=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) usage; exit 0 ;;
-    --) shift; while [ $# -gt 0 ]; do FILES+=("$1"); shift; done ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      while [ $# -gt 0 ]; do
+        FILES+=("$1")
+        shift
+      done
+      ;;
     -*) could_not_check "unknown option: $1" ;;
-    *) FILES+=("$1"); shift ;;
+    *)
+      FILES+=("$1")
+      shift
+      ;;
   esac
 done
 

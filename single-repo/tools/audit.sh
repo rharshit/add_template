@@ -28,19 +28,39 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="$HERE/audit.conf"
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h | --help) usage; exit 0 ;;
-    --conf) [ $# -ge 2 ] || { echo "--conf needs a file" >&2; echo "VERDICT: could not check"; exit 2; }
-      CONF="$2"; shift 2 ;;
-    *) echo "unknown option: $1" >&2; echo "VERDICT: could not check"; exit 2 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --conf)
+      [ $# -ge 2 ] || {
+        echo "--conf needs a file" >&2
+        echo "VERDICT: could not check"
+        exit 2
+      }
+      CONF="$2"
+      shift 2
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      echo "VERDICT: could not check"
+      exit 2
+      ;;
   esac
 done
 
 if [ ! -f "$CONF" ]; then
-  echo "conf not found: $CONF" >&2; echo "VERDICT: could not check"; exit 2
+  echo "conf not found: $CONF" >&2
+  echo "VERDICT: could not check"
+  exit 2
 fi
 
 RAN=0 FINDINGS=0 SKIPPED=0
-OUTF="$(mktemp "${TMPDIR:-/tmp}/audit.XXXXXX")" || { echo "cannot create a temp file" >&2; echo "VERDICT: could not check"; exit 2; }
+OUTF="$(mktemp "${TMPDIR:-/tmp}/audit.XXXXXX")" || {
+  echo "cannot create a temp file" >&2
+  echo "VERDICT: could not check"
+  exit 2
+}
 trap 'rm -f "$OUTF"' EXIT
 
 while IFS= read -r line || [ -n "$line" ]; do
@@ -54,7 +74,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   first=""
   for w in $cmd; do
     case "$w" in *=*) continue ;; esac
-    first="$w"; break
+    first="$w"
+    break
   done
   if [ -z "$first" ] || ! command -v "$first" >/dev/null 2>&1; then
     echo "skipped $name (${first:-?} not installed)"
@@ -62,7 +83,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     continue
   fi
   RAN=$((RAN + 1))
-  sh -c "$cmd" > "$OUTF" 2>&1
+  sh -c "$cmd" >"$OUTF" 2>&1
   rc=$?
   if [ "$rc" -eq 0 ]; then
     echo "ok $name"
@@ -71,10 +92,16 @@ while IFS= read -r line || [ -n "$line" ]; do
     tail -n 20 "$OUTF" | sed 's/^/    /'
     FINDINGS=$((FINDINGS + 1))
   fi
-done < "$CONF"
+done <"$CONF"
 
 echo "ran $RAN, skipped $SKIPPED, findings $FINDINGS"
-if [ "$FINDINGS" -gt 0 ]; then echo "VERDICT: finding"; exit 1; fi
-if [ "$RAN" -eq 0 ]; then echo "VERDICT: could not check"; exit 2; fi
+if [ "$FINDINGS" -gt 0 ]; then
+  echo "VERDICT: finding"
+  exit 1
+fi
+if [ "$RAN" -eq 0 ]; then
+  echo "VERDICT: could not check"
+  exit 2
+fi
 echo "VERDICT: verified"
 exit 0

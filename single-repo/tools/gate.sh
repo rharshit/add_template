@@ -34,8 +34,15 @@ for a in "$@"; do
     --tests) LEVEL=tests ;;
     --full) LEVEL=full ;;
     --staged) STAGED=1 ;;
-    -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) printf 'gate: unknown option: %s\n' "$a" >&2; printf 'VERDICT: could not check\n'; exit 2 ;;
+    -h | --help)
+      sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      printf 'gate: unknown option: %s\n' "$a" >&2
+      printf 'VERDICT: could not check\n'
+      exit 2
+      ;;
   esac
 done
 
@@ -48,7 +55,10 @@ CONF="tools/gate.conf"
 
 STATUS=0
 ok() { printf 'ok %s\n' "$1"; }
-bad() { printf 'FAIL %s\n' "$1"; STATUS=1; }
+bad() {
+  printf 'FAIL %s\n' "$1"
+  STATUS=1
+}
 skip() { printf 'SKIPPED %s\n' "$1"; }
 
 # conf_cmd <step>: the configured command line for a step, or empty.
@@ -61,9 +71,15 @@ conf_cmd() {
 run_step() {
   local step="$1" cmd first
   cmd="$(conf_cmd "$step")"
-  if [ -z "$cmd" ]; then skip "$step (not configured)"; return; fi
+  if [ -z "$cmd" ]; then
+    skip "$step (not configured)"
+    return
+  fi
   first="${cmd%% *}"
-  if ! command -v "$first" >/dev/null 2>&1; then skip "$step ($first not installed)"; return; fi
+  if ! command -v "$first" >/dev/null 2>&1; then
+    skip "$step ($first not installed)"
+    return
+  fi
   if sh -c "$cmd"; then ok "$step"; else bad "$step (exit $?: $cmd)"; fi
 }
 
@@ -76,18 +92,30 @@ fi
 shell_fail=0
 while IFS= read -r f; do
   [ -z "$f" ] || [ ! -f "$f" ] && continue
-  if ! bash -n "$f" 2>/dev/null; then printf '        bash -n: %s\n' "$f"; shell_fail=1; fi
+  if ! bash -n "$f" 2>/dev/null; then
+    printf '        bash -n: %s\n' "$f"
+    shell_fail=1
+  fi
 done <<EOF
 $SHELL_FILES
 EOF
 for t in shellcheck shfmt; do
   [ -z "$SHELL_FILES" ] && break
-  if ! command -v "$t" >/dev/null 2>&1; then skip "shell: $t (not installed)"; continue; fi
+  if ! command -v "$t" >/dev/null 2>&1; then
+    skip "shell: $t (not installed)"
+    continue
+  fi
   while IFS= read -r f; do
     [ -z "$f" ] || [ ! -f "$f" ] && continue
     case "$t" in
-      shellcheck) shellcheck "$f" >/dev/null 2>&1 || { printf '        shellcheck: %s\n' "$f"; shell_fail=1; } ;;
-      shfmt) [ -z "$(shfmt -d "$f" 2>&1)" ] || { printf '        shfmt -d: %s\n' "$f"; shell_fail=1; } ;;
+      shellcheck) shellcheck "$f" >/dev/null 2>&1 || {
+        printf '        shellcheck: %s\n' "$f"
+        shell_fail=1
+      } ;;
+      shfmt) [ -z "$(shfmt -d "$f" 2>&1)" ] || {
+        printf '        shfmt -d: %s\n' "$f"
+        shell_fail=1
+      } ;;
     esac
   done <<EOF
 $SHELL_FILES
@@ -104,7 +132,10 @@ if [ "$LEVEL" = tests ] || [ "$LEVEL" = full ]; then
   run_step tests
   self_fail=0
   for t in $(git ls-files 'tools/*.test.sh' '.githooks/*.test.sh' 2>/dev/null); do
-    bash "$t" >/dev/null 2>&1 || { printf '        self-test failed: %s\n' "$t"; self_fail=1; }
+    bash "$t" >/dev/null 2>&1 || {
+      printf '        self-test failed: %s\n' "$t"
+      self_fail=1
+    }
   done
   if [ "$self_fail" -eq 1 ]; then bad "self-tests"; else ok "self-tests"; fi
 fi

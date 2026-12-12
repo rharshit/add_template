@@ -65,7 +65,10 @@ owned=""
 if [ -n "$SESSION_ID" ] && [ -n "$prompt_ledgers" ]; then
   while IFS= read -r led; do
     [ -z "$led" ] && continue
-    if grep -qx "session: $SESSION_ID" "$led" 2>/dev/null; then owned="$led"; break; fi
+    if grep -qx "session: $SESSION_ID" "$led" 2>/dev/null; then
+      owned="$led"
+      break
+    fi
   done <<EOF
 $prompt_ledgers
 EOF
@@ -78,13 +81,15 @@ if [ -n "$owned" ]; then
     "$id" "${pending:-0}" "$id" "$([ "$MULTI" -eq 1 ] && printf ' and lock before editing per 09-multi-session-work.mdc')"
 elif [ -n "$prompt_ledgers" ]; then
   # ---- EXISTING PATH: one or more prompt ledgers are live ----
-  count="$(printf '%s\n' "$prompt_ledgers" | grep -c . || true)"; count="${count:-0}"
+  count="$(printf '%s\n' "$prompt_ledgers" | grep -c . || true)"
+  count="${count:-0}"
 
   hint=""
   while IFS= read -r led; do
     [ -z "$led" ] && continue
     id="$(basename "$(dirname "$led")")"
-    pending="$(grep -cE "$TASK_RE" "$led" 2>/dev/null || true)"; pending="${pending:-0}"
+    pending="$(grep -cE "$TASK_RE" "$led" 2>/dev/null || true)"
+    pending="${pending:-0}"
     hint="$hint      - $id ($pending task(s) not yet 'completed')
 "
   done <<EOF

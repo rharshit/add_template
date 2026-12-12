@@ -11,36 +11,48 @@ TOOL="$HERE/check-placeholders.sh"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
-contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/placeholders-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
 g() { git -c core.hooksPath=/dev/null "$@"; }
 
-run_in() { local d="$1"; shift; OUT="$(cd "$d" && bash "$TOOL" "$@" 2>&1)"; RC=$?; }
+run_in() {
+  local d="$1"
+  shift
+  OUT="$(cd "$d" && bash "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
 last_line() { printf '%s\n' "$1" | tail -n 1; }
 
 echo "check-placeholders.test.sh"
 
-[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1"; exit 1; }
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1"
+  exit 1
+}
 
 # --- a repository with markers in two files, an excluded template, a binary, an untracked file
 R="$W/repo"
 g init -q "$R"
 mkdir -p "$R/docs" "$R/tools"
-printf 'name: <<FILL: project name>>\nok line\nowner: <<FILL: owner>>\n' > "$R/README.md"
-printf 'x\n<<FILL: second>>\n' > "$R/docs/guide.md"
-printf '<<FILL: template only>>\n' > "$R/docs/TEMPLATE-notes.md"
-printf '<<FILL: root template>>\n' > "$R/TEMPLATE.md"
-printf '<<FILL: self>>\n' > "$R/tools/check-placeholders.sh"
-printf '<<FILL: self test>>\n' > "$R/tools/check-placeholders.test.sh"
-printf 'a\000b <<FILL: in binary>>\n' > "$R/blob.bin"
-printf '<<FILL: other>>\n' > "$R/docs/extra.md"
+printf 'name: <<FILL: project name>>\nok line\nowner: <<FILL: owner>>\n' >"$R/README.md"
+printf 'x\n<<FILL: second>>\n' >"$R/docs/guide.md"
+printf '<<FILL: template only>>\n' >"$R/docs/TEMPLATE-notes.md"
+printf '<<FILL: root template>>\n' >"$R/TEMPLATE.md"
+printf '<<FILL: self>>\n' >"$R/tools/check-placeholders.sh"
+printf '<<FILL: self test>>\n' >"$R/tools/check-placeholders.test.sh"
+printf 'a\000b <<FILL: in binary>>\n' >"$R/blob.bin"
+printf '<<FILL: other>>\n' >"$R/docs/extra.md"
 g -C "$R" add -A
 g -C "$R" commit -q -m "init"
-printf '<<FILL: untracked>>\n' > "$R/untracked.md"
+printf '<<FILL: untracked>>\n' >"$R/untracked.md"
 
 run_in "$R" --exclude 'docs/extra.md'
 [ "$RC" -eq 1 ] && pass "markers remain: exit 1" || fail "markers remain: exit 1 (rc=$RC out=$OUT)"
@@ -74,8 +86,8 @@ contains "$OUT" "placeholder(s) in" && pass "--count prints the count line" || f
 # --- a clean repository
 C="$W/clean"
 g init -q "$C"
-printf 'nothing to fill\n' > "$C/README.md"
-printf '<<FILL: only in template>>\n' > "$C/TEMPLATE-x.md"
+printf 'nothing to fill\n' >"$C/README.md"
+printf '<<FILL: only in template>>\n' >"$C/TEMPLATE-x.md"
 g -C "$C" add -A
 g -C "$C" commit -q -m "init"
 run_in "$C"
@@ -86,8 +98,8 @@ contains "$OUT" "0 placeholder(s) in 0 file(s)" && pass "clean count line" || fa
 # --- outside a repository: find fallback, .git/ skipped
 N="$W/plain"
 mkdir -p "$N/sub" "$N/.git"
-printf '<<FILL: here>>\n' > "$N/sub/a.txt"
-printf '<<FILL: in dot git>>\n' > "$N/.git/inner"
+printf '<<FILL: here>>\n' >"$N/sub/a.txt"
+printf '<<FILL: in dot git>>\n' >"$N/.git/inner"
 GIT_CEILING_DIRECTORIES="$W" run_in "$N"
 [ "$RC" -eq 1 ] && contains "$OUT" "sub/a.txt:1: " && pass "non-repo: finds files with find" || fail "non-repo (rc=$RC out=$OUT)"
 contains "$OUT" ".git/inner" && fail "non-repo: .git/ skipped ($OUT)" || pass "non-repo: .git/ skipped"
@@ -101,5 +113,9 @@ run_in "$C" --exclude
 run_in "$C" --help
 [ "$RC" -eq 0 ] && contains "$OUT" "Usage" && pass "--help: usage, exit 0" || fail "--help (rc=$RC)"
 
-if [ "$FAILS" -eq 0 ]; then echo "PASS (check-placeholders.test.sh)"; exit 0; fi
-echo "FAIL: $FAILS check(s) (check-placeholders.test.sh)"; exit 1
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (check-placeholders.test.sh)"
+  exit 0
+fi
+echo "FAIL: $FAILS check(s) (check-placeholders.test.sh)"
+exit 1

@@ -47,13 +47,20 @@ bad_usage() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) usage; exit 0 ;;
-    --count) COUNT_ONLY=1; shift ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --count)
+      COUNT_ONLY=1
+      shift
+      ;;
     --exclude)
       [ $# -ge 2 ] || bad_usage "--exclude needs a glob"
       EXCLUDES="$EXCLUDES
 $2"
-      shift 2 ;;
+      shift 2
+      ;;
     *) bad_usage "unknown option: $1" ;;
   esac
 done
@@ -85,7 +92,7 @@ NFILES=0
 while IFS= read -r f; do
   [ -n "$f" ] && [ -f "$f" ] || continue
   is_excluded "$f" && continue
-  grep -Iq . "$f" 2>/dev/null || continue          # skip binary (and empty) files
+  grep -Iq . "$f" 2>/dev/null || continue # skip binary (and empty) files
   hits="$(grep -nF -- "$MARKER" "$f" || true)"
   [ -n "$hits" ] || continue
   n="$(printf '%s\n' "$hits" | wc -l | tr -d ' ')"

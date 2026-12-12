@@ -19,14 +19,20 @@
 
 set -uo pipefail
 
-MODE=head
+MODE="head"
 PUBLISHED=0
 for a in "$@"; do
   case "$a" in
-    --index) MODE=index ;;
+    --index) MODE="index" ;;
     --published) PUBLISHED=1 ;;
-    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) printf 'check-gitlinks: unknown option: %s\n' "$a" >&2; exit 2 ;;
+    -h | --help)
+      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      printf 'check-gitlinks: unknown option: %s\n' "$a" >&2
+      exit 2
+      ;;
   esac
 done
 

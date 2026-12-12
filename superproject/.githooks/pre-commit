@@ -36,8 +36,14 @@
 
 set -uo pipefail
 
-RED=''; YEL=''; RST=''
-if [ -t 2 ]; then RED=$'\033[31m'; YEL=$'\033[33m'; RST=$'\033[0m'; fi
+RED=''
+YEL=''
+RST=''
+if [ -t 2 ]; then
+  RED=$'\033[31m'
+  YEL=$'\033[33m'
+  RST=$'\033[0m'
+fi
 fail() { printf '%spre-commit: %s%s\n' "$RED" "$1" "$RST" >&2; }
 warn() { printf '%spre-commit: %s%s\n' "$YEL" "$1" "$RST" >&2; }
 
@@ -86,7 +92,7 @@ while IFS= read -r f; do
   printf '%s' "$f" | grep -qE "$SKIP_RE" && continue
   is_binary "$f" && continue
   mkdir -p "$B/$(dirname "$f")"
-  git show ":$f" > "$B/$f" 2>/dev/null || continue
+  git show ":$f" >"$B/$f" 2>/dev/null || continue
   [ -f "$B/$f" ] || continue
   SCAN="$SCAN$f
 "
@@ -165,7 +171,7 @@ EOF
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$(basename "$f")" in
-    .env|.env.local|.env.production|.env.development|.env.*.local)
+    .env | .env.local | .env.production | .env.development | .env.*.local)
       fail "environment file must not be committed (only .env.example is tracked): $f"
       STATUS=1
       ;;
@@ -195,7 +201,7 @@ EOF
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
-    *.md|*.mdc) ;;
+    *.md | *.mdc) ;;
     *) continue ;;
   esac
   # The doc-style rule file itself quotes the banned glyphs in order to define them.
@@ -248,7 +254,7 @@ while IFS= read -r f; do
     fail "merge conflict marker left in: $f"
     STATUS=1
   fi
-  size="$(wc -c < "$B/$f" | tr -d ' ')"
+  size="$(wc -c <"$B/$f" | tr -d ' ')"
   if [ "$size" -gt 1048576 ]; then
     warn "large file staged ($((size / 1024)) KiB): $f - is this meant to be in git?"
   fi
@@ -301,10 +307,13 @@ fi
 
 # ---- 12. Shipped checkers ------------------------------------------------------------------------
 if [ -f tools/gate.sh ]; then
-  out="$(bash tools/gate.sh --staged 2>&1)"; rc=$?
+  out="$(bash tools/gate.sh --staged 2>&1)"
+  rc=$?
   if [ "$rc" -ne 0 ]; then
     printf '%s\n' "$out" | grep -E '^(FAIL|  )' | sed 's/^/    /' >&2
-    if [ "$rc" -eq 1 ]; then fail "the verification gate failed (tools/gate.sh)"; STATUS=1
+    if [ "$rc" -eq 1 ]; then
+      fail "the verification gate failed (tools/gate.sh)"
+      STATUS=1
     else warn "the verification gate could not run (tools/gate.sh exit $rc)"; fi
   fi
 fi
@@ -327,7 +336,8 @@ if [ -f tools/check-portable-paths.sh ]; then
     case "$f" in
       .claude/settings.json | .cursor/hooks.json | .cursor/mcp.json | .mcp.json | .githooks/* | .github/workflows/*)
         [ -f "$B/$f" ] && cfg="$cfg$B/$f
-" ;;
+"
+        ;;
     esac
   done <<EOF
 $SCAN

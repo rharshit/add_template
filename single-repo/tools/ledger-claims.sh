@@ -37,30 +37,85 @@ usage() { sed -n '2,/^# --check ends/p' "$0" | sed 's/^# \{0,1\}//'; }
 ROOT="" TAKE="" RELEASE="" BEAT="" PROMPT="" DO_WRITE=0 DO_CHECK=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h | --help) usage; exit 0 ;;
-    --root) [ $# -ge 2 ] || { echo "--root needs a directory" >&2; exit 2; }; ROOT="$2"; shift 2 ;;
-    --take) [ $# -ge 2 ] || { echo "--take needs a path" >&2; exit 2; }; TAKE="$2"; shift 2 ;;
-    --release) [ $# -ge 2 ] || { echo "--release needs a path" >&2; exit 2; }; RELEASE="$2"; shift 2 ;;
-    --beat) [ $# -ge 2 ] || { echo "--beat needs a prompt id" >&2; exit 2; }; BEAT="$2"; shift 2 ;;
-    --prompt) [ $# -ge 2 ] || { echo "--prompt needs an id" >&2; exit 2; }; PROMPT="$2"; shift 2 ;;
-    --write) DO_WRITE=1; shift ;;
-    --check) DO_CHECK=1; shift ;;
-    *) echo "unknown option: $1" >&2; exit 2 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --root)
+      [ $# -ge 2 ] || {
+        echo "--root needs a directory" >&2
+        exit 2
+      }
+      ROOT="$2"
+      shift 2
+      ;;
+    --take)
+      [ $# -ge 2 ] || {
+        echo "--take needs a path" >&2
+        exit 2
+      }
+      TAKE="$2"
+      shift 2
+      ;;
+    --release)
+      [ $# -ge 2 ] || {
+        echo "--release needs a path" >&2
+        exit 2
+      }
+      RELEASE="$2"
+      shift 2
+      ;;
+    --beat)
+      [ $# -ge 2 ] || {
+        echo "--beat needs a prompt id" >&2
+        exit 2
+      }
+      BEAT="$2"
+      shift 2
+      ;;
+    --prompt)
+      [ $# -ge 2 ] || {
+        echo "--prompt needs an id" >&2
+        exit 2
+      }
+      PROMPT="$2"
+      shift 2
+      ;;
+    --write)
+      DO_WRITE=1
+      shift
+      ;;
+    --check)
+      DO_CHECK=1
+      shift
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
 if [ -z "$TAKE$RELEASE$BEAT" ] && [ "$DO_WRITE" -eq 0 ] && [ "$DO_CHECK" -eq 0 ]; then
-  echo "no subcommand given (see --help)" >&2; exit 2
+  echo "no subcommand given (see --help)" >&2
+  exit 2
 fi
 if { [ -n "$TAKE" ] || [ -n "$RELEASE" ]; } && [ -z "$PROMPT" ]; then
-  echo "--take and --release need --prompt <id>" >&2; exit 2
+  echo "--take and --release need --prompt <id>" >&2
+  exit 2
 fi
 
 if [ -z "$ROOT" ]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "not in a git repository; pass --root" >&2; exit 2; }
+  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+    echo "not in a git repository; pass --root" >&2
+    exit 2
+  }
 fi
 LEDGER="$ROOT/.cursor/ledger"
-[ -d "$LEDGER" ] || { echo "no ledger at $LEDGER" >&2; exit 2; }
+[ -d "$LEDGER" ] || {
+  echo "no ledger at $LEDGER" >&2
+  exit 2
+}
 LOCKS="$LEDGER/locks"
 CLAIMS="$LEDGER/claims.md"
 mkdir -p "$LOCKS"
@@ -75,9 +130,9 @@ set_heartbeat() {
   local meta="$1" t
   t="$(now)"
   if grep -q '^heartbeat:' "$meta" 2>/dev/null; then
-    sed "s/^heartbeat:.*/heartbeat: $t/" "$meta" > "$meta.tmp" && mv "$meta.tmp" "$meta"
+    sed "s/^heartbeat:.*/heartbeat: $t/" "$meta" >"$meta.tmp" && mv "$meta.tmp" "$meta"
   else
-    printf 'heartbeat: %s\n' "$t" >> "$meta"
+    printf 'heartbeat: %s\n' "$t" >>"$meta"
   fi
 }
 
@@ -85,7 +140,7 @@ do_take() {
   local path="${TAKE#./}" dir holder
   dir="$LOCKS/file-$(key_of "$path")"
   if mkdir "$dir" 2>/dev/null; then
-    printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' "$path" "$PROMPT" "$(now)" > "$dir/meta"
+    printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' "$path" "$PROMPT" "$(now)" >"$dir/meta"
     echo "took $path ($PROMPT)"
     return 0
   fi
@@ -102,7 +157,10 @@ do_take() {
 do_release() {
   local path="${RELEASE#./}" dir holder
   dir="$LOCKS/file-$(key_of "$path")"
-  [ -d "$dir" ] || { echo "not held: $path" >&2; return 1; }
+  [ -d "$dir" ] || {
+    echo "not held: $path" >&2
+    return 1
+  }
   holder="$(meta_field prompt "$dir/meta")"
   if [ "$holder" != "$PROMPT" ]; then
     echo "not yours: $path is held by '${holder:-unknown}'" >&2
@@ -155,14 +213,16 @@ acquire_registry() {
   local dir="$LOCKS/registry" i=0 tries="${LEDGER_MUTEX_TRIES:-30}" hb
   while [ "$i" -lt "$tries" ]; do
     if mkdir "$dir" 2>/dev/null; then
-      printf 'lock: registry\nprompt: ledger-claims\nheartbeat: %s\n' "$(now)" > "$dir/meta"
+      printf 'lock: registry\nprompt: ledger-claims\nheartbeat: %s\n' "$(now)" >"$dir/meta"
       return 0
     fi
     hb="$(meta_field heartbeat "$dir/meta")"
-    if [ -n "$hb" ] && [ "$(( $(now) - hb ))" -gt 300 ]; then
-      rm -rf "$dir"; continue
+    if [ -n "$hb" ] && [ "$(($(now) - hb))" -gt 300 ]; then
+      rm -rf "$dir"
+      continue
     fi
-    sleep 1; i=$((i + 1))
+    sleep 1
+    i=$((i + 1))
   done
   return 1
 }
@@ -173,21 +233,26 @@ do_write() {
     echo "registry mutex still held by a live peer; not writing claims.md" >&2
     return 3
   fi
-  if generate > "$tmp" && mv "$tmp" "$CLAIMS"; then
+  if generate >"$tmp" && mv "$tmp" "$CLAIMS"; then
     rm -rf "$LOCKS/registry"
     echo "wrote $CLAIMS"
     return 0
   fi
-  rm -f "$tmp"; rm -rf "$LOCKS/registry"
+  rm -f "$tmp"
+  rm -rf "$LOCKS/registry"
   echo "could not write claims.md" >&2
   return 2
 }
 
 do_check() {
   local tmp cur rc=0
-  tmp="$(mktemp "${TMPDIR:-/tmp}/claims.XXXXXX")" || { echo "VERDICT: could not check"; return 2; }
-  generate > "$tmp"
-  cur="$CLAIMS"; [ -f "$cur" ] || cur=/dev/null
+  tmp="$(mktemp "${TMPDIR:-/tmp}/claims.XXXXXX")" || {
+    echo "VERDICT: could not check"
+    return 2
+  }
+  generate >"$tmp"
+  cur="$CLAIMS"
+  [ -f "$cur" ] || cur=/dev/null
   if diff -u "$cur" "$tmp" >&2; then
     echo "claims.md matches the locks"
     echo "VERDICT: verified"

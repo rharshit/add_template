@@ -17,8 +17,14 @@ set -uo pipefail
 
 for a in "$@"; do
   case "$a" in
-    -h | --help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) printf 'check-gate: unknown option: %s\nVERDICT: could not check\n' "$a" >&2; exit 2 ;;
+    -h | --help)
+      sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      printf 'check-gate: unknown option: %s\nVERDICT: could not check\n' "$a" >&2
+      exit 2
+      ;;
   esac
 done
 

@@ -36,10 +36,18 @@ MODE=check
 FILE=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) echo "Usage: issue-register.sh [--check|--write] [<path to issues.md>]"; usage; exit 0 ;;
+    -h | --help)
+      echo "Usage: issue-register.sh [--check|--write] [<path to issues.md>]"
+      usage
+      exit 0
+      ;;
     --check) MODE="check" ;;
     --write) MODE="write" ;;
-    -*) echo "issue-register.sh: unknown option: $1" >&2; echo "VERDICT: could not check"; exit 2 ;;
+    -*)
+      echo "issue-register.sh: unknown option: $1" >&2
+      echo "VERDICT: could not check"
+      exit 2
+      ;;
     *) FILE="$1" ;;
   esac
   shift
@@ -57,7 +65,7 @@ trap 'rm -rf "$T"' EXIT
 # The declared prefix, when it is plain capitals; otherwise any capitals.
 PFX="$(sed -n 's/^ID prefix for this .*: `\([^`]*\)-NN`.*/\1/p' "$FILE" | head -n 1)"
 case "$PFX" in
-  ''|*[!A-Z]*) PFX='[A-Z]+' ;;
+  '' | *[!A-Z]*) PFX='[A-Z]+' ;;
 esac
 
 # parse: emit tagged records, fence-aware.
@@ -104,10 +112,9 @@ parse() {
   ' "$FILE"
 }
 
-
 # check: read the records and print findings; exit status 1 when there are any.
 check() {
-  parse > "$T/rec"
+  parse >"$T/rec"
   awk -F'\t' '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function rank(s) { return s == "critical" ? 0 : s == "high" ? 1 : s == "medium" ? 2 : s == "low" ? 3 : -1 }
@@ -171,7 +178,7 @@ check() {
 
 # write: regenerate the summary rows and raise the footer, via a temp file and mv.
 write() {
-  parse > "$T/rec"
+  parse >"$T/rec"
   awk -F'\t' -v out="$T/gen" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function num(s) { sub(/^.*-/, "", s); return s + 0 }
@@ -223,7 +230,7 @@ write() {
       fdone = 1
     }
     { print }
-  ' "$FILE" > "$T/out" && cp "$T/out" "$FILE.tmp.$$" && mv "$FILE.tmp.$$" "$FILE"
+  ' "$FILE" >"$T/out" && cp "$T/out" "$FILE.tmp.$$" && mv "$FILE.tmp.$$" "$FILE"
 }
 
 if [ "$MODE" = write ]; then write; fi

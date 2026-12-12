@@ -14,13 +14,19 @@ FRAME="$HERE/../issues.md"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
-contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/issue-register-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 
-run() { OUT="$(bash "$TOOL" "$@" 2>&1)"; RC=$?; }
+run() {
+  OUT="$(bash "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
 last_line() { printf '%s\n' "$OUT" | tail -n 1; }
 
 # expect <label> <rc> [substring]: asserts the last run's exit code and, optionally, a substring.
@@ -43,12 +49,16 @@ reg() {
     printf '%s\n' "$4"
     printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n%s\n\n' "$3"
     printf '## Used ids\n\nIds at or below `%s` have been used and are never\nreused.\n' "$2"
-  } > "$1"
+  } >"$1"
 }
 
 echo "issue-register.test.sh"
 
-[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1"; exit 1; }
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1"
+  exit 1
+}
 
 # The shipped empty frame is clean.
 cp "$FRAME" "$W/frame.md"
@@ -57,18 +67,25 @@ expect "clean frame" 0 "VERDICT: verified"
 [ "$(last_line)" = "VERDICT: verified" ] && pass "clean frame: verdict is last line" || fail "clean frame: verdict last ($OUT)"
 
 # Default mode is --check and default path is issues.md in the current directory.
-OUT="$(cd "$W" && cp frame.md issues.md && bash "$TOOL" 2>&1)"; RC=$?
+OUT="$(cd "$W" && cp frame.md issues.md && bash "$TOOL" 2>&1)"
+RC=$?
 expect "default args" 0
 
 # Two entries, in order, table and footer right.
-E2="$(entry R-09 "nine" high open; entry R-10 "ten" low fixed)"
+E2="$(
+  entry R-09 "nine" high open
+  entry R-10 "ten" low fixed
+)"
 reg "$W/ok.md" 10 "| R-09 | nine | high |
 | R-10 | ten | low |" "$E2"
 run "$W/ok.md"
 expect "two entries in order (numeric 9 before 10)" 0 "VERDICT: verified"
 
 # Entries in the wrong order (severity).
-E="$(entry R-01 "one" low open; entry R-02 "two" high open)"
+E="$(
+  entry R-01 "one" low open
+  entry R-02 "two" high open
+)"
 reg "$W/order.md" 2 "| R-01 | one | low |
 | R-02 | two | high |" "$E"
 run --check "$W/order.md"
@@ -76,14 +93,20 @@ expect "wrong severity order" 1 "order"
 [ "$(last_line)" = "VERDICT: finding" ] && pass "wrong order: verdict line" || fail "wrong order: verdict ($OUT)"
 
 # Same severity, ids descending.
-E="$(entry R-10 "ten" high open; entry R-09 "nine" high open)"
+E="$(
+  entry R-10 "ten" high open
+  entry R-09 "nine" high open
+)"
 reg "$W/order2.md" 10 "| R-10 | ten | high |
 | R-09 | nine | high |" "$E"
 run --check "$W/order2.md"
 expect "wrong id order" 1 "order"
 
 # Summary row missing.
-E="$(entry R-01 "one" high open; entry R-02 "two" low open)"
+E="$(
+  entry R-01 "one" high open
+  entry R-02 "two" low open
+)"
 reg "$W/missing.md" 2 "| R-01 | one | high |" "$E"
 run --check "$W/missing.md"
 expect "table row missing" 1 "R-02"
@@ -106,7 +129,10 @@ run --check "$W/ph.md"
 expect "placeholder with entries" 1
 
 # Duplicate id.
-E="$(entry R-01 "one" high open; entry R-01 "again" high open)"
+E="$(
+  entry R-01 "one" high open
+  entry R-01 "again" high open
+)"
 reg "$W/dup.md" 1 "| R-01 | one | high |
 | R-01 | again | high |" "$E"
 run --check "$W/dup.md"
@@ -125,13 +151,16 @@ run --check "$W/sev.md"
 expect "bad severity word" 1 "severity"
 
 # Missing State field.
-printf '## R-01 - one\n\n**Severity:** high\n\n**What it is.** x\n' > "$W/body.txt"
+printf '## R-01 - one\n\n**Severity:** high\n\n**What it is.** x\n' >"$W/body.txt"
 reg "$W/nostate.md" 1 "| R-01 | one | high |" "$(cat "$W/body.txt")"
 run --check "$W/nostate.md"
 expect "missing state" 1 "State"
 
 # Footer too low.
-E="$(entry R-01 "one" high open; entry R-05 "five" low open)"
+E="$(
+  entry R-01 "one" high open
+  entry R-05 "five" low open
+)"
 reg "$W/low.md" 3 "| R-01 | one | high |
 | R-05 | five | low |" "$E"
 run --check "$W/low.md"
@@ -144,7 +173,7 @@ run --check "$W/fill.md"
 expect "footer placeholder with entries" 1 "Used ids"
 
 # Footer line missing.
-grep -v 'Ids at or below' "$W/ok.md" > "$W/nofoot.md"
+grep -v 'Ids at or below' "$W/ok.md" >"$W/nofoot.md"
 run --check "$W/nofoot.md"
 expect "footer missing" 1 "Used ids"
 
@@ -154,7 +183,7 @@ expect "footer missing" 1 "Used ids"
   printf '```markdown\n## R-77 - fenced\n\n**Severity:** bogus\n**State:** nonsense\n```\n\n'
   printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n| - | - | - |\n\n'
   printf '## Used ids\n\nIds at or below `0` have been used.\n'
-} > "$W/fence.md"
+} >"$W/fence.md"
 run --check "$W/fence.md"
 expect "fenced heading ignored" 0
 
@@ -166,12 +195,15 @@ expect "fenced heading ignored" 0
   entry R-02 "two" low open | sed 's/^## /### /'
   printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n| R-01 | one | high |\n| R-02 | two | low |\n\n'
   printf '## Used ids\n\nIds at or below `2` have been used.\n'
-} > "$W/band.md"
+} >"$W/band.md"
 run --check "$W/band.md"
 expect "banded register" 0
 
 # --write fixes the table and the footer, then --check passes.
-E="$(entry R-01 "one" high open; entry R-03 "three" low open)"
+E="$(
+  entry R-01 "one" high open
+  entry R-03 "three" low open
+)"
 reg "$W/w.md" '<<FILL: x>>' "| R-99 | stale | low |" "$E"
 run --check "$W/w.md"
 expect "before write" 1
@@ -190,7 +222,10 @@ run --write "$W/nolower.md"
 contains "$(cat "$W/nolower.md")" 'at or below `40`' && pass "write: footer not lowered" || fail "write: footer not lowered"
 
 # --write does not reorder entries; the check then reports the order.
-E="$(entry R-01 "one" low open; entry R-02 "two" high open)"
+E="$(
+  entry R-01 "one" low open
+  entry R-02 "two" high open
+)"
 reg "$W/wo.md" 0 "" "$E"
 run --write "$W/wo.md"
 expect "write leaves order" 1 "order"
@@ -204,7 +239,7 @@ contains "$first" "R-01" && pass "write: entries not reordered" || fail "write: 
   entry X-02 "two" low open
   printf '## Summary\n\n| ID | Title | Severity | Fix locus |\n|----|-------|----------|-----------|\n| X-01 | old | high | alpha |\n\n'
   printf '## Used ids\n\nIds at or below `2` have been used.\n'
-} > "$W/col.md"
+} >"$W/col.md"
 run --write "$W/col.md"
 expect "write extra column" 0
 contains "$(cat "$W/col.md")" '| X-01 | one | high | alpha |' && pass "extra column value kept" || fail "extra column value kept"
@@ -214,7 +249,7 @@ contains "$(cat "$W/col.md")" '| X-02 | two | low |  |' && pass "new id gets bla
 {
   printf '# Known issues\n\n## Summary\n\n| ID | Title | Severity | Fix locus |\n|----|-------|----------|-----------|\n| X-01 | gone | high | a |\n\n'
   printf '## Used ids\n\nIds at or below `1` have been used.\n'
-} > "$W/empty.md"
+} >"$W/empty.md"
 run --write "$W/empty.md"
 expect "write empty" 0
 contains "$(cat "$W/empty.md")" '| - | - | - | - |' && pass "placeholder has 4 dashes" || fail "placeholder dashes"
@@ -228,5 +263,10 @@ run -h
 expect "help" 0 "Usage"
 
 echo ""
-if [ "$FAILS" -eq 0 ]; then echo "PASS (issue-register.test.sh)"; exit 0
-else echo "FAIL: $FAILS check(s) (issue-register.test.sh)"; exit 1; fi
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (issue-register.test.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (issue-register.test.sh)"
+  exit 1
+fi

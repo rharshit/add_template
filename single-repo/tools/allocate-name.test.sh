@@ -11,21 +11,31 @@ TOOL="$HERE/allocate-name.sh"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/allocate-name-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
 export TOOL_STATE_DIR="$W/state"
 
-run() { OUT="$(bash "$TOOL" "$@" 2>&1)"; RC=$?; }
+run() {
+  OUT="$(bash "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
 check() { # check <label> <expected-out> <expected-rc>
   if [ "$OUT" = "$2" ] && [ "$RC" -eq "$3" ]; then pass "$1"; else fail "$1 (rc=$RC out=$OUT)"; fi
 }
 
 echo "allocate-name.test.sh"
 
-[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1 check(s)"; exit 1; }
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1 check(s)"
+  exit 1
+}
 
 run -h
 [ "$RC" -eq 0 ] && pass "-h exits 0" || fail "-h exits 0 (rc=$RC)"
@@ -64,12 +74,14 @@ run seq1 --floor
 
 # Outside a git repo with TOOL_STATE_DIR unset: exit 2.
 mkdir "$W/plain"
-OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" seq1 2>&1)"; RC=$?
+OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" seq1 2>&1)"
+RC=$?
 [ "$RC" -eq 2 ] && pass "outside git repo: exit 2" || fail "outside git repo: exit 2 (rc=$RC out=$OUT)"
 
 # Inside a git repo, the state lives under the common git dir.
 git -c core.hooksPath=/dev/null init -q -b main "$W/repo"
-OUT="$(cd "$W/repo" && env -u TOOL_STATE_DIR bash "$TOOL" seq1 2>&1)"; RC=$?
+OUT="$(cd "$W/repo" && env -u TOOL_STATE_DIR bash "$TOOL" seq1 2>&1)"
+RC=$?
 if [ "$OUT" = "1" ] && [ -f "$W/repo/.git/tool-state/allocations/seq1" ]; then
   pass "default state under common git dir"
 else fail "default state under common git dir (rc=$RC out=$OUT)"; fi
@@ -78,7 +90,7 @@ else fail "default state under common git dir (rc=$RC out=$OUT)"; fi
 mkdir "$W/out"
 i=0
 while [ "$i" -lt 10 ]; do
-  ( bash "$TOOL" race > "$W/out/$i" 2>&1 ) &
+  (bash "$TOOL" race >"$W/out/$i" 2>&1) &
   i=$((i + 1))
 done
 wait
@@ -87,5 +99,9 @@ GOT="$(cat "$W"/out/* | sort -n | tr '\n' ' ')"
   || fail "10 racing allocations (got: $GOT)"
 [ ! -d "$TOOL_STATE_DIR/allocations/race.lock" ] && pass "lock released" || fail "lock released"
 
-if [ "$FAILS" -eq 0 ]; then echo "PASS (allocate-name.test.sh)"; exit 0; fi
-echo "FAIL: $FAILS check(s) (allocate-name.test.sh)"; exit 1
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (allocate-name.test.sh)"
+  exit 0
+fi
+echo "FAIL: $FAILS check(s) (allocate-name.test.sh)"
+exit 1

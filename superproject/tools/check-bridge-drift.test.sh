@@ -14,38 +14,54 @@ TOOL="$HERE/check-bridge-drift.sh"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
-contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/bridge-drift-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
 
 R="$W/root"
-run() { OUT="$(cd "$R" && bash "$TOOL" "$@" 2>&1)"; RC=$?; }
+run() {
+  OUT="$(cd "$R" && bash "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
 last() { printf '%s\n' "$OUT" | tail -1; }
 
 # bridge <product> <file> <rule names...>: write a file with a Workspace rules section.
 bridge() {
-  local p="$1" f="$2"; shift 2
+  local p="$1" f="$2"
+  shift 2
   mkdir -p "$R/$p"
   {
     printf '# %s\n\nIntro.\n\n## Workspace rules\n\n' "$f"
     for r in "$@"; do printf -- '- [`%s`](../.cursor/rules/%s) - one line\n' "$r" "$r"; done
     printf '\n## Commands\n\nSee 99-after-section.mdc is not in the section.\n'
-  } > "$R/$p/$f"
+  } >"$R/$p/$f"
 }
-both() { local p="$1"; shift; bridge "$p" CLAUDE.md "$@"; bridge "$p" AGENTS.md "$@"; }
+both() {
+  local p="$1"
+  shift
+  bridge "$p" CLAUDE.md "$@"
+  bridge "$p" AGENTS.md "$@"
+}
 
 echo "check-bridge-drift.test.sh"
 
-[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1"; exit 1; }
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1"
+  exit 1
+}
 
 mkdir -p "$R/.cursor/rules"
 git -c core.hooksPath=/dev/null init -q -b main "$R"
-printf -- '---\ndescription: a\nalwaysApply: true\n---\n# a\n' > "$R/.cursor/rules/00-a.mdc"
-printf -- '---\ndescription: b\nalwaysApply: false\n---\n# b\n' > "$R/.cursor/rules/01-b.mdc"
-printf -- '---\ndescription: c\nalwaysApply: true\n---\n# c\n' > "$R/.cursor/rules/02-c.mdc"
+printf -- '---\ndescription: a\nalwaysApply: true\n---\n# a\n' >"$R/.cursor/rules/00-a.mdc"
+printf -- '---\ndescription: b\nalwaysApply: false\n---\n# b\n' >"$R/.cursor/rules/01-b.mdc"
+printf -- '---\ndescription: c\nalwaysApply: true\n---\n# c\n' >"$R/.cursor/rules/02-c.mdc"
 
 # No products.
 run
@@ -53,7 +69,8 @@ run
 [ "$(last)" = "VERDICT: verified" ] && pass "no products: verdict verified" || fail "no products verdict ($(last))"
 
 # A directory with only one of the two files is not a product.
-mkdir -p "$R/half"; printf '# x\n' > "$R/half/CLAUDE.md"
+mkdir -p "$R/half"
+printf '# x\n' >"$R/half/CLAUDE.md"
 run
 contains "$OUT" "no products" && pass "dir with only CLAUDE.md is not a product" || fail "half product ($OUT)"
 
@@ -92,7 +109,7 @@ run
 both prod-one 00-a.mdc 02-c.mdc
 
 # A file with no Workspace rules section lists nothing.
-printf '# no section\n' > "$R/prod-one/AGENTS.md"
+printf '# no section\n' >"$R/prod-one/AGENTS.md"
 run
 { [ "$RC" -eq 1 ] && contains "$OUT" "prod-one"; } && pass "missing section: finding" || fail "missing section (rc=$RC out=$OUT)"
 both prod-one 00-a.mdc 02-c.mdc
@@ -104,11 +121,19 @@ run
 # Usage and environment errors.
 run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option (rc=$RC)"
-mkdir "$W/plain"; OUT="$(cd "$W/plain" && bash "$TOOL" 2>&1)"; RC=$?
+mkdir "$W/plain"
+OUT="$(cd "$W/plain" && bash "$TOOL" 2>&1)"
+RC=$?
 { [ "$RC" -eq 2 ] && [ "$(last)" = "VERDICT: could not check" ]; } && pass "not a repo: exit 2" || fail "not a repo (rc=$RC out=$OUT)"
-OUT="$(bash "$TOOL" --help 2>&1)"; RC=$?
+OUT="$(bash "$TOOL" --help 2>&1)"
+RC=$?
 { [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"
 
 echo ""
-if [ "$FAILS" -eq 0 ]; then echo "PASS (check-bridge-drift.test.sh)"; exit 0
-else echo "FAIL: $FAILS check(s) (check-bridge-drift.test.sh)"; exit 1; fi
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (check-bridge-drift.test.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (check-bridge-drift.test.sh)"
+  exit 1
+fi

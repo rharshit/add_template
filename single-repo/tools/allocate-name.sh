@@ -30,23 +30,37 @@
 
 set -uo pipefail
 
-die() { printf 'allocate-name: %s\n' "$1" >&2; exit 2; }
+die() {
+  printf 'allocate-name: %s\n' "$1" >&2
+  exit 2
+}
 
 SEQ="" PREFIX="" WIDTH="" FLOOR="" PEEK=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) sed -n '3,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//; s/^#$//'; exit 0 ;;
-    --prefix|--width|--floor)
+    -h | --help)
+      sed -n '3,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//; s/^#$//'
+      exit 0
+      ;;
+    --prefix | --width | --floor)
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --prefix) PREFIX="$2" ;;
         --width) WIDTH="$2" ;;
         --floor) FLOOR="$2" ;;
       esac
-      shift 2 ;;
-    --peek) PEEK=1; shift ;;
+      shift 2
+      ;;
+    --peek)
+      PEEK=1
+      shift
+      ;;
     -*) die "unknown option: $1" ;;
-    *) [ -z "$SEQ" ] || die "unexpected argument: $1"; SEQ="$1"; shift ;;
+    *)
+      [ -z "$SEQ" ] || die "unexpected argument: $1"
+      SEQ="$1"
+      shift
+      ;;
   esac
 done
 
@@ -69,7 +83,8 @@ LOCK="$COUNTER.lock"
 
 # format <number> -> prefix + (optionally zero-padded) number.
 format() {
-  if [ -n "$WIDTH" ]; then printf '%s%0*d\n' "$PREFIX" "$WIDTH" "$1"
+  if [ -n "$WIDTH" ]; then
+    printf '%s%0*d\n' "$PREFIX" "$WIDTH" "$1"
   else printf '%s%d\n' "$PREFIX" "$1"; fi
 }
 
@@ -88,7 +103,7 @@ take_lock() {
     [ "$tries" -lt 3000 ] || die "could not take lock $LOCK"
     sleep 0.02 2>/dev/null || sleep 1
   done
-  printf '%s\n' "$$" > "$LOCK/pid"
+  printf '%s\n' "$$" >"$LOCK/pid"
 }
 release_lock() { rm -rf "$LOCK"; }
 
@@ -98,14 +113,14 @@ trap release_lock EXIT INT TERM
 CUR=0
 if [ -f "$COUNTER" ]; then
   CUR="$(cat "$COUNTER" 2>/dev/null)"
-  case "$CUR" in ''|*[!0-9]*) CUR=0 ;; esac
+  case "$CUR" in '' | *[!0-9]*) CUR=0 ;; esac
 fi
 BASE=$((10#$CUR))
 if [ -n "$FLOOR" ] && [ $((10#$FLOOR)) -gt "$BASE" ]; then BASE=$((10#$FLOOR)); fi
 NEXT=$((BASE + 1))
 
 if [ "$PEEK" -eq 0 ]; then
-  printf '%s\n' "$NEXT" > "$COUNTER.tmp.$$" && mv "$COUNTER.tmp.$$" "$COUNTER" \
+  printf '%s\n' "$NEXT" >"$COUNTER.tmp.$$" && mv "$COUNTER.tmp.$$" "$COUNTER" \
     || die "cannot write $COUNTER"
 fi
 format "$NEXT"

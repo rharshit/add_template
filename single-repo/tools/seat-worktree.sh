@@ -27,11 +27,17 @@ set -uo pipefail
 
 usage() { sed -n '2,/^# Exit codes/p' "$0" | sed 's/^# \{0,1\}//'; }
 
-die_usage() { echo "$1" >&2; exit 2; }
+die_usage() {
+  echo "$1" >&2
+  exit 2
+}
 
 CMD="${1:-}"
 case "$CMD" in
-  -h | --help) usage; exit 0 ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
   "") die_usage "no subcommand (create | remove | list); see --help" ;;
   create | remove | list) shift ;;
   *) die_usage "unknown subcommand: $CMD" ;;
@@ -62,10 +68,17 @@ fi
 BASE="HEAD" ABANDON=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --base) [ "$CMD" = "create" ] || die_usage "--base only applies to create"
-      [ $# -ge 2 ] || die_usage "--base needs a ref"; BASE="$2"; shift 2 ;;
-    --abandon) [ "$CMD" = "remove" ] || die_usage "--abandon only applies to remove"
-      ABANDON=1; shift ;;
+    --base)
+      [ "$CMD" = "create" ] || die_usage "--base only applies to create"
+      [ $# -ge 2 ] || die_usage "--base needs a ref"
+      BASE="$2"
+      shift 2
+      ;;
+    --abandon)
+      [ "$CMD" = "remove" ] || die_usage "--abandon only applies to remove"
+      ABANDON=1
+      shift
+      ;;
     *) die_usage "unknown option: $1" ;;
   esac
 done
@@ -75,13 +88,16 @@ TREE="$(dirname "$MAIN")/$(basename "$MAIN")-$NAME"
 
 if [ "$CMD" = "create" ]; then
   if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-    echo "refused: branch $BRANCH already exists" >&2; exit 1
+    echo "refused: branch $BRANCH already exists" >&2
+    exit 1
   fi
   if [ -e "$TREE" ]; then
-    echo "refused: $TREE already exists" >&2; exit 1
+    echo "refused: $TREE already exists" >&2
+    exit 1
   fi
   if ! git -C "$MAIN" worktree add "$TREE" -b "$BRANCH" "$BASE" >/dev/null 2>&1; then
-    echo "git worktree add failed (is '$BASE' a valid ref?)" >&2; exit 1
+    echo "git worktree add failed (is '$BASE' a valid ref?)" >&2
+    exit 1
   fi
   echo "$TREE"
   exit 0
@@ -89,7 +105,8 @@ fi
 
 # --- remove ---
 if ! git -C "$MAIN" worktree list --porcelain | grep -Fxq "worktree $TREE"; then
-  echo "refused: no worktree at $TREE" >&2; exit 1
+  echo "refused: no worktree at $TREE" >&2
+  exit 1
 fi
 if [ -n "$(git -C "$TREE" status --porcelain 2>/dev/null)" ]; then
   echo "refused: $TREE has uncommitted or untracked changes; commit or discard them by path first" >&2
@@ -104,7 +121,8 @@ if [ "$MERGED" -eq 0 ] && [ "$ABANDON" -eq 0 ]; then
 fi
 
 if ! git -C "$MAIN" worktree remove "$TREE"; then
-  echo "git worktree remove failed; nothing forced" >&2; exit 1
+  echo "git worktree remove failed; nothing forced" >&2
+  exit 1
 fi
 echo "removed worktree $TREE"
 if [ "$MERGED" -eq 1 ]; then

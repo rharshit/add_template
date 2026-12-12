@@ -11,8 +11,11 @@ TOOL="$HERE/resource-lock.sh"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
-contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/resource-lock-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
@@ -23,8 +26,9 @@ export TOOL_STATE_DIR="$W/state"
 # time the next call looks, so pin acquire to this (live) script unless a test passes its own --pid.
 run() {
   local extra=()
-  if [ "${1:-}" = acquire ]; then case " $* " in *" --pid "*) ;; *) extra=(--pid "$$") ;; esac; fi
-  OUT="$(bash "$TOOL" "$@" ${extra[@]+"${extra[@]}"} 2>&1)"; RC=$?
+  if [ "${1:-}" = acquire ]; then case " $* " in *" --pid "*) ;; *) extra=(--pid "$$") ;; esac fi
+  OUT="$(bash "$TOOL" "$@" ${extra[@]+"${extra[@]}"} 2>&1)"
+  RC=$?
 }
 rc_is() { # rc_is <label> <expected-rc>
   if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1 (rc=$RC out=$OUT)"; fi
@@ -32,39 +36,64 @@ rc_is() { # rc_is <label> <expected-rc>
 
 echo "resource-lock.test.sh"
 
-[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1 check(s)"; exit 1; }
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1 check(s)"
+  exit 1
+}
 
-run -h;                                      rc_is "-h exits 0" 0
-run;                                         rc_is "no command: exit 2" 2
-run frobnicate db --for a;                   rc_is "unknown command: exit 2" 2
-run acquire db;                              rc_is "acquire without --for: exit 2" 2
-run acquire --for a;                         rc_is "acquire without name: exit 2" 2
-run acquire 'bad name' --for a;              rc_is "bad name: exit 2" 2
-run acquire db --for a --bogus;              rc_is "unknown option: exit 2" 2
-run acquire db --for a --wait x;             rc_is "non-numeric wait: exit 2" 2
-run release db;                              rc_is "release without --for: exit 2" 2
-run status;                                  rc_is "status without name: exit 2" 2
+run -h
+rc_is "-h exits 0" 0
+run
+rc_is "no command: exit 2" 2
+run frobnicate db --for a
+rc_is "unknown command: exit 2" 2
+run acquire db
+rc_is "acquire without --for: exit 2" 2
+run acquire --for a
+rc_is "acquire without name: exit 2" 2
+run acquire 'bad name' --for a
+rc_is "bad name: exit 2" 2
+run acquire db --for a --bogus
+rc_is "unknown option: exit 2" 2
+run acquire db --for a --wait x
+rc_is "non-numeric wait: exit 2" 2
+run release db
+rc_is "release without --for: exit 2" 2
+run status
+rc_is "status without name: exit 2" 2
 
 mkdir "$W/plain"
-OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" status db 2>&1)"; RC=$?
+OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" status db 2>&1)"
+RC=$?
 rc_is "outside git repo: exit 2" 2
 
 # Free, then held.
-run status db;                               rc_is "status of a free lock: exit 0" 0
-run acquire db --for alice;                  rc_is "acquire a free lock: exit 0" 0
-run status db;                               rc_is "status of a held lock: exit 1" 1
+run status db
+rc_is "status of a free lock: exit 0" 0
+run acquire db --for alice
+rc_is "acquire a free lock: exit 0" 0
+run status db
+rc_is "status of a held lock: exit 1" 1
 contains "$OUT" "alice" && pass "status names the holder" || fail "status names the holder ($OUT)"
 contains "$OUT" "host=" && pass "status shows the host" || fail "status shows the host ($OUT)"
 contains "$(cat "$TOOL_STATE_DIR"/resource-locks/db/held/meta)" "heartbeat=" \
   && pass "meta records a heartbeat" || fail "meta records a heartbeat"
 
-run acquire db --for bob;                    rc_is "second owner refused: exit 1" 1
-run release db --for bob;                    rc_is "release by wrong owner: exit 1" 1
-run status db;                               rc_is "wrong-owner release left it held" 1
-run release db --for alice;                  rc_is "release by holder: exit 0" 0
-run status db;                               rc_is "status after release: exit 0" 0
-run release db --for alice;                  rc_is "release when not held: exit 1" 1
-run acquire db --for bob;                    rc_is "acquire after release: exit 0" 0
+run acquire db --for bob
+rc_is "second owner refused: exit 1" 1
+run release db --for bob
+rc_is "release by wrong owner: exit 1" 1
+run status db
+rc_is "wrong-owner release left it held" 1
+run release db --for alice
+rc_is "release by holder: exit 0" 0
+run status db
+rc_is "status after release: exit 0" 0
+run release db --for alice
+rc_is "release when not held: exit 1" 1
+run acquire db --for bob
+rc_is "acquire after release: exit 0" 0
 run release db --for bob
 
 # A failed try leaves no ticket behind.
@@ -75,8 +104,11 @@ n="$(find "$TOOL_STATE_DIR/resource-locks/db/queue" -type f 2>/dev/null | wc -l 
 run release db --for alice
 
 # A dead holder is reclaimed by the next acquirer.
-sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null
-run acquire db --for ghost --pid "$DEAD";    rc_is "acquire recording a dead pid: exit 0" 0
+sleep 0 &
+DEAD=$!
+wait "$DEAD" 2>/dev/null
+run acquire db --for ghost --pid "$DEAD"
+rc_is "acquire recording a dead pid: exit 0" 0
 run acquire db --for bob
 rc_is "dead holder reclaimed: exit 0" 0
 contains "$OUT" "reclaimed" && pass "reclaim is announced" || fail "reclaim is announced ($OUT)"
@@ -95,14 +127,22 @@ run release db --for alice
 
 # FIFO: alice holds; bob then carol queue (in that order); on release bob is served first.
 run acquire db --for alice
-( bash "$TOOL" acquire db --for bob --pid "$$" --wait 20 > "$W/bob.out" 2>&1; echo "$?" > "$W/bob.rc"
-  date +%s.%N > "$W/bob.t" 2>/dev/null; bash "$TOOL" status db > "$W/bob.status" 2>&1
-  sleep 1; bash "$TOOL" release db --for bob >/dev/null 2>&1 ) &
+(
+  bash "$TOOL" acquire db --for bob --pid "$$" --wait 20 >"$W/bob.out" 2>&1
+  echo "$?" >"$W/bob.rc"
+  date +%s.%N >"$W/bob.t" 2>/dev/null
+  bash "$TOOL" status db >"$W/bob.status" 2>&1
+  sleep 1
+  bash "$TOOL" release db --for bob >/dev/null 2>&1
+) &
 BOBPID=$!
 sleep 1
-( bash "$TOOL" acquire db --for carol --pid "$$" --wait 20 > "$W/carol.out" 2>&1; echo "$?" > "$W/carol.rc"
-  bash "$TOOL" status db > "$W/carol.status" 2>&1
-  bash "$TOOL" release db --for carol >/dev/null 2>&1 ) &
+(
+  bash "$TOOL" acquire db --for carol --pid "$$" --wait 20 >"$W/carol.out" 2>&1
+  echo "$?" >"$W/carol.rc"
+  bash "$TOOL" status db >"$W/carol.status" 2>&1
+  bash "$TOOL" release db --for carol >/dev/null 2>&1
+) &
 CAROLPID=$!
 sleep 1
 run status db
@@ -115,13 +155,17 @@ contains "$(cat "$W/bob.status")" "owner=bob" && pass "first ticket (bob) served
   || fail "first ticket served first ($(cat "$W/bob.status"))"
 contains "$(cat "$W/carol.status")" "owner=carol" && pass "second ticket (carol) served second" \
   || fail "second ticket served second ($(cat "$W/carol.status"))"
-run status db;                               rc_is "free after the queue drained" 0
+run status db
+rc_is "free after the queue drained" 0
 
 # A dead waiter's ticket is skipped.
 run acquire db --for alice
 mkdir -p "$TOOL_STATE_DIR/resource-locks/db/queue"
-printf 'owner=zed\npid=%s\nhost=%s\n' "$DEAD" "$(hostname)" > "$TOOL_STATE_DIR/resource-locks/db/queue/00000001.ticket"
-( bash "$TOOL" acquire db --for bob --pid "$$" --wait 20 > "$W/bob2.out" 2>&1; echo "$?" > "$W/bob2.rc" ) &
+printf 'owner=zed\npid=%s\nhost=%s\n' "$DEAD" "$(hostname)" >"$TOOL_STATE_DIR/resource-locks/db/queue/00000001.ticket"
+(
+  bash "$TOOL" acquire db --for bob --pid "$$" --wait 20 >"$W/bob2.out" 2>&1
+  echo "$?" >"$W/bob2.rc"
+) &
 B2=$!
 sleep 1
 run release db --for alice
@@ -133,7 +177,10 @@ run release db --for bob
 mkdir "$W/race"
 i=0
 while [ "$i" -lt 8 ]; do
-  ( bash "$TOOL" acquire racedb --for "o$i" --pid "$$" > /dev/null 2>&1; echo "$?" > "$W/race/$i" ) &
+  (
+    bash "$TOOL" acquire racedb --for "o$i" --pid "$$" >/dev/null 2>&1
+    echo "$?" >"$W/race/$i"
+  ) &
   i=$((i + 1))
 done
 wait
@@ -141,5 +188,9 @@ WINS="$(cat "$W"/race/* | grep -c '^0$')"
 [ "$WINS" = "1" ] && pass "8 racing tries: exactly one winner" || fail "8 racing tries: $WINS winners"
 [ ! -d "$TOOL_STATE_DIR/resource-locks/racedb/mutex" ] && pass "mutex released" || fail "mutex released"
 
-if [ "$FAILS" -eq 0 ]; then echo "PASS (resource-lock.test.sh)"; exit 0; fi
-echo "FAIL: $FAILS check(s) (resource-lock.test.sh)"; exit 1
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (resource-lock.test.sh)"
+  exit 0
+fi
+echo "FAIL: $FAILS check(s) (resource-lock.test.sh)"
+exit 1

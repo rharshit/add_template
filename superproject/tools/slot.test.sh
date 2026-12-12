@@ -11,8 +11,11 @@ TOOL="$HERE/slot.sh"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
-contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/slot-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
@@ -20,55 +23,86 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMM
 export TOOL_STATE_DIR="$W/state"
 # Pin the memory reading: a real one near the threshold makes every timing case flaky.
 export SLOT_FREE_MEM_PCT=99
-export SLOT_FREE_MEM_PCT=90          # plenty of memory unless a test lowers it
+export SLOT_FREE_MEM_PCT=90 # plenty of memory unless a test lowers it
 
-printf 'SLOTS=2\nMIN_FREE_MEM_PCT=30\nHEAVY_MIN_FREE_MEM_PCT=50\n' > "$W/slot.conf"
+printf 'SLOTS=2\nMIN_FREE_MEM_PCT=30\nHEAVY_MIN_FREE_MEM_PCT=50\n' >"$W/slot.conf"
 CONF="$W/slot.conf"
 
-run() { OUT="$(bash "$TOOL" "$@" 2>&1)"; RC=$?; }
+run() {
+  OUT="$(bash "$TOOL" "$@" 2>&1)"
+  RC=$?
+}
 rc_is() { if [ "$RC" -eq "$2" ]; then pass "$1"; else fail "$1 (rc=$RC out=$OUT)"; fi; }
 
 echo "slot.test.sh"
 
-[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1 check(s)"; exit 1; }
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1 check(s)"
+  exit 1
+}
 [ -f "$HERE/slot.conf" ] && pass "slot.conf ships beside the tool" || fail "slot.conf ships beside the tool"
 
-run -h;                                       rc_is "-h exits 0" 0
-run;                                          rc_is "no command: exit 2" 2
-run bogus;                                    rc_is "unknown command: exit 2" 2
-run run --bogus -- true;                      rc_is "unknown option: exit 2" 2
-run run --conf "$CONF";                       rc_is "run without a command: exit 2" 2
-run run --conf "$CONF" --wait x -- true;      rc_is "non-numeric wait: exit 2" 2
-run run --conf "$W/missing.conf" -- true;     rc_is "missing conf: exit 2" 2
+run -h
+rc_is "-h exits 0" 0
+run
+rc_is "no command: exit 2" 2
+run bogus
+rc_is "unknown command: exit 2" 2
+run run --bogus -- true
+rc_is "unknown option: exit 2" 2
+run run --conf "$CONF"
+rc_is "run without a command: exit 2" 2
+run run --conf "$CONF" --wait x -- true
+rc_is "non-numeric wait: exit 2" 2
+run run --conf "$W/missing.conf" -- true
+rc_is "missing conf: exit 2" 2
 mkdir "$W/plain"
-OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" run --conf "$CONF" -- true 2>&1)"; RC=$?
+OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" run --conf "$CONF" -- true 2>&1)"
+RC=$?
 rc_is "outside git repo: exit 2" 2
 
 # Exit status of the command is passed through.
-run run --conf "$CONF" -- sh -c 'exit 7';     rc_is "command exit status 7 returned" 7
-run run --conf "$CONF" -- sh -c 'echo hi';    rc_is "command success: exit 0" 0
+run run --conf "$CONF" -- sh -c 'exit 7'
+rc_is "command exit status 7 returned" 7
+run run --conf "$CONF" -- sh -c 'echo hi'
+rc_is "command success: exit 0" 0
 contains "$OUT" "hi" && pass "command output passes through" || fail "command output passes through ($OUT)"
 
 # Status: everything free after the runs; slots released.
-run status --conf "$CONF";                    rc_is "status exits 0" 0
+run status --conf "$CONF"
+rc_is "status exits 0" 0
 contains "$OUT" "slot-1: free" && contains "$OUT" "slot-2: free" && pass "slots released after the command" \
   || fail "slots released after the command ($OUT)"
 
+# held_count <n>: wait (up to 10 s) until n slots are held, so a case never races its setup.
+held_count() {
+  local i=0
+  while [ "$i" -lt 100 ]; do
+    [ "$(bash "$TOOL" status --conf "$CONF" 2>/dev/null | grep -c ': held')" -ge "$1" ] && return 0
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
 # Two normal runs fit SLOTS=2 at once.
-( bash "$TOOL" run --conf "$CONF" -- sleep 2 ) &
-( bash "$TOOL" run --conf "$CONF" -- sleep 2 ) &
-sleep 1
+(bash "$TOOL" run --conf "$CONF" -- sleep 4) &
+(bash "$TOOL" run --conf "$CONF" -- sleep 4) &
+held_count 2
 run status --conf "$CONF"
 if contains "$OUT" "slot-1: held" && contains "$OUT" "slot-2: held"; then pass "two normal runs hold both slots"; else fail "two normal runs hold both slots ($OUT)"; fi
-run run --conf "$CONF" --wait 0 -- true;      rc_is "third run with no free slot and no wait: exit 3" 3
+run run --conf "$CONF" --wait 0 -- true
+rc_is "third run with no free slot and no wait: exit 3" 3
 wait
 run status --conf "$CONF"
 contains "$OUT" "slot-1: free" && contains "$OUT" "slot-2: free" && pass "slots free after both finished" || fail "slots free after both finished ($OUT)"
 
 # Heavy waits while a normal run holds a slot, then runs.
-( bash "$TOOL" run --conf "$CONF" -- sleep 2 ) &
-sleep 1
-run run --conf "$CONF" --heavy --wait 1 -- true;  rc_is "heavy gives up while a slot is held: exit 3" 3
+(bash "$TOOL" run --conf "$CONF" -- sleep 4) &
+held_count 1
+run run --conf "$CONF" --heavy --wait 1 -- true
+rc_is "heavy gives up while a slot is held: exit 3" 3
 run status --conf "$CONF"
 contains "$OUT" "slot-2: free" && pass "heavy released what it took" || fail "heavy released what it took ($OUT)"
 run run --conf "$CONF" --heavy --wait 10 -- sh -c 'exit 5'
@@ -76,48 +110,64 @@ rc_is "heavy runs once the slot frees, returns command status" 5
 wait
 
 # Heavy holds every slot.
-( bash "$TOOL" run --conf "$CONF" --heavy -- sleep 2 ) &
-sleep 1
+(bash "$TOOL" run --conf "$CONF" --heavy -- sleep 4) &
+held_count 2
 run status --conf "$CONF"
 contains "$OUT" "slot-1: held" && contains "$OUT" "slot-2: held" && pass "heavy holds all slots" || fail "heavy holds all slots ($OUT)"
-run run --conf "$CONF" --wait 0 -- true;      rc_is "normal run refused while heavy runs: exit 3" 3
+run run --conf "$CONF" --wait 0 -- true
+rc_is "normal run refused while heavy runs: exit 3" 3
 wait
 
 # Memory gate.
-SLOT_FREE_MEM_PCT=10 run run --conf "$CONF" --wait 1 -- true; rc_is "low memory blocks a normal run: exit 3" 3
-SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --wait 1 -- true; rc_is "40 percent free passes the normal threshold" 0
-SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --heavy --wait 1 -- true; rc_is "40 percent free blocks heavy (needs 50): exit 3" 3
-SLOT_FREE_MEM_PCT=60 run run --conf "$CONF" --heavy --wait 1 -- true; rc_is "60 percent free passes heavy" 0
-printf 'SLOTS=1\nMIN_FREE_MEM_PCT=95\n' > "$W/hi.conf"
-run run --conf "$W/hi.conf" --wait 1 -- true; rc_is "conf threshold is honoured: exit 3" 3
-printf 'SLOTS=abc\n' > "$W/bad.conf"
-run run --conf "$W/bad.conf" -- true;         rc_is "non-numeric conf value: exit 2" 2
+SLOT_FREE_MEM_PCT=10 run run --conf "$CONF" --wait 1 -- true
+rc_is "low memory blocks a normal run: exit 3" 3
+SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --wait 1 -- true
+rc_is "40 percent free passes the normal threshold" 0
+SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --heavy --wait 1 -- true
+rc_is "40 percent free blocks heavy (needs 50): exit 3" 3
+SLOT_FREE_MEM_PCT=60 run run --conf "$CONF" --heavy --wait 1 -- true
+rc_is "60 percent free passes heavy" 0
+printf 'SLOTS=1\nMIN_FREE_MEM_PCT=95\n' >"$W/hi.conf"
+run run --conf "$W/hi.conf" --wait 1 -- true
+rc_is "conf threshold is honoured: exit 3" 3
+printf 'SLOTS=abc\n' >"$W/bad.conf"
+run run --conf "$W/bad.conf" -- true
+rc_is "non-numeric conf value: exit 2" 2
 
 # A slot held by a dead pid is reclaimed.
-sleep 0 & DEAD=$!; wait "$DEAD" 2>/dev/null
-printf 'SLOTS=1\n' > "$W/one.conf"
-mkdir -p "$TOOL_STATE_DIR/slots/slot-1"; printf 'pid=%s\n' "$DEAD" > "$TOOL_STATE_DIR/slots/slot-1/meta"
+sleep 0 &
+DEAD=$!
+wait "$DEAD" 2>/dev/null
+printf 'SLOTS=1\n' >"$W/one.conf"
+mkdir -p "$TOOL_STATE_DIR/slots/slot-1"
+printf 'pid=%s\n' "$DEAD" >"$TOOL_STATE_DIR/slots/slot-1/meta"
 run status --conf "$W/one.conf"
 contains "$OUT" "dead" && pass "status flags a dead holder" || fail "status flags a dead holder ($OUT)"
 run run --conf "$W/one.conf" --wait 0 -- sh -c 'exit 0'
 rc_is "dead holder's slot reclaimed" 0
 
 # A signal releases the slot.
-( bash "$TOOL" run --conf "$W/one.conf" -- sleep 30 ) & SP=$!
+(bash "$TOOL" run --conf "$W/one.conf" -- sleep 30) &
+SP=$!
 sleep 1
-kill -TERM "$SP" 2>/dev/null; wait "$SP" 2>/dev/null
+kill -TERM "$SP" 2>/dev/null
+wait "$SP" 2>/dev/null
 run status --conf "$W/one.conf"
 contains "$OUT" "slot-1: free" && pass "SIGTERM releases the slot" || fail "SIGTERM releases the slot ($OUT)"
 
 # Race: with one slot, 6 racers each do a read-modify-write that must never overlap.
-: > "$W/trace"
+: >"$W/trace"
 i=0
 while [ "$i" -lt 6 ]; do
-  ( bash "$TOOL" run --conf "$W/one.conf" --wait 60 -- sh -c "echo in >> '$W/trace'; sleep 0.2; echo out >> '$W/trace'" ) &
+  (bash "$TOOL" run --conf "$W/one.conf" --wait 60 -- sh -c "echo in >> '$W/trace'; sleep 0.2; echo out >> '$W/trace'") &
   i=$((i + 1))
 done
 wait
-if [ "$(tr -d '\n' < "$W/trace")" = "inoutinoutinoutinoutinoutinout" ]; then pass "one slot serialises 6 racers"; else fail "one slot serialises 6 racers ($(tr '\n' ' ' < "$W/trace"))"; fi
+if [ "$(tr -d '\n' <"$W/trace")" = "inoutinoutinoutinoutinoutinout" ]; then pass "one slot serialises 6 racers"; else fail "one slot serialises 6 racers ($(tr '\n' ' ' <"$W/trace"))"; fi
 
-if [ "$FAILS" -eq 0 ]; then echo "PASS (slot.test.sh)"; exit 0; fi
-echo "FAIL: $FAILS check(s) (slot.test.sh)"; exit 1
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (slot.test.sh)"
+  exit 0
+fi
+echo "FAIL: $FAILS check(s) (slot.test.sh)"
+exit 1

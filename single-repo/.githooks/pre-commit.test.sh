@@ -10,37 +10,67 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
 W="$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
 
 R="$W/r"
 git init -q -b main "$R" && mkdir "$R/.githooks" && cp "$HERE/pre-commit" "$R/.githooks/"
-printf 'seed\n' > "$R/seed.txt"; git -C "$R" add seed.txt; git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
+printf 'seed\n' >"$R/seed.txt"
+git -C "$R" add seed.txt
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
 
 # check <expect ok|refused> <label>: run the hook on what is staged, then unstage and clean up.
 check() {
-  (cd "$R" && bash .githooks/pre-commit >/dev/null 2>&1); rc=$?
+  (cd "$R" && bash .githooks/pre-commit >/dev/null 2>&1)
+  rc=$?
   if { [ "$1" = ok ] && [ "$rc" -eq 0 ]; } || { [ "$1" = refused ] && [ "$rc" -ne 0 ]; }; then pass "$2"; else fail "$2 (rc=$rc)"; fi
-  git -C "$R" reset -q; git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+  git -C "$R" reset -q
+  git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
 }
-stage() { printf '%b' "$2" > "$R/$1"; git -C "$R" add -- "$1"; }
+stage() {
+  printf '%b' "$2" >"$R/$1"
+  git -C "$R" add -- "$1"
+}
 
 echo "pre-commit.test.sh"
 KEY="AKIA""ABCDEFGHIJKLMNOP"
-stage ok.txt 'fine\n';                           check ok      "clean file accepted"
-stage s.txt "key = $KEY\n";                      check refused "secret refused"
-stage e.md "smile \360\237\230\200\n";           check refused "emoji refused"
-stage .env 'A=1\n';                              check refused "environment file refused"
-stage t.txt 'trailing \n';                       check refused "trailing whitespace refused"
-stage n.txt 'no final newline';                  check refused "missing final newline refused"
-stage d.md '# T\n\n```\ncode\n```\n';            check refused "untagged code fence refused"
-stage c.txt '<<<<<<< ours\nx\n';                 check refused "conflict marker refused"
-mkdir -p "$R/.cursor/ledger"; stage .cursor/ledger/x.md 'x\n'; check refused "ledger file refused"
-stage b.txt "key = $KEY\n"; printf 'clean\n' > "$R/b.txt"; check refused "staged blob scanned, not the tree copy"
-git -C "$R" checkout -q --detach; stage dh.txt 'x\n'; check refused "detached HEAD refused"; git -C "$R" checkout -q main
+stage ok.txt 'fine\n'
+check ok "clean file accepted"
+stage s.txt "key = $KEY\n"
+check refused "secret refused"
+stage e.md "smile \360\237\230\200\n"
+check refused "emoji refused"
+stage .env 'A=1\n'
+check refused "environment file refused"
+stage t.txt 'trailing \n'
+check refused "trailing whitespace refused"
+stage n.txt 'no final newline'
+check refused "missing final newline refused"
+stage d.md '# T\n\n```\ncode\n```\n'
+check refused "untagged code fence refused"
+stage c.txt '<<<<<<< ours\nx\n'
+check refused "conflict marker refused"
+mkdir -p "$R/.cursor/ledger"
+stage .cursor/ledger/x.md 'x\n'
+check refused "ledger file refused"
+stage b.txt "key = $KEY\n"
+printf 'clean\n' >"$R/b.txt"
+check refused "staged blob scanned, not the tree copy"
+git -C "$R" checkout -q --detach
+stage dh.txt 'x\n'
+check refused "detached HEAD refused"
+git -C "$R" checkout -q main
 
 echo ""
-if [ "$FAILS" -eq 0 ]; then echo "PASS (pre-commit.test.sh)"; exit 0
-else echo "FAIL: $FAILS check(s) (pre-commit.test.sh)"; exit 1; fi
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (pre-commit.test.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (pre-commit.test.sh)"
+  exit 1
+fi
