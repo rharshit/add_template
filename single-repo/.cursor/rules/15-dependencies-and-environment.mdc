@@ -90,6 +90,22 @@ infrastructure files (container, orchestration, CI) if they enumerate dependenci
 `SETUP.md` and `README.md` if setup changes, note it in `CODE_STYLE.md` if it establishes a new
 pattern, and **tell the user to refresh their local environment**.
 
+### Four checks after a dependency change
+
+1. **An absent include list usually means everything.** Many configurations scope by inclusion,
+   and one that names nothing includes all. After adding a dependency, probe a configuration that
+   does **not** mention it - a two-line use of a symbol that must not be visible there - to prove
+   the scoping you assume.
+2. **A version change invalidates compiled output whose sources did not move.** Build clean after
+   any manifest or lockfile change, and distrust an "unchanged" result most: a stale cache reports
+   the old version's behaviour.
+3. **Read what the new version produces at run time**, not only that it compiles. Generated
+   artefacts - a published schema, an API description, a serialised format - are contracts, and a
+   minor upgrade can change them.
+4. **Probe outside the shared tree.** Try an experimental dependency in a scratch worktree or a
+   copy. If it must be tried in place, add and remove it in one step and verify nothing was left
+   behind (no new tracked or untracked file, lockfile restored).
+
 ## Bootstrapping an uninitialized project
 
 A freshly-seeded project still carries `<<FILL: ...>>` values in its rules and docs, and no concrete
@@ -160,6 +176,7 @@ Rules:
 - [ ] The lockfile is updated and committed; CI uses the reproducible-install command
 - [ ] Unused dependencies removed from every group
 - [ ] The dependency was justified: maintenance, transitive weight, license, privileges
+- [ ] After the change: scoping probed where the dependency is not named, built clean, run-time output read, and nothing left behind by a probe
 - [ ] `SETUP.md` and `README.md` updated in the same change set if setup changed
 - [ ] The user was told to refresh their local environment
 - [ ] `SETUP.md` still goes from clean clone to passing tests, verification step included
