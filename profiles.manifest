@@ -1,0 +1,48 @@
+# profiles.manifest - which files belong to which opt-in profile.
+#
+# apply.sh copies every file of the chosen variant EXCEPT the paths listed here under a profile that
+# was not chosen with --with. A path is relative to the variant root; one ending in / names a
+# folder and everything under it. A listed path a variant does not carry is skipped. Paths under a
+# superproject's product-template/ are never filtered: each product chooses for itself.
+#
+# Profiles:
+#   interface      the project has a user interface
+#   service        the project runs a long-lived service
+#   artifacts      the project ships binaries, images or installers other machines run
+#   spec           the project keeps a behaviour specification
+#   multi-session  several sessions or people write to the project at once
+#
+# Format: <profile> <path>
+
+interface      .cursor/rules/20-ui-design.mdc
+interface      .cursor/rules/21-ui-layout.mdc
+interface      .cursor/rules/22-ui-accessibility-and-i18n.mdc
+interface      .cursor/rules/29-ui-spacing.mdc
+interface      DESIGN.md
+interface      LAYOUT.md
+interface      docs/agents/packs/interface.md
+
+service        .cursor/rules/24-service-health-and-version.mdc
+service        .cursor/rules/31-operations-and-reliability.mdc
+
+artifacts      .cursor/rules/26-multi-arch-and-multi-platform-builds.mdc
+artifacts      tools/multiarch-check.sh
+artifacts      tools/multiarch-check.test.sh
+
+spec           .cursor/rules/25-behaviour-spec.mdc
+spec           docs/spec/
+spec           docs/agents/packs/spec.md
+
+multi-session  .cursor/rules/08-roles-and-orchestration.mdc
+multi-session  .cursor/rules/09-multi-session-work.mdc
+multi-session  tools/ledger-claims.sh
+multi-session  tools/ledger-claims.test.sh
+multi-session  tools/seat-worktree.sh
+multi-session  tools/seat-worktree.test.sh
+multi-session  tools/slot.sh
+multi-session  tools/slot.test.sh
+multi-session  tools/resource-lock.sh
+multi-session  tools/resource-lock.test.sh
+multi-session  tools/allocate-name.sh
+multi-session  tools/allocate-name.test.sh
+multi-session  docs/work/
