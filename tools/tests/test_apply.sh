@@ -125,6 +125,28 @@ run_apply "$root" superproject env "CLAUDE_CLI=nope"
 contains "$OUT" "submodule" && pass "super: advises submodule steps" || fail "super: advises submodule steps"
 rm -rf "$root"
 
+# --- Case 8: stages only the files it copied, never the user's own untracked files ------------
+root="$(setup_project single-repo)"; init_git "$root"
+printf 'mine\n' > "$root/notes.txt"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+staged="$(git -C "$root" diff --cached --name-only)"
+if printf '%s\n' "$staged" | grep -qx 'notes.txt'; then fail "explicit: user's untracked file NOT staged"
+else pass "explicit: user's untracked file NOT staged"; fi
+contains "$staged" "issues.md" && pass "explicit: applied files staged" || fail "explicit: applied files staged"
+grep -q 'add -A' "$APPLY" && fail "explicit: apply.sh never runs git add -A" || pass "explicit: apply.sh never runs git add -A"
+rm -rf "$root"
+
+# --- Case 9: the ignore line follows the template folder's own name -------------------------
+root="$(mktemp -d "${TMPDIR:-/tmp}/apply-test.XXXXXX")"; mkdir -p "$root/my_starter"
+cp "$APPLY" "$root/my_starter/apply.sh"; cp -R "$TEMPLATE_ROOT/single-repo" "$root/my_starter/single-repo"
+init_git "$root"
+OUT="$(cd "$root/my_starter" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"; CODE=$?
+[ "$CODE" -eq 0 ] && pass "name: exit 0" || fail "name: exit 0 (out=$OUT)"
+grep -qxF "my_starter/" "$root/.gitignore" && pass "name: gitignore has my_starter/" || fail "name: gitignore has my_starter/"
+if git -C "$root" diff --cached --name-only | grep -q '^my_starter'; then fail "name: my_starter/ NOT staged"
+else pass "name: my_starter/ NOT staged"; fi
+rm -rf "$root"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_apply.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_apply.sh)"; exit 1; fi
