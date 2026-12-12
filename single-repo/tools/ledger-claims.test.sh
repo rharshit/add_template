@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+#
+# ledger-claims.test.sh - behavioural tests for tools/ledger-claims.sh.
+#
+# Run:  bash tools/ledger-claims.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOL="$HERE/ledger-claims.sh"
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+
+W="$(mktemp -d "${TMPDIR:-/tmp}/ledger-claims-test.XXXXXX")"
+trap 'rm -rf "$W"' EXIT
+
+R="$W/root"
+mkdir -p "$R/.cursor/ledger"
+run() { OUT="$(bash "$TOOL" --root "$R" "$@" 2>&1)"; RC=$?; }
+sha() { if command -v shasum >/dev/null 2>&1; then shasum; else sha1sum; fi; }
+lockdir() { printf '%s/.cursor/ledger/locks/file-%s' "$R" "$(printf '%s' "$1" | sha | cut -c1-16)"; }
+CLAIMS="$R/.cursor/ledger/claims.md"
+
+echo "ledger-claims.test.sh"
+
+[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1"; exit 1; }
+
+# --- take ---
+run --take src/a.ts --prompt p1
+[ "$RC" -eq 0 ] && pass "take: exit 0" || fail "take: exit 0 (rc=$RC out=$OUT)"
+L="$(lockdir src/a.ts)"
+[ -d "$L" ] && pass "take: lock dir at the sha1 key" || fail "take: lock dir at the sha1 key"
+M="$(cat "$L/meta" 2>/dev/null)"
+contains "$M" "path: src/a.ts" && contains "$M" "prompt: p1" && contains "$M" "state: editing" \
+  && contains "$M" "heartbeat: " && pass "take: meta fields" || fail "take: meta fields ($M)"
+
+run --take src/a.ts --prompt p2
+[ "$RC" -eq 1 ] && pass "take: held by another -> 1" || fail "take: held by another -> 1 (rc=$RC)"
+contains "$OUT" "p1" && pass "take: prints the holder" || fail "take: prints the holder ($OUT)"
+
+# Age the heartbeat, then a re-take by the owner refreshes it.
+sed 's/^heartbeat:.*/heartbeat: 1/' "$L/meta" > "$L/meta.tmp" && mv "$L/meta.tmp" "$L/meta"
+run --take src/a.ts --prompt p1
+HB="$(awk '/^heartbeat:/{print $2}' "$L/meta")"
+{ [ "$RC" -eq 0 ] && [ "$HB" -gt 1000 ]; } && pass "take: own lock refreshed, exit 0" || fail "take: own lock refreshed (rc=$RC hb=$HB)"
+
+# --- release ---
+run --release src/a.ts --prompt p2
+{ [ "$RC" -eq 1 ] && [ -d "$L" ]; } && pass "release: wrong owner refused" || fail "release: wrong owner refused (rc=$RC)"
+run --release src/a.ts --prompt p1
+{ [ "$RC" -eq 0 ] && [ ! -d "$L" ]; } && pass "release: owner removes lock" || fail "release: owner removes lock (rc=$RC)"
+run --release src/a.ts --prompt p1
+[ "$RC" -eq 1 ] && pass "release: not held -> 1" || fail "release: not held -> 1 (rc=$RC)"
+
+# --- beat ---
+run --take src/b.ts --prompt p1
+run --take src/c.ts --prompt p1
+run --take src/d.ts --prompt p2
+for f in src/b.ts src/c.ts src/d.ts; do
+  sed 's/^heartbeat:.*/heartbeat: 1/' "$(lockdir "$f")/meta" > "$W/m" && mv "$W/m" "$(lockdir "$f")/meta"
+done
+# Break c: remove its heartbeat line entirely.
+grep -v '^heartbeat:' "$(lockdir src/c.ts)/meta" > "$W/m" && mv "$W/m" "$(lockdir src/c.ts)/meta"
+run --beat p1
+[ "$RC" -eq 0 ] && pass "beat: exit 0" || fail "beat: exit 0 (rc=$RC out=$OUT)"
+hb() { awk '/^heartbeat:/{print $2}' "$(lockdir "$1")/meta"; }
+[ "$(hb src/b.ts)" -gt 1000 ] && pass "beat: own lock refreshed" || fail "beat: own lock refreshed"
+[ "$(hb src/c.ts)" -gt 1000 ] && pass "beat: missing heartbeat repaired" || fail "beat: missing heartbeat repaired"
+[ "$(hb src/d.ts)" = "1" ] && pass "beat: other prompt untouched" || fail "beat: other prompt untouched"
+contains "$(cat "$(lockdir src/b.ts)/meta")" "state: editing" && pass "beat: other fields kept" || fail "beat: other fields kept"
+
+# --- write / check ---
+run --write
+[ "$RC" -eq 0 ] && [ -f "$CLAIMS" ] && pass "write: creates claims.md" || fail "write: creates claims.md (rc=$RC out=$OUT)"
+C="$(cat "$CLAIMS")"
+contains "$C" "# File edit locks" && contains "$C" "## Claims" && pass "write: header text" || fail "write: header text"
+contains "$C" '`src/b.ts` -> [p1] state: editing' && contains "$C" '`src/d.ts` -> [p2] state: editing' \
+  && pass "write: one row per lock" || fail "write: one row per lock ($C)"
+LN_B="$(grep -n 'src/b.ts' "$CLAIMS" | cut -d: -f1)"; LN_D="$(grep -n 'src/d.ts' "$CLAIMS" | cut -d: -f1)"
+[ "$LN_B" -lt "$LN_D" ] && pass "write: sorted by path" || fail "write: sorted by path"
+[ ! -d "$R/.cursor/ledger/locks/registry" ] && pass "write: registry mutex released" || fail "write: registry mutex released"
+run --check
+[ "$RC" -eq 0 ] && pass "check: matches after write" || fail "check: matches after write (rc=$RC out=$OUT)"
+
+printf '%s\n' '- `hand/edit.ts` -> [x] state: editing' >> "$CLAIMS"
+run --check
+[ "$RC" -eq 1 ] && pass "check: hand edit detected" || fail "check: hand edit detected (rc=$RC)"
+contains "$OUT" "hand/edit.ts" && pass "check: prints the diff" || fail "check: prints the diff ($OUT)"
+
+# Combined: take + write in one call, then release + write.
+run --take src/e.ts --prompt p3 --write
+contains "$(cat "$CLAIMS")" "src/e.ts" && pass "combined: take then write" || fail "combined: take then write ($OUT)"
+run --release src/e.ts --prompt p3 --write
+contains "$(cat "$CLAIMS")" "src/e.ts" && fail "combined: release then write" || pass "combined: release then write"
+
+# Empty claims.
+for f in src/b.ts src/c.ts; do run --release "$f" --prompt p1; done
+run --release src/d.ts --prompt p2
+run --write
+contains "$(cat "$CLAIMS")" "none held" && pass "write: empty shows none held" || fail "write: empty shows none held"
+
+# Registry mutex cannot be taken -> 3 (a fresh heartbeat held by a live peer).
+mkdir -p "$R/.cursor/ledger/locks/registry"
+printf 'lock: registry\nprompt: peer\nheartbeat: %s\n' "$(date +%s)" > "$R/.cursor/ledger/locks/registry/meta"
+OUT="$(LEDGER_MUTEX_TRIES=2 bash "$TOOL" --root "$R" --write 2>&1)"; RC=$?
+[ "$RC" -eq 3 ] && pass "write: registry held -> 3" || fail "write: registry held -> 3 (rc=$RC)"
+# A stale registry (heartbeat far in the past) is reclaimed.
+printf 'lock: registry\nprompt: peer\nheartbeat: 1\n' > "$R/.cursor/ledger/locks/registry/meta"
+run --write
+[ "$RC" -eq 0 ] && pass "write: stale registry reclaimed" || fail "write: stale registry reclaimed (rc=$RC out=$OUT)"
+
+# Two concurrent takes of one path: exactly one wins.
+WINS=0
+for round in 1 2 3; do
+  P="race/$round.ts"
+  (bash "$TOOL" --root "$R" --take "$P" --prompt pa >/dev/null 2>&1; echo $? > "$W/ra") &
+  (bash "$TOOL" --root "$R" --take "$P" --prompt pb >/dev/null 2>&1; echo $? > "$W/rb") &
+  wait
+  ZEROS=0
+  [ "$(cat "$W/ra")" = "0" ] && ZEROS=$((ZEROS + 1))
+  [ "$(cat "$W/rb")" = "0" ] && ZEROS=$((ZEROS + 1))
+  [ "$ZEROS" -eq 1 ] && WINS=$((WINS + 1))
+done
+[ "$WINS" -eq 3 ] && pass "race: exactly one concurrent take wins (3 rounds)" || fail "race: exactly one winner ($WINS/3)"
+
+# --- usage errors ---
+run --bogus
+[ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
+run --take src/x.ts
+[ "$RC" -eq 2 ] && pass "take without --prompt: exit 2" || fail "take without --prompt: exit 2 (rc=$RC)"
+run
+[ "$RC" -eq 2 ] && pass "no subcommand: exit 2" || fail "no subcommand: exit 2 (rc=$RC)"
+OUT="$(bash "$TOOL" --root "$W/nonexistent" --write 2>&1)"; RC=$?
+[ "$RC" -eq 2 ] && pass "missing ledger root: exit 2" || fail "missing ledger root: exit 2 (rc=$RC)"
+OUT="$(bash "$TOOL" --help 2>&1)"; RC=$?
+{ [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: usage, exit 0" || fail "--help (rc=$RC)"
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then echo "PASS (ledger-claims.test.sh)"; exit 0
+else echo "FAIL: $FAILS check(s) (ledger-claims.test.sh)"; exit 1; fi
