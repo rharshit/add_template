@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+#
+# allocate-name.sh - reserve the next number in a named sequence.
+#
+# Why: two branches that each pick "the next issue id" or "the next migration number" by reading
+# the highest one in their own tree pick the same one. This tool hands each caller a number that
+# no other caller of the same sequence has been given.
+#
+# Scope: it serialises the worktrees of ONE clone (the counter lives under that clone's common
+# git directory, shared by every worktree). It does NOT coordinate separate clones, nor separate
+# machines. Two clones still need a register footer or a review to catch a collision.
+#
+# Usage:
+#   allocate-name.sh <sequence> [--prefix <text>] [--width <n>] [--floor <n>] [--peek]
+#
+#   <sequence>      name of the counter, [A-Za-z0-9._-]+
+#   --prefix <text> text put before the number (for example "R-")
+#   --width <n>     zero-pad the number to n digits (default: no padding)
+#   --floor <n>     numbers at or below n are already used (for example a register footer);
+#                   the next number is max(counter, n) + 1
+#   --peek          print the next name without reserving it
+#
+# State: <state>/allocations/<sequence>, where <state> is $TOOL_STATE_DIR if set, else
+# "$(git rev-parse --git-common-dir)/tool-state". Never committed.
+#
+# Concurrency: read-increment-write runs inside an atomic mkdir lock directory
+# (<counter>.lock). A lock whose owner process is gone is broken after a short wait.
+#
+# Exit codes: 0 printed a name; 2 usage error, or not in a git repo with TOOL_STATE_DIR unset.
+
+set -uo pipefail
+
+die() { printf 'allocate-name: %s\n' "$1" >&2; exit 2; }
+
+SEQ="" PREFIX="" WIDTH="" FLOOR="" PEEK=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) sed -n '3,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//; s/^#$//'; exit 0 ;;
+    --prefix|--width|--floor)
+      [ $# -ge 2 ] || die "$1 needs a value"
+      case "$1" in
+        --prefix) PREFIX="$2" ;;
+        --width) WIDTH="$2" ;;
+        --floor) FLOOR="$2" ;;
+      esac
+      shift 2 ;;
+    --peek) PEEK=1; shift ;;
+    -*) die "unknown option: $1" ;;
+    *) [ -z "$SEQ" ] || die "unexpected argument: $1"; SEQ="$1"; shift ;;
+  esac
+done
+
+[ -n "$SEQ" ] || die "missing <sequence> (see --help)"
+case "$SEQ" in *[!A-Za-z0-9._-]*) die "bad sequence name: $SEQ" ;; esac
+case "$WIDTH" in *[!0-9]*) die "--width must be a number" ;; esac
+case "$FLOOR" in *[!0-9]*) die "--floor must be a number" ;; esac
+
+# Resolve the state directory.
+STATE="${TOOL_STATE_DIR:-}"
+if [ -z "$STATE" ]; then
+  COMMON="$(git rev-parse --git-common-dir 2>/dev/null)" || die "not in a git repository and TOOL_STATE_DIR is unset"
+  case "$COMMON" in /*) ;; *) COMMON="$(pwd)/$COMMON" ;; esac
+  STATE="$COMMON/tool-state"
+fi
+DIR="$STATE/allocations"
+mkdir -p "$DIR" || die "cannot create $DIR"
+COUNTER="$DIR/$SEQ"
+LOCK="$COUNTER.lock"
+
+# format <number> -> prefix + (optionally zero-padded) number.
+format() {
+  if [ -n "$WIDTH" ]; then printf '%s%0*d\n' "$PREFIX" "$WIDTH" "$1"
+  else printf '%s%d\n' "$PREFIX" "$1"; fi
+}
+
+# take_lock: atomic mkdir; the owner records its pid so a dead owner's lock can be broken.
+take_lock() {
+  local tries=0 owner
+  while ! mkdir "$LOCK" 2>/dev/null; do
+    tries=$((tries + 1))
+    if [ $((tries % 50)) -eq 0 ]; then
+      owner="$(cat "$LOCK/pid" 2>/dev/null || true)"
+      if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+        rm -rf "$LOCK"
+        continue
+      fi
+    fi
+    [ "$tries" -lt 3000 ] || die "could not take lock $LOCK"
+    sleep 0.02 2>/dev/null || sleep 1
+  done
+  printf '%s\n' "$$" > "$LOCK/pid"
+}
+release_lock() { rm -rf "$LOCK"; }
+
+take_lock
+trap release_lock EXIT INT TERM
+
+CUR=0
+if [ -f "$COUNTER" ]; then
+  CUR="$(cat "$COUNTER" 2>/dev/null)"
+  case "$CUR" in ''|*[!0-9]*) CUR=0 ;; esac
+fi
+BASE=$((10#$CUR))
+if [ -n "$FLOOR" ] && [ $((10#$FLOOR)) -gt "$BASE" ]; then BASE=$((10#$FLOOR)); fi
+NEXT=$((BASE + 1))
+
+if [ "$PEEK" -eq 0 ]; then
+  printf '%s\n' "$NEXT" > "$COUNTER.tmp.$$" && mv "$COUNTER.tmp.$$" "$COUNTER" \
+    || die "cannot write $COUNTER"
+fi
+format "$NEXT"
+exit 0
