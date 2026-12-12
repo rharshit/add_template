@@ -9,6 +9,12 @@ guide assembled from memory is a guess.
 
 ## Prerequisites
 
+Run the tool check first; it lists what is missing on this machine:
+
+```bash
+./tools/tool-check.sh
+```
+
 Install these first. Versions are not suggestions: a different major version will fail in ways
 that are hard to diagnose.
 
@@ -131,6 +137,13 @@ If both succeed, the setup is complete.
 <<FILL: SINGLE_TEST_COMMAND>>
 ```
 
+The verification gate - format check, lint, type check, and with `--tests` the targeted tests and
+the shipped self-tests; `--full` adds the guard pack and the full suite (rule 17):
+
+```bash
+./tools/gate.sh --tests
+```
+
 ```bash
 <<FILL: TEST_WITH_COVERAGE_COMMAND>>
 ```
@@ -173,7 +186,13 @@ rules, so review can spend its attention on the rest.
 ./tools/install-git-hooks.sh
 ```
 
-Hooks live in `.githooks/` and are version controlled, so everyone gets the same checks.
+Hooks live in `.githooks/` and are version controlled, so everyone gets the same checks. The
+pre-commit hook also runs `tools/gate.sh --staged`, and the hooks' own tests sit beside them
+(`.githooks/*.test.sh`).
+
+**Several sessions at once** (multi-session profile): give each its own working tree with
+`./tools/seat-worktree.sh create <name>` - two sessions in one folder share one index and one
+build output ([`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc)).
 
 ## Troubleshooting
 

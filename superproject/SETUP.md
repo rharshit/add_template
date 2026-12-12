@@ -9,6 +9,12 @@ discovers it (§26).
 
 ## Prerequisites
 
+Run the tool check first; it lists what is missing on this machine:
+
+```bash
+./tools/tool-check.sh
+```
+
 | Tool | Version | Check with | Notes |
 |------|---------|-----------|-------|
 | `git` | `<2.13 or later>` | `git --version` | The submodule commands below assume a modern git |
@@ -93,6 +99,15 @@ cd <product_a> && ./tools/install-git-hooks.sh && cd ..
 cd <product_b> && ./tools/install-git-hooks.sh && cd ..
 ```
 
+The root pre-commit hook also runs `tools/gate.sh --staged` and, for a staged gitlink bump, each
+bumped product's own gate (`tools/check-gate.sh`). The hooks' own tests sit beside them
+(`.githooks/*.test.sh`).
+
+**Several sessions at once** (multi-session profile): give each its own working tree with
+`./tools/seat-worktree.sh create <name>`, and commit product work in the product's own checkout or
+worktree - a root worktree keeps a private copy of each product's objects
+([`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc)).
+
 ## Verify
 
 The workspace is set up correctly when each product's own verification step passes. Run each
@@ -104,6 +119,12 @@ cd <product_a> && <<FILL: ACTIVATION_COMMAND>> && <<FILL: TEST_COMMAND>>
 
 ```bash
 cd <product_b> && <<FILL: ACTIVATION_COMMAND>> && <<FILL: TEST_COMMAND>>
+```
+
+Or run each product's verification gate, which reads its commands from `tools/gate.conf`:
+
+```bash
+cd <product_a> && ./tools/gate.sh --tests && cd ..
 ```
 
 `<If the products must run together to be meaningfully verified - a client against a service -
