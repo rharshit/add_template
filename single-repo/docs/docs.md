@@ -11,5 +11,8 @@ stale document is removed. See
 | Document | Contains |
 |----------|----------|
 | [`adr/`](adr/) | Architecture Decision Records - the "why" behind decisions (see its own `README.md` index) |
+| [`decisions.md`](decisions.md) | The owner's decisions, verbatim and dated, in one `D-<n>` id space |
+| [`release-readiness.md`](release-readiness.md) | What must be demonstrable for the next release, with owner and evidence per row |
 
-No other auxiliary documents yet - add one only with the user's approval, and record it here.
+Profile folders, present only when their profile was applied: [`spec/`](spec/README.md) (spec),
+`work/` (multi-session). Add any other document only with the user's approval, and record it here.
