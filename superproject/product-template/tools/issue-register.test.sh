@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+#
+# issue-register.test.sh - behavioural tests for tools/issue-register.sh.
+#
+# Builds small issues.md fixtures in a scratch directory and runs --check and --write against them.
+#
+# Run:  bash tools/issue-register.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOL="$HERE/issue-register.sh"
+FRAME="$HERE/../issues.md"
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+
+W="$(mktemp -d "${TMPDIR:-/tmp}/issue-register-test.XXXXXX")"
+trap 'rm -rf "$W"' EXIT
+
+run() { OUT="$(bash "$TOOL" "$@" 2>&1)"; RC=$?; }
+last_line() { printf '%s\n' "$OUT" | tail -n 1; }
+
+# expect <label> <rc> [substring]: asserts the last run's exit code and, optionally, a substring.
+expect() {
+  if [ "$RC" -eq "$2" ]; then pass "$1: exit $2"; else fail "$1: exit $2 (rc=$RC out=$OUT)"; fi
+  if [ $# -ge 3 ]; then
+    if contains "$OUT" "$3"; then pass "$1: reports '$3'"; else fail "$1: reports '$3' ($OUT)"; fi
+  fi
+}
+
+# entry <id> <title> <severity> <state>: one entry body.
+entry() {
+  printf '## %s - %s\n\n**Severity:** %s\n**State:** %s\n**Status:** confirmed\n\n**What it is.** x\n\n' "$1" "$2" "$3" "$4"
+}
+
+# reg <file> <footer-n> <rows-text> <entries-text>: a minimal register around the given parts.
+reg() {
+  {
+    printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n## Open issues\n\n'
+    printf '%s\n' "$4"
+    printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n%s\n\n' "$3"
+    printf '## Used ids\n\nIds at or below `%s` have been used and are never\nreused.\n' "$2"
+  } > "$1"
+}
+
+echo "issue-register.test.sh"
+
+[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1"; exit 1; }
+
+# The shipped empty frame is clean.
+cp "$FRAME" "$W/frame.md"
+run --check "$W/frame.md"
+expect "clean frame" 0 "VERDICT: verified"
+[ "$(last_line)" = "VERDICT: verified" ] && pass "clean frame: verdict is last line" || fail "clean frame: verdict last ($OUT)"
+
+# Default mode is --check and default path is issues.md in the current directory.
+OUT="$(cd "$W" && cp frame.md issues.md && bash "$TOOL" 2>&1)"; RC=$?
+expect "default args" 0
+
+# Two entries, in order, table and footer right.
+E2="$(entry R-09 "nine" high open; entry R-10 "ten" low fixed)"
+reg "$W/ok.md" 10 "| R-09 | nine | high |
+| R-10 | ten | low |" "$E2"
+run "$W/ok.md"
+expect "two entries in order (numeric 9 before 10)" 0 "VERDICT: verified"
+
+# Entries in the wrong order (severity).
+E="$(entry R-01 "one" low open; entry R-02 "two" high open)"
+reg "$W/order.md" 2 "| R-01 | one | low |
+| R-02 | two | high |" "$E"
+run --check "$W/order.md"
+expect "wrong severity order" 1 "order"
+[ "$(last_line)" = "VERDICT: finding" ] && pass "wrong order: verdict line" || fail "wrong order: verdict ($OUT)"
+
+# Same severity, ids descending.
+E="$(entry R-10 "ten" high open; entry R-09 "nine" high open)"
+reg "$W/order2.md" 10 "| R-10 | ten | high |
+| R-09 | nine | high |" "$E"
+run --check "$W/order2.md"
+expect "wrong id order" 1 "order"
+
+# Summary row missing.
+E="$(entry R-01 "one" high open; entry R-02 "two" low open)"
+reg "$W/missing.md" 2 "| R-01 | one | high |" "$E"
+run --check "$W/missing.md"
+expect "table row missing" 1 "R-02"
+
+# Title mismatch.
+reg "$W/title.md" 2 "| R-01 | uno | high |
+| R-02 | two | low |" "$E"
+run --check "$W/title.md"
+expect "title mismatch" 1 "title"
+
+# Severity mismatch in the table.
+reg "$W/sevrow.md" 2 "| R-01 | one | medium |
+| R-02 | two | low |" "$E"
+run --check "$W/sevrow.md"
+expect "table severity mismatch" 1 "severity"
+
+# Placeholder row while entries exist.
+reg "$W/ph.md" 2 "| - | - | - |" "$E"
+run --check "$W/ph.md"
+expect "placeholder with entries" 1
+
+# Duplicate id.
+E="$(entry R-01 "one" high open; entry R-01 "again" high open)"
+reg "$W/dup.md" 1 "| R-01 | one | high |
+| R-01 | again | high |" "$E"
+run --check "$W/dup.md"
+expect "duplicate id" 1 "duplicate"
+
+# Bad state word.
+E="$(entry R-01 "one" high pending)"
+reg "$W/state.md" 1 "| R-01 | one | high |" "$E"
+run --check "$W/state.md"
+expect "bad state word" 1 "state"
+
+# Bad severity word.
+E="$(entry R-01 "one" urgent open)"
+reg "$W/sev.md" 1 "| R-01 | one | urgent |" "$E"
+run --check "$W/sev.md"
+expect "bad severity word" 1 "severity"
+
+# Missing State field.
+printf '## R-01 - one\n\n**Severity:** high\n\n**What it is.** x\n' > "$W/body.txt"
+reg "$W/nostate.md" 1 "| R-01 | one | high |" "$(cat "$W/body.txt")"
+run --check "$W/nostate.md"
+expect "missing state" 1 "State"
+
+# Footer too low.
+E="$(entry R-01 "one" high open; entry R-05 "five" low open)"
+reg "$W/low.md" 3 "| R-01 | one | high |
+| R-05 | five | low |" "$E"
+run --check "$W/low.md"
+expect "footer too low" 1 "Used ids"
+
+# Footer FILL with entries present is a finding.
+reg "$W/fill.md" '<<FILL: highest>>' "| R-01 | one | high |
+| R-05 | five | low |" "$E"
+run --check "$W/fill.md"
+expect "footer placeholder with entries" 1 "Used ids"
+
+# Footer line missing.
+grep -v 'Ids at or below' "$W/ok.md" > "$W/nofoot.md"
+run --check "$W/nofoot.md"
+expect "footer missing" 1 "Used ids"
+
+# An entry-looking heading inside a fenced block is ignored.
+{
+  printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n## Open issues\n\n'
+  printf '```markdown\n## R-77 - fenced\n\n**Severity:** bogus\n**State:** nonsense\n```\n\n'
+  printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n| - | - | - |\n\n'
+  printf '## Used ids\n\nIds at or below `0` have been used.\n'
+} > "$W/fence.md"
+run --check "$W/fence.md"
+expect "fenced heading ignored" 0
+
+# Banded register: ### entries under a band heading.
+{
+  printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n## High\n\n'
+  entry R-01 "one" high open | sed 's/^## /### /'
+  printf '## Low\n\n'
+  entry R-02 "two" low open | sed 's/^## /### /'
+  printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n| R-01 | one | high |\n| R-02 | two | low |\n\n'
+  printf '## Used ids\n\nIds at or below `2` have been used.\n'
+} > "$W/band.md"
+run --check "$W/band.md"
+expect "banded register" 0
+
+# --write fixes the table and the footer, then --check passes.
+E="$(entry R-01 "one" high open; entry R-03 "three" low open)"
+reg "$W/w.md" '<<FILL: x>>' "| R-99 | stale | low |" "$E"
+run --check "$W/w.md"
+expect "before write" 1
+run --write "$W/w.md"
+expect "write then check" 0 "VERDICT: verified"
+contains "$(cat "$W/w.md")" '| R-03 | three | low |' && pass "write: row regenerated" || fail "write: row regenerated"
+contains "$(cat "$W/w.md")" 'at or below `3`' && pass "write: footer raised to 3" || fail "write: footer raised"
+contains "$(cat "$W/w.md")" 'R-99' && fail "write: stale row removed" || pass "write: stale row removed"
+run --check "$W/w.md"
+expect "check after write" 0
+
+# --write never lowers the footer.
+reg "$W/nolower.md" 40 "| R-01 | one | high |
+| R-03 | three | low |" "$E"
+run --write "$W/nolower.md"
+contains "$(cat "$W/nolower.md")" 'at or below `40`' && pass "write: footer not lowered" || fail "write: footer not lowered"
+
+# --write does not reorder entries; the check then reports the order.
+E="$(entry R-01 "one" low open; entry R-02 "two" high open)"
+reg "$W/wo.md" 0 "" "$E"
+run --write "$W/wo.md"
+expect "write leaves order" 1 "order"
+first="$(grep -n '^## R-0' "$W/wo.md" | head -n 1)"
+contains "$first" "R-01" && pass "write: entries not reordered" || fail "write: entries not reordered ($first)"
+
+# --write keeps an extra column's value for an existing id, blank for a new one.
+{
+  printf '# Known issues\n\nID prefix for this register: `X-NN`.\n\n'
+  entry X-01 "one" high open
+  entry X-02 "two" low open
+  printf '## Summary\n\n| ID | Title | Severity | Fix locus |\n|----|-------|----------|-----------|\n| X-01 | old | high | alpha |\n\n'
+  printf '## Used ids\n\nIds at or below `2` have been used.\n'
+} > "$W/col.md"
+run --write "$W/col.md"
+expect "write extra column" 0
+contains "$(cat "$W/col.md")" '| X-01 | one | high | alpha |' && pass "extra column value kept" || fail "extra column value kept"
+contains "$(cat "$W/col.md")" '| X-02 | two | low |  |' && pass "new id gets blank cell" || fail "new id blank cell ($(cat "$W/col.md"))"
+
+# --write on no entries writes the placeholder with one dash per column.
+{
+  printf '# Known issues\n\n## Summary\n\n| ID | Title | Severity | Fix locus |\n|----|-------|----------|-----------|\n| X-01 | gone | high | a |\n\n'
+  printf '## Used ids\n\nIds at or below `1` have been used.\n'
+} > "$W/empty.md"
+run --write "$W/empty.md"
+expect "write empty" 0
+contains "$(cat "$W/empty.md")" '| - | - | - | - |' && pass "placeholder has 4 dashes" || fail "placeholder dashes"
+
+# Usage errors.
+run --check "$W/nonexistent.md"
+expect "missing file" 2 "VERDICT: could not check"
+run --bogus "$W/ok.md"
+expect "bad option" 2
+run -h
+expect "help" 0 "Usage"
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then echo "PASS (issue-register.test.sh)"; exit 0
+else echo "FAIL: $FAILS check(s) (issue-register.test.sh)"; exit 1; fi
