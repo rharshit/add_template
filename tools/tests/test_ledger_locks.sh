@@ -154,6 +154,69 @@ for variant in single-repo superproject; do
   done
 done
 
+# --- Executable snippets: the rule's own helpers, run against a scratch ledger --------------
+# extract_fn <rule> <name>: print the shell function <name>() { ... } as the rule documents it.
+extract_fn() { awk -v n="$2" '$0 ~ "^"n"\\(\\) \\{" {f=1} f {print} f && /^}/ {exit}' "$1"; }
+
+for variant in single-repo superproject; do
+  rule="$TEMPLATE_ROOT/$variant/.cursor/rules/02-ledger-tracking.mdc"
+  for fn in acquire_mutex refresh_heartbeats; do
+    body="$(extract_fn "$rule" "$fn")"
+    [ -n "$body" ] && pass "$variant: rule defines $fn()" || fail "$variant: rule defines $fn()"
+  done
+  W="$(mktemp -d "${TMPDIR:-/tmp}/ledger-snip.XXXXXX")"
+  mkdir -p "$W/.cursor/ledger/locks"
+  (
+    cd "$W" || exit 1
+    eval "$(extract_fn "$rule" acquire_mutex)"
+    eval "$(extract_fn "$rule" refresh_heartbeats)"
+    M=.cursor/ledger/locks/commit
+    command -v acquire_mutex >/dev/null 2>&1 || { echo "FAILCASE acquire_mutex missing"; exit 0; }
+    # free -> acquired
+    MUTEX_TRIES=2 acquire_mutex commit p1 && echo "OKCASE free mutex acquired" || echo "FAILCASE free mutex acquired"
+    # held, fresh heartbeat -> returns non-zero, lock untouched
+    if MUTEX_TRIES=2 acquire_mutex commit p2; then echo "FAILCASE held mutex refused"; else echo "OKCASE held mutex refused"; fi
+    grep -q 'prompt: p1' "$M/meta" && echo "OKCASE held mutex keeps its owner" || echo "FAILCASE held mutex keeps its owner"
+    # held, no meta yet -> not stale, refused
+    rm -rf "$M"; mkdir "$M"
+    if MUTEX_TRIES=2 acquire_mutex commit p2; then echo "FAILCASE no-meta mutex refused"; else echo "OKCASE no-meta mutex refused"; fi
+    # malformed meta (no heartbeat) -> not stale, refused
+    printf 'lock: commit\nprompt: p1\n' > "$M/meta"
+    if MUTEX_TRIES=2 acquire_mutex commit p2; then echo "FAILCASE malformed mutex refused"; else echo "OKCASE malformed mutex refused"; fi
+    # expired heartbeat -> reclaimed
+    printf 'lock: commit\nprompt: p1\nheartbeat: %s\n' "$(( $(date +%s) - 3600 ))" > "$M/meta"
+    MUTEX_TRIES=2 acquire_mutex commit p2 && grep -q 'prompt: p2' "$M/meta" && echo "OKCASE expired mutex reclaimed" || echo "FAILCASE expired mutex reclaimed"
+    # refresh walks every lock of the prompt, leaves others alone, repairs a missing heartbeat line
+    L=.cursor/ledger/locks
+    mkdir -p "$L/file-a" "$L/file-b" "$L/file-c"
+    printf 'path: a\nprompt: me\nheartbeat: 1\n' > "$L/file-a/meta"
+    printf 'path: b\nprompt: me\n' > "$L/file-b/meta"
+    printf 'path: c\nprompt: other\nheartbeat: 1\n' > "$L/file-c/meta"
+    command -v refresh_heartbeats >/dev/null 2>&1 || { echo "FAILCASE refresh_heartbeats missing"; exit 0; }
+    refresh_heartbeats me
+    a="$(awk '/^heartbeat:/{print $2}' "$L/file-a/meta")"; b="$(awk '/^heartbeat:/{print $2}' "$L/file-b/meta")"
+    c="$(awk '/^heartbeat:/{print $2}' "$L/file-c/meta")"
+    [ "${a:-1}" -gt 1 ] && echo "OKCASE refresh: own lock a beaten" || echo "FAILCASE refresh: own lock a beaten"
+    [ -n "$b" ] && [ "$b" -gt 1 ] && echo "OKCASE refresh: missing heartbeat line added" || echo "FAILCASE refresh: missing heartbeat line added"
+    [ "$c" = 1 ] && echo "OKCASE refresh: another prompt's lock untouched" || echo "FAILCASE refresh: another prompt's lock untouched"
+    grep -q '^path: a' "$L/file-a/meta" && echo "OKCASE refresh: other meta fields kept" || echo "FAILCASE refresh: other meta fields kept"
+  ) > "$W/out" 2>&1
+  while IFS= read -r line; do
+    case "$line" in
+      OKCASE*) pass "$variant snippet: ${line#OKCASE }" ;;
+      FAILCASE*) fail "$variant snippet: ${line#FAILCASE }" ;;
+    esac
+  done < "$W/out"
+  # The held branch of the file-lock acquire stops instead of falling through to the edit.
+  if awk '/^# Acquire the file-edit lock/{f=1} f&&/^else/{e=1} e&&/exit 1|return 1/{ok=1} f&&/^fi/{exit} END{exit !ok}' "$rule"; then
+    pass "$variant: held file lock stops (exit 1 in the held branch)"
+  else fail "$variant: held file lock stops (exit 1 in the held branch)"; fi
+  if grep -q 'mkdir ".cursor/ledger/locks/commit" 2>/dev/null || :' "$rule"; then
+    fail "$variant: commit lock no longer falls through with '|| :'"
+  else pass "$variant: commit lock no longer falls through with '|| :'"; fi
+  rm -rf "$W"
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_ledger_locks.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_ledger_locks.sh)"; exit 1; fi
