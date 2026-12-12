@@ -65,6 +65,13 @@ constant lives as a **named token in one module**.
   never removed (§25).
 - **Motion is purposeful and bounded.** Animation communicates a change; it does not decorate.
   Durations come from tokens and are disabled under a reduced-motion preference.
+- **A restyle never changes behaviour.** A change to tokens, themes or visual treatment changes how
+  things look, not what they do: no handler, state, order of elements or accessible name moves in a
+  style change. A change that needs both is two tasks, the behaviour one tested as behaviour.
+- **One primitive base per product.** Interactive primitives (buttons, dialogs, menus, inputs) come
+  from **one** component base, pinned in the manifest and recorded in `DESIGN.md`, and a test
+  fails if a second base is imported. Two bases mean two focus models, two keyboard models and two
+  sets of accessibility bugs. Changing the base is an ADR.
 
 ## Boundary with layout
 
@@ -100,4 +107,5 @@ updating those views and their tests in the same change (§3).
 - [ ] Hover, focus, active, disabled, loading, error, and empty states are designed and tokenized
 - [ ] System theme, reduced-motion, and font-scale preferences respected
 - [ ] Tests assert the affected token values and mappings, positive and relational (§4)
+- [ ] The restyle changed no behaviour, and no second primitive base was imported
 - [ ] `ARCHITECTURE.md` and `CODE_STYLE.md` updated if the styling approach or a convention changed
