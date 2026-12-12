@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+#
+# gate.sh - the one verification gate, run identically by the pre-commit hook, locally, and in CI.
+#
+# Steps, in order (rule 17, "The verification gate"):
+#   shell      the repository's own shell scripts: bash -n always; shellcheck and shfmt -d when
+#              installed (tracked *.sh files and the git hooks)
+#   format     the project's format CHECK (never a rewrite)       } commands from tools/gate.conf,
+#   lint       the project's linter                                } named in CODE_STYLE.md
+#   types      the project's type checker                         }
+#   tests      the task's targeted tests                 (--tests or --full)
+#   self-tests every tracked *.test.sh under tools/ and .githooks/   (--tests or --full)
+#   guard-pack the enumerating guard tests              (--full)
+#   full-suite the whole test suite                     (--full)
+#
+# tools/gate.conf holds one `<step>: <command line>` per line (# comments allowed). A step with no
+# line is reported "SKIPPED <step> (not configured)"; a step whose command is not installed is
+# reported "SKIPPED <step> (<command> not installed)". A skip is never a pass: it is printed, so
+# the reader knows what did not run. Every configured step runs even after one fails, so one
+# run shows every failure.
+#
+# Usage:  ./tools/gate.sh [--tests | --full] [--staged]
+#   --staged  limit the shell step to staged files (what the pre-commit hook uses)
+#
+# Exit status (the checker contract): 0 every step that ran passed, 1 a step failed, 2 could not
+# run (bad usage, not a git repository). The verdict is printed last.
+
+set -uo pipefail
+
+LEVEL=commit
+STAGED=0
+for a in "$@"; do
+  case "$a" in
+    --tests) LEVEL=tests ;;
+    --full) LEVEL=full ;;
+    --staged) STAGED=1 ;;
+    -h | --help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) printf 'gate: unknown option: %s\n' "$a" >&2; printf 'VERDICT: could not check\n'; exit 2 ;;
+  esac
+done
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  printf 'gate: not inside a git repository\nVERDICT: could not check\n' >&2
+  exit 2
+}
+cd "$ROOT" || exit 2
+CONF="tools/gate.conf"
+
+STATUS=0
+ok() { printf 'ok %s\n' "$1"; }
+bad() { printf 'FAIL %s\n' "$1"; STATUS=1; }
+skip() { printf 'SKIPPED %s\n' "$1"; }
+
+# conf_cmd <step>: the configured command line for a step, or empty.
+conf_cmd() {
+  [ -f "$CONF" ] || return 0
+  sed -n "s/^$1:[[:space:]]*//p" "$CONF" | head -1
+}
+
+# run_step <step>: run the configured command for a step, reporting ok, FAIL or SKIPPED.
+run_step() {
+  local step="$1" cmd first
+  cmd="$(conf_cmd "$step")"
+  if [ -z "$cmd" ]; then skip "$step (not configured)"; return; fi
+  first="${cmd%% *}"
+  if ! command -v "$first" >/dev/null 2>&1; then skip "$step ($first not installed)"; return; fi
+  if sh -c "$cmd"; then ok "$step"; else bad "$step (exit $?: $cmd)"; fi
+}
+
+# ---- shell: the repository's own scripts ----
+if [ "$STAGED" -eq 1 ]; then
+  SHELL_FILES="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR | grep -E '\.sh$|^\.githooks/[^/.]+$' || true)"
+else
+  SHELL_FILES="$(git -c core.quotepath=off ls-files | grep -E '\.sh$|^\.githooks/[^/.]+$' || true)"
+fi
+shell_fail=0
+while IFS= read -r f; do
+  [ -z "$f" ] || [ ! -f "$f" ] && continue
+  if ! bash -n "$f" 2>/dev/null; then printf '        bash -n: %s\n' "$f"; shell_fail=1; fi
+done <<EOF
+$SHELL_FILES
+EOF
+for t in shellcheck shfmt; do
+  [ -z "$SHELL_FILES" ] && break
+  if ! command -v "$t" >/dev/null 2>&1; then skip "shell: $t (not installed)"; continue; fi
+  while IFS= read -r f; do
+    [ -z "$f" ] || [ ! -f "$f" ] && continue
+    case "$t" in
+      shellcheck) shellcheck "$f" >/dev/null 2>&1 || { printf '        shellcheck: %s\n' "$f"; shell_fail=1; } ;;
+      shfmt) [ -z "$(shfmt -d "$f" 2>&1)" ] || { printf '        shfmt -d: %s\n' "$f"; shell_fail=1; } ;;
+    esac
+  done <<EOF
+$SHELL_FILES
+EOF
+done
+if [ "$shell_fail" -eq 1 ]; then bad "shell"; else ok "shell"; fi
+
+# ---- project steps ----
+run_step format
+run_step lint
+run_step types
+
+if [ "$LEVEL" = tests ] || [ "$LEVEL" = full ]; then
+  run_step tests
+  self_fail=0
+  for t in $(git ls-files 'tools/*.test.sh' '.githooks/*.test.sh' 2>/dev/null); do
+    bash "$t" >/dev/null 2>&1 || { printf '        self-test failed: %s\n' "$t"; self_fail=1; }
+  done
+  if [ "$self_fail" -eq 1 ]; then bad "self-tests"; else ok "self-tests"; fi
+fi
+if [ "$LEVEL" = full ]; then
+  run_step guard-pack
+  run_step full-suite
+fi
+
+if [ "$STATUS" -eq 0 ]; then printf 'VERDICT: verified\n'; else printf 'VERDICT: finding\n'; fi
+exit "$STATUS"

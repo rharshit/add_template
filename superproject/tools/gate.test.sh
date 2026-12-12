@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+#
+# gate.test.sh - behavioural tests for tools/gate.sh.
+#
+# Each case builds a scratch repository with the gate and a gate.conf whose step commands are
+# small stand-ins, so the order, the skip reporting and the exit codes can be checked without any
+# real toolchain.
+#
+# Run:  bash tools/gate.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOL="$HERE/gate.sh"
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
+
+W="$(mktemp -d "${TMPDIR:-/tmp}/gate-test.XXXXXX")"
+trap 'rm -rf "$W"' EXIT
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
+
+echo "gate.test.sh"
+[ -f "$TOOL" ] && pass "tool exists" || { fail "tool exists"; echo "FAIL: 1"; exit 1; }
+
+repo() { # fresh repo at $W/r with the gate and the given gate.conf body
+  rm -rf "$W/r"; mkdir -p "$W/r/tools"
+  git -c core.hooksPath=/dev/null init -q "$W/r"
+  cp "$TOOL" "$W/r/tools/gate.sh"
+  printf '%s\n' "$1" > "$W/r/tools/gate.conf"
+}
+run() { OUT="$(cd "$W/r" && PATH="$W/bin:$PATH" bash tools/gate.sh "$@" 2>&1)"; RC=$?; }
+mkdir -p "$W/bin"
+printf '#!/bin/sh\necho "ran $*" >> "%s/log"\nexit 0\n' "$W" > "$W/bin/okcmd"; chmod +x "$W/bin/okcmd"
+printf '#!/bin/sh\necho "ran $*" >> "%s/log"\nexit 3\n' "$W" > "$W/bin/badcmd"; chmod +x "$W/bin/badcmd"
+
+# Steps run in order: format, lint, types; tests only with --tests.
+repo "format: okcmd fmt
+lint: okcmd lint
+types: okcmd types
+tests: okcmd tests"
+: > "$W/log"; run
+[ "$RC" -eq 0 ] && pass "all ok: exit 0" || fail "all ok: exit 0 (rc=$RC out=$OUT)"
+[ "$(tr '\n' ' ' < "$W/log")" = "ran fmt ran lint ran types " ] && pass "order: format, lint, types; no tests by default" \
+  || fail "order: format, lint, types; no tests by default ($(tr '\n' ' ' < "$W/log"))"
+contains "$OUT" "VERDICT: verified" && pass "verdict printed" || fail "verdict printed"
+: > "$W/log"; run --tests
+grep -q 'ran tests' "$W/log" && pass "--tests runs the tests step" || fail "--tests runs the tests step"
+
+# A failing step fails the gate and is named; later steps still run and report.
+repo "format: okcmd fmt
+lint: badcmd lint
+types: okcmd types"
+: > "$W/log"; run
+[ "$RC" -eq 1 ] && pass "failing step: exit 1" || fail "failing step: exit 1 (rc=$RC)"
+contains "$OUT" "FAIL lint" && pass "failing step: named" || fail "failing step: named ($OUT)"
+grep -q 'ran types' "$W/log" && pass "failing step: later steps still run" || fail "failing step: later steps still run"
+
+# A step whose command is not installed is skipped and reported, never passed silently.
+repo "format: no-such-tool-xyz --check
+lint: okcmd lint"
+run
+[ "$RC" -eq 0 ] && pass "missing toolchain: not a failure" || fail "missing toolchain: not a failure (rc=$RC)"
+contains "$OUT" "SKIPPED format (no-such-tool-xyz not installed)" && pass "missing toolchain: reported" || fail "missing toolchain: reported ($OUT)"
+contains "$OUT" "SKIPPED types (not configured)" && pass "unconfigured step: reported" || fail "unconfigured step: reported"
+
+# The repository's own shell scripts are syntax-checked.
+repo "lint: okcmd lint"
+printf '#!/usr/bin/env bash\nif then\n' > "$W/r/tools/broken.sh"
+git -C "$W/r" add tools/broken.sh
+run
+[ "$RC" -eq 1 ] && pass "shell syntax error: exit 1" || fail "shell syntax error: exit 1 (rc=$RC)"
+contains "$OUT" "tools/broken.sh" && pass "shell syntax error: names the file" || fail "shell syntax error: names the file"
+
+# --tests also runs the repository's own *.test.sh self-tests.
+repo "lint: okcmd lint"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$W/r/tools/x.test.sh"; git -C "$W/r" add tools/x.test.sh
+run --tests
+[ "$RC" -eq 1 ] && pass "--tests: failing self-test fails the gate" || fail "--tests: failing self-test fails the gate (rc=$RC)"
+contains "$OUT" "x.test.sh" && pass "--tests: names the self-test" || fail "--tests: names the self-test"
+
+# --full runs the guard pack and the full suite.
+repo "guard-pack: okcmd guards
+full-suite: okcmd full"
+: > "$W/log"; run --full
+grep -q 'ran guards' "$W/log" && grep -q 'ran full' "$W/log" && pass "--full: guard pack and full suite ran" || fail "--full: guard pack and full suite ran"
+
+run --bogus
+[ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
+
+rm -rf "$W/plain"; mkdir "$W/plain"
+OUT="$(cd "$W/plain" && GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" 2>&1)"; RC=$?
+[ "$RC" -eq 2 ] && pass "not a repo: exit 2" || fail "not a repo: exit 2 (rc=$RC)"
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then echo "PASS (gate.test.sh)"; exit 0
+else echo "FAIL: $FAILS check(s) (gate.test.sh)"; exit 1; fi
