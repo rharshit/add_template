@@ -230,11 +230,11 @@ registry lock by `tools/ledger-claims.sh --write`. Ledger-root-relative paths. S
 
 ## Claims
 
-- `src/auth/session.ts` -> [refactor-auth-module-7f3k] state: editing | since: <relative>
-- `src/api/limiter.ts` -> [implement-rate-limiting-q29b] state: staged | since: <relative>
+- `src/auth/session.ts` -> [refactor-auth-module-7f3k] state: editing
+- `src/api/limiter.ts` -> [implement-rate-limiting-q29b] state: staged
 ```
 
-- **`state:`** is `editing` or `staged`; the row is removed when the lock is released on commit.
+- **`state:`** is `editing` or `staged`; the row is removed when the lock is released on commit. A row carries no age: a value that changes with the clock would make `--check` report drift that is not there; the lock's `meta` holds the heartbeat.
 - An empty mirror keeps the `## Claims` heading with an explicit "none held" line - never delete the
   structure. If this file ever disagrees with `locks/`, the **lock directories win** - fix the
   mirror, not the lock.
