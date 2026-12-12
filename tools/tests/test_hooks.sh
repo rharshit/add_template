@@ -108,6 +108,65 @@ for c in $COPIES; do
     || fail "$c pre-commit: commit on a detached HEAD refused"
 done
 
+# ---- pre-commit: the checks that call the shipped tools and the configured limits ----------
+for c in $COPIES; do
+  r="$(new_repo "$c")"; mkdir -p "$r/tools"
+  for t in gate.sh issue-register.sh check-portable-paths.sh; do
+    [ -f "$TEMPLATE_ROOT/$c/tools/$t" ] && cp "$TEMPLATE_ROOT/$c/tools/$t" "$r/tools/"
+  done
+  printf 'migrations-dir: db/migrations\n' > "$r/tools/gate.conf"
+
+  # A run file under tools/ must be executable.
+  printf '#!/usr/bin/env bash\necho hi\n' > "$r/tools/run.sh"; chmod 644 "$r/tools/run.sh"; git -C "$r" add tools/run.sh
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: non-executable tool refused" || fail "$c pre-commit: non-executable tool refused"
+  chmod 755 "$r/tools/run.sh"; git -C "$r" add tools/run.sh
+  precommit "$r"
+  [ "$RC" -eq 0 ] && pass "$c pre-commit: executable tool accepted" || fail "$c pre-commit: executable tool accepted ($ERR)"
+  git -C "$r" -c core.hooksPath=/dev/null commit -q -m "chore: tools" -- tools
+
+  # A file above the size ceiling is refused (ceiling lowered for the test).
+  head -c 300 /dev/zero | tr '\0' 'a' > "$r/big.txt"; printf '\n' >> "$r/big.txt"; git -C "$r" add big.txt
+  ERR="$(cd "$r" && PRECOMMIT_MAX_BYTES=100 bash .githooks/pre-commit 2>&1)"; RC=$?
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: file over the size ceiling refused" || fail "$c pre-commit: file over the size ceiling refused"
+  git -C "$r" reset -q -- big.txt; rm -f "$r/big.txt"
+
+  # An applied migration is never edited; a new one is fine.
+  mkdir -p "$r/db/migrations"; printf 'create table a (id int);\n' > "$r/db/migrations/001.sql"
+  git -C "$r" add db/migrations/001.sql; git -C "$r" -c core.hooksPath=/dev/null commit -q -m "feat: m1" -- db/migrations/001.sql
+  printf 'create table a (id bigint);\n' > "$r/db/migrations/001.sql"; git -C "$r" add db/migrations/001.sql
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: edit of a committed migration refused" || fail "$c pre-commit: edit of a committed migration refused"
+  git -C "$r" checkout -q -- db/migrations/001.sql 2>/dev/null; git -C "$r" reset -q -- db/migrations/001.sql; git -C "$r" checkout -q -- db/migrations/001.sql
+  printf 'create table b (id int);\n' > "$r/db/migrations/002.sql"; git -C "$r" add db/migrations/002.sql
+  precommit "$r"
+  [ "$RC" -eq 0 ] && pass "$c pre-commit: a new migration accepted" || fail "$c pre-commit: a new migration accepted ($ERR)"
+  git -C "$r" reset -q -- db/migrations/002.sql; rm -f "$r/db/migrations/002.sql"
+
+  # The gate runs: a staged shell script with a syntax error is refused.
+  printf '#!/usr/bin/env bash\nif then\n' > "$r/tools/broken.sh"; chmod 755 "$r/tools/broken.sh"; git -C "$r" add tools/broken.sh
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: the gate runs and refuses a broken script" || fail "$c pre-commit: the gate runs and refuses a broken script"
+  git -C "$r" reset -q -- tools/broken.sh; rm -f "$r/tools/broken.sh"
+
+  # A staged register whose summary disagrees with its entries is refused.
+  if [ -f "$r/tools/issue-register.sh" ]; then
+    cp "$TEMPLATE_ROOT/$c/issues.md" "$r/issues.md"
+    printf '\n## R-01 - stray entry\n\n**Severity:** low\n**State:** open\n' >> "$r/issues.md"; git -C "$r" add issues.md
+    precommit "$r"
+    [ "$RC" -ne 0 ] && pass "$c pre-commit: register summary drift refused" || fail "$c pre-commit: register summary drift refused"
+    git -C "$r" reset -q -- issues.md; rm -f "$r/issues.md"
+  fi
+
+  # Executed config with a home-directory path is refused.
+  if [ -f "$r/tools/check-portable-paths.sh" ]; then
+    mkdir -p "$r/.claude"; printf '{"command": "/Users/someone/x.sh"}\n' > "$r/.claude/settings.json"; git -C "$r" add .claude/settings.json
+    precommit "$r"
+    [ "$RC" -ne 0 ] && pass "$c pre-commit: home-directory path in executed config refused" || fail "$c pre-commit: home-directory path in executed config refused"
+    git -C "$r" reset -q -- .claude/settings.json; rm -rf "$r/.claude"
+  fi
+done
+
 # ---- install-git-hooks.sh -------------------------------------------------------------------
 # The superproject root sets the two settings a superproject needs; a product or single repo
 # does not touch submodule settings.
