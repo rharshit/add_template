@@ -1,5 +1,5 @@
 ---
-description: Strict test-driven development plus the testing depth that makes a suite trustworthy - required coverage, determinism, the pyramid, flaky-test policy, and contract tests
+description: Strict test-driven development plus the testing depth that makes a suite trustworthy - targeted tests per task and the full suite per batch, reading a run, trustworthy test writing, guard tests, required coverage, determinism, flaky-test policy, and contract tests
 alwaysApply: true
 ---
 
@@ -17,11 +17,13 @@ For every feature, change, and bug fix:
 1. **Write the test first.** Express the intended behavior as an executable assertion before any
    implementation exists.
 2. **Run it and see it fail** - for the right reason. A test that passes before the
-   implementation is testing nothing; a test that fails on an import error is not yet a test of
-   behavior.
+   implementation is testing nothing; a test that fails on an import error or does not compile is
+   not yet a test of behavior - give the unit an empty or stub body first, so the red is an
+   assertion failing. **Read the failure message** and confirm it names the assertion you meant.
 3. **Implement the minimum** that makes it pass.
-4. **Run the full suite** in the correct environment and read the output.
-5. **Refactor** with the suite green, then run it again.
+4. **Run the task's targeted tests** (see "Test scope") in the correct environment and read the
+   output.
+5. **Refactor** with those tests green, then run them again.
 
 **Commit cadence.** In the per-phase task sequence
 ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)), step 1-2 above - the failing
@@ -35,6 +37,85 @@ that was seen failing is not a fix - it is a guess that happened to change the s
 
 Never weaken an assertion, add a skip, loosen a tolerance, or delete a test to get to green. Fix
 the root cause in the code or in the test.
+
+## Test scope: targeted per task, full suite per batch
+
+Running the whole suite after every task is the single largest cost a busy project pays, and most
+of it re-proves code the task never touched. Scope the run to the change, and prove the whole once
+per batch.
+
+**Per task**, run:
+
+1. the tests the task adds;
+2. the changed code's own tests (the test file that mirrors each changed source file);
+3. the direct callers' tests, when a contract (a signature, a returned shape, a wire field)
+   changed;
+4. the **guards** whose population the change is in - tests that enumerate a whole surface (every
+   route, every migration, every source file, every rule). A guard names no symbol, so "find the
+   tests that mention what I changed" never selects it; choose it by the **kind** of change;
+5. a **subset of data** that exercises the change (a few representative inputs, records or
+   fixtures), not the whole corpus.
+
+**Per batch** - a set of tasks merged together, at each **phase boundary**, and before **any push**
+- run the **guard pack** (all enumerating guards and whole-surface integration tests) and **one
+full suite**, on exactly the tree that merges. That run is the pass. A solo developer's batch is
+the phase.
+
+**The full suite also runs at the task itself** when the task changes a build or dependency file,
+security or authentication configuration, or shared test support - their blast radius is the whole
+suite. `CODE_STYLE.md` names the three commands: targeted tests, the guard pack, the full suite.
+
+When you report, **say which scope ran**. "Tests pass" after a targeted run is a different claim
+from "the suite passes".
+
+## Reading a run
+
+- **The evidence is a non-zero test count**, not "build success". A selector that matches nothing
+  - a misspelt test name, a filter the runner ignores - reports success with zero tests run.
+- **Report the exit status of the command you meant.** A pipe reports its last stage, a trailing
+  `echo` exits 0, a missing wrapper fails invisibly. Capture the status right after the command,
+  before anything else runs.
+- **Keep the log, and name the commit in it.** Write the run to a file with a header and footer
+  naming the commit tested, so a tree that moved during the run is visible afterwards.
+- **An absence needs a control.** "No failures found in the log" proves nothing until the same
+  search finds a failure planted on purpose ([`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc)).
+- **Tell a flake from a defect** by re-running only the failing test, twice, on one unchanged tree;
+  before blaming your change, name the reds the base already had.
+
+## Writing a test you can trust
+
+- **Assert that the arrangement took effect.** A red caused by a broken setup goes green on any
+  implementation. Check that each setup step changed what it claims before asserting on the
+  behaviour.
+- **Take expected values from the contract, never from the code's formula.** An expected value
+  computed the way the code computes it cannot fail. State it from the specification or as a
+  hand-computed literal; if you cannot, record that as a finding. Never copy a figure from prose
+  into a test without deriving it.
+- **A test written over code that already exists** is proven by planting the defect back and
+  watching the named assertion go red; name the planted break in the commit body.
+- **A control holds the interface fixed and reverts only the behaviour**, so the test proves the
+  behaviour and not the shape.
+- **Manufacture the rare condition** (a clock skew, a full disk, a reordered message) instead of
+  waiting for it, and keep any "impossible" stand-in value impossible in the domain.
+
+## Guard tests
+
+A **guard test** checks a property across a whole surface - every source file, every route, every
+migration - rather than one unit. Its standard shape:
+
+1. **It derives its subject from the source** (scan the files, read the manifest) and asserts the
+   subject is **non-empty**, so a moved directory cannot make it pass vacuously.
+2. **An allow-list, with a reason per entry**, for the deliberate exceptions.
+3. **A stale-entry check**: an allow-list entry that no longer matches anything fails the test,
+   so exceptions do not outlive their cause.
+4. **A control that must fire**: a planted violation the guard is proven to catch.
+
+## A red the session cannot make green
+
+When a correct, deterministic test fails on a real defect whose fix needs a decision the author
+cannot make, do not weaken it and do not leave it red on a shared branch. Disable it with a reason
+that names an **open** entry in the same repository's `issues.md` and states the condition for
+removing the disable. That is tracked, not weakened; a disable with no open entry is a deleted test.
 
 ## Required coverage: positive, negative, exception
 
@@ -182,5 +263,8 @@ A flaky test is **a bug with priority**, not noise.
 - [ ] No asynchronous work outlives the test that started it
 - [ ] Cross-boundary payloads have contract tests, including the malformed case
 - [ ] A contract whose two sides live in separate repositories is pinned to a shared, versioned artifact both test against
-- [ ] The full suite was run in the correct environment and its output was read
+- [ ] The task's targeted tests ran (own, mirrored, callers' when a contract changed, the guards over the touched surface, a data subset) and their output - a non-zero count - was read
+- [ ] The guard pack and the full suite ran once for the batch, on exactly what merges, at the phase boundary and before any push
+- [ ] A test added over existing code was seen failing against a deliberate, named break of that code
+- [ ] Expected values come from the contract, not from the code's own formula
 - [ ] No test was weakened, skipped, or deleted to reach green
