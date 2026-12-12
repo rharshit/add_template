@@ -18,6 +18,8 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/slot-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
 export TOOL_STATE_DIR="$W/state"
+# Pin the memory reading: a real one near the threshold makes every timing case flaky.
+export SLOT_FREE_MEM_PCT=99
 export SLOT_FREE_MEM_PCT=90          # plenty of memory unless a test lowers it
 
 printf 'SLOTS=2\nMIN_FREE_MEM_PCT=30\nHEAVY_MIN_FREE_MEM_PCT=50\n' > "$W/slot.conf"
