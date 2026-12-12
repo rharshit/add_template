@@ -63,8 +63,7 @@ section is the bridge, and it is not optional reading.
   breaks every clone. A submodule checkout is detached by default - check out a branch first.
 - **Maintain a per-prompt ledger** for every prompt, at the **workspace root**: each prompt gets its
   own folder `.cursor/ledger/<prompt-id>/current.md`, registered in `.cursor/ledger/prompts.md`, so
-  several concurrent sessions never collide. Before editing a file, claim it in
-  `.cursor/ledger/claims.md` and release the claim when it commits. Never commit it.
+  several concurrent sessions never collide. When several sessions write at once (multi-session profile, rule 09), each works in its own worktree and takes a file lock before editing; `claims.md` is derived by a tool. Never commit it.
 - **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs.
 - **Strict TDD:** write the failing test first and **see it fail**; cover positive, negative, and
   every exception path the unit actually has. Never invent tests for errors it never raises.

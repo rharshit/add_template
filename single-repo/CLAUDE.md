@@ -25,6 +25,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc) | Introducing, changing, or fixing a known defect |
 | [`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc) | Any git operation |
 | [`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc) | Any code implementation - the phased loop: ask, TDD, subagent/workflow, phases then smallest tasks, one task per commit |
+| [`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc) | Any work while another session writes to the same project (multi-session profile) |
 | [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Creating or moving a module; adding an abstraction |
 | [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Anything concurrent, asynchronous, or resource-owning |
 | [`12-errors-logging-observability.mdc`](.cursor/rules/12-errors-logging-observability.mdc) | Adding a catch, a log line, or a metric |
@@ -50,8 +51,7 @@ These are the ones that most often get missed. The full text is in the rule file
 - **Every code implementation follows the phased loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc); a `UserPromptSubmit` hook enforces it on every prompt): ask when unsure; strict TDD; the dependent sequence inline, independent non-trivial tasks via subagents, or a workflow; split the work into **phases**, each into the **smallest tasks** (tests, implementation, each edge-case fix, **each** model, **each** doc - each its own task), then run the tasks in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. **One task per commit** (a task may span several commits; a commit never spans two tasks). The suite is green at each **phase boundary** (an intermediate failing-test task may be red); move to the next phase only after it lands green. Commit each task as it lands (§10); `git push` still needs your explicit approval.
 - **Maintain a per-prompt ledger** for **every** prompt, including small ones. Each prompt gets its
   own folder `.cursor/ledger/<prompt-id>/current.md`, registered in `.cursor/ledger/prompts.md`, so
-  several sessions can run against this project at once without colliding. Before editing a file,
-  claim it in `.cursor/ledger/claims.md`; release the claim when it commits. A `UserPromptSubmit`
+  several sessions can run against this project at once without colliding. When several sessions write at once (multi-session profile, rule 09), each works in its own worktree and takes a file lock before editing; `claims.md` is derived by a tool. A `UserPromptSubmit`
   hook enforces this. Never commit anything under `.cursor/ledger/`.
 - **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs (§13).
 - **Strict TDD** (§4): write the failing test first and **see it fail**; cover positive,

@@ -29,6 +29,7 @@ governs your work first.
 
 | Read when relevant | Governs |
 |--------------------|---------|
+| [`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc) | Concurrent sessions: one worktree each, file locks, banned tree-scope commands |
 | [`10-architecture-and-modularity.mdc`](.cursor/rules/10-architecture-and-modularity.mdc) | Boundaries, layering, DRY, singletons, ADRs |
 | [`11-concurrency-and-resources.mdc`](.cursor/rules/11-concurrency-and-resources.mdc) | Races, deadlocks, cancellation, resource lifecycle |
 | [`12-errors-logging-observability.mdc`](.cursor/rules/12-errors-logging-observability.mdc) | Errors, logs, metrics, traces |
@@ -64,8 +65,7 @@ for them **this file is the enforcement**.
    its own folder `.cursor/ledger/<prompt-id>/current.md` at the workspace root (registered in
    `.cursor/ledger/prompts.md`), so several concurrent sessions never collide. Cache each completed
    task's detailed output under that prompt's `outputs/<task-id>.md` and verify the write before
-   marking the task complete. Before editing a file, claim it in `.cursor/ledger/claims.md` and
-   release the claim when it commits. The directory is gitignored; never commit it.
+   marking the task complete. When several sessions write at once (multi-session profile, rule 09), each works in its own worktree and takes a file lock before editing; `claims.md` is derived by a tool. The directory is gitignored; never commit it.
 5. **Strict TDD.** Write the test first, run it, **see it fail**, then implement. Cover positive,
    negative, and every exception path the unit actually has.
 6. **No emojis** anywhere - interface strings, code, comments, docs, commits, branches, logs.
