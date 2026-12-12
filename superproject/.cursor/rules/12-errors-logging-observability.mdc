@@ -155,6 +155,14 @@ Logs alone cannot answer "is it healthy, is it slow, and where". Add:
 Instrument the boundary and the expensive operations first. Do not instrument everything - noise
 costs money and hides signal.
 
+## Review
+
+"Never swallow an error" cannot be left to a self-review checkbox: a silent failure is invisible in
+the diff that adds it. Every change that adds or alters a catch, a fallback, a retry, a default
+value on failure, or an ignored return value is read by the **error-handling reviewer**
+([`docs/agents/error-handling-reviewer.md`](../../docs/agents/error-handling-reviewer.md), or a
+person holding that role) against this rule, over the task's commit range.
+
 ## Checklist
 
 - [ ] No swallowed errors; every catch handles, translates, or re-raises, preserving the cause
