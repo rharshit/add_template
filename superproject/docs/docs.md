@@ -11,5 +11,8 @@ is removed. Each product keeps its own `docs/docs.md`. See
 | Document | Contains |
 |----------|----------|
 | [`adr/`](adr/) | Cross-product Architecture Decision Records (see its own `README.md` index) |
+| [`decisions.md`](decisions.md) | The owner's decisions, verbatim and dated, in one `D-<n>` id space |
+| [`release-readiness.md`](release-readiness.md) | What must be demonstrable for the next release, with owner and evidence per row |
 
-No other auxiliary documents yet - add one only with the user's approval, and record it here.
+Profile folders, present only when their profile was applied: [`spec/`](spec/README.md) (spec),
+`work/` (multi-session). Add any other document only with the user's approval, and record it here.
