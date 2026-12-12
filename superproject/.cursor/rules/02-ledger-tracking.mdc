@@ -1,5 +1,5 @@
 ---
-description: Maintain private, per-prompt task ledgers structured as phases and tasks - one folder per concurrent prompt, a shared prompt registry, and atomic file-edit locks - so several sessions can work the same project in parallel without colliding, and any prompt resumes exactly where it left off on "continue"; never commit the ledger
+description: Maintain private, per-prompt task ledgers structured as phases and tasks - one folder per prompt and a shared prompt registry - so any prompt resumes exactly where it left off on "continue"; commit by pathspec; never commit the ledger. Concurrent sessions add rule 09
 alwaysApply: true
 ---
 
@@ -12,17 +12,19 @@ prompt** - a question, an explanation, or an investigation that writes nothing -
 Enforcement). The ledger is scaffolding for the agent, readable by the user; it is **never** part of
 the product and **never** committed or pushed.
 
-This project may have **several prompts in flight at once** - a different session, a different AI
-agent, or a different tool editing the same working tree in parallel. So each prompt gets **its
-own ledger in its own folder**, a shared `prompts.md` registers them all, and **atomic locks**
-under `locks/` guarantee that no two prompts ever edit or commit the same file at once. One prompt's
-ledger is **never** overwritten by another: concurrent prompts coexist instead of clobbering each
-other.
+Each prompt gets **its own ledger in its own folder**, and a shared `prompts.md` registers them
+all, so one prompt's ledger is **never** overwritten by another's and a prompt interrupted today
+resumes tomorrow. This core is all a project with **one writing session at a time** needs.
+
+**Several sessions writing at once** - a second session, a second agent, or a second tool - need
+more: one working tree per session and file locks. That is
+[`09-multi-session-work.mdc`](09-multi-session-work.mdc), present only when the project chose the
+multi-session profile. Without rule 09, run one writing session per working tree.
 
 **One session drives exactly one prompt** - never two. Concurrency is **across** sessions, not
 within one; a session owns a single prompt id for its whole life (see "Knowing which ledger is
 yours"). This rule assumes **only agents** that honor this protocol read or write anything under
-`.cursor/ledger/` - that assumption is what makes the locks below sufficient.
+`.cursor/ledger/`.
 
 ## Enforcement (not optional)
 
@@ -54,23 +56,20 @@ anything under it.
 ```text
 .cursor/ledger/
   prompts.md                 registry of every active prompt (index, owner, one-line intent)
-  claims.md                  human-readable mirror of the file-edit locks (which prompt edits what)
-  locks/                     authoritative atomic locks (see "Locking") - created by mkdir, never by hand
-    file-<key>/              one per claimed path; holds a `meta` file with owner + heartbeat
-    registry/                short-lived mutex around edits to prompts.md and claims.md
-    commit/                  short-lived mutex around one prompt's stage-and-commit
   <prompt-id>/               one folder per active prompt
     current.md               that prompt's ledger (its tasks, and the files it is editing)
     outputs/
       <task-id>.md            the saved output of each completed task, one file per task
 ```
 
+Rule 09, when present, adds `claims.md` and `locks/` beside `prompts.md`.
+
 - **One folder per prompt**, never a shared `current.md`. Adding a prompt adds a folder and a
-  `prompts.md` entry; completing a prompt deletes **only that folder**, removes **only its**
-  `prompts.md` entry, and releases **only its** locks, leaving every other prompt untouched.
-- `prompts.md`, `claims.md`, and `locks/` are **shared** across all prompts and persist while any
-  prompt is active. They are created with the first prompt and kept - with empty sections, and an
-  empty `locks/` - when the last one finishes; their structure is never deleted (like the
+  `prompts.md` entry; completing a prompt deletes **only that folder** and removes **only its**
+  `prompts.md` entry, leaving every other prompt untouched.
+- `prompts.md` is **shared** across all prompts and persists while any prompt is active. It is
+  created with the first prompt and kept - with empty sections - when the last one finishes; its
+  structure is never deleted (like the
   empty-register convention in [`05-issues-tracking.mdc`](05-issues-tracking.mdc)).
 - Each prompt's cached task outputs live under **its own** `<prompt-id>/outputs/`, named by task ID.
 
@@ -93,27 +92,27 @@ Each prompt has a **stable prompt id** that names its folder: `<intent-slug>-<to
 
 ### Knowing which ledger is yours
 
-A session **owns exactly one prompt id** for its whole life and mutates only that folder, its own
-locks, and its own rows in `prompts.md` and `claims.md`. Record the id the moment you create or
+A session **owns exactly one prompt id** for its whole life and mutates only that folder and its own
+rows in `prompts.md` (and, under rule 09, its own locks and `claims.md` rows). Record the id the moment you create or
 adopt it, and use it for the rest of the session. **Never drive two prompts from one session.** On a
 cold resume - a fresh process with no memory of the id - re-derive ownership by reading `prompts.md`
 and matching the intent you were asked to continue; if more than one entry plausibly matches, **ask
 the user which prompt id to resume** rather than guessing. Never write into another prompt's folder,
-edit another prompt's claims, or release a lock you do not hold.
+or edit another prompt's entries.
 
 ## `prompts.md` - the prompt registry
 
 One entry per active prompt, so any session can see at a glance what else is in flight, which folder
 to open, and which files each other prompt intends to touch. Added when a prompt's ledger is
-created; removed when the prompt completes. Every edit to this file is made under the **registry
-lock** (see "Locking").
+created; removed when the prompt completes. Under rule 09, every edit to this file is made under its
+**registry lock**.
 
 ```markdown
 # Active prompt ledgers
 
 Registry of every prompt with a live ledger under `.cursor/ledger/`. One entry per active prompt,
-added when its ledger is created and removed when it completes and its folder is deleted. Edited
-only under the registry lock - see `.cursor/rules/02-ledger-tracking.mdc`.
+added when its ledger is created and removed when it completes and its folder is deleted. See
+`.cursor/rules/02-ledger-tracking.mdc`.
 
 ## Prompts
 
@@ -145,7 +144,7 @@ only under the registry lock - see `.cursor/rules/02-ledger-tracking.mdc`.
 - **`owner:`** identifies the session/agent/tool where practical; `unknown` is acceptable.
 - **`updated:`** is refreshed, in relative terms, whenever the prompt makes progress.
 - **`scope:`** names the files or directories this prompt intends to touch, declared up front so
-  another prompt can see an overlap before it starts (see "Editing a file without colliding").
+  another prompt can see an overlap before it starts (rule 09 acts on it).
 - Keep the `## Summary` table in the **same row order** as the entries. A registry with no active
   prompts keeps the `## Prompts` and `## Summary` headings with an explicit "none active" line and a
   placeholder em-dash row - never delete the structure.
@@ -154,7 +153,7 @@ only under the registry lock - see `.cursor/rules/02-ledger-tracking.mdc`.
 
 Each prompt's own ledger. The `## Phases and tasks` block is the phase-and-task breakdown (per
 [`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)); `## Files in progress` lists
-the paths this prompt currently holds a lock on (mirrored in `claims.md`).
+the paths this prompt is editing and has not yet committed.
 
 ```markdown
 # Ledger: <one-line imperative description of the prompt>
@@ -183,8 +182,8 @@ Context:                      # optional; short factual bullets (constraints, pr
 
 ## Files in progress
 
-- `src/auth/session.ts` - locked for P1.T2 (editing)
-- `src/auth/session_test.ts` - locked for P1.T1 (staged)
+- `src/auth/session.ts` - P1.T2 (editing)
+- `src/auth/session_test.ts` - P1.T1 (staged)
 ```
 
 Each phase heading reads `### [P<n>] status: <status> — <title>`; each task line beneath it reads
@@ -204,10 +203,10 @@ each **phase** boundary, not after every task
   never `completed`).
 - **`output:`** points inside this prompt's own folder (`outputs/<task-id>.md`), relative to
   `current.md`; it is `(none yet)` until the task is `completed`.
-- **`## Files in progress`** lists exactly the paths this prompt currently holds a lock on, each
-  annotated with the task it belongs to and its state (`editing` or `staged`). It is empty when the
-  prompt holds no locks, and an entry is removed here the moment its edit is committed and its lock
-  released.
+- **`## Files in progress`** lists exactly the paths this prompt is editing and has not yet
+  committed, each annotated with the task it belongs to and its state (`editing` or `staged`). It
+  is empty when nothing is uncommitted, and an entry is removed the moment its edit is committed.
+  Under rule 09 these are also the paths this prompt holds a lock on.
 
 ### Rules for the ledger body
 
@@ -249,161 +248,6 @@ tasks. A small task may collapse to the title plus a few bullets. An output that
 reference artifact may use its own role-appropriate `##` sections. In every case it keeps the
 `# <task-id> - <title>` heading and must be detailed enough to satisfy rule 3.
 
-## Locking (authoritative, atomic)
-
-Every cross-session claim goes through an **atomic lock directory** under `.cursor/ledger/locks/`.
-`mkdir` is the primitive: it **either** creates the directory (you hold the lock) **or** fails
-because it already exists (someone else holds it). That is atomic on every POSIX filesystem, so two
-sessions cannot both acquire the same lock - it closes the check-then-act window that a shared
-Markdown file cannot. **The lock is the source of truth; `claims.md` and `prompts.md` are
-human-readable mirrors** that are updated after the lock is taken and before it is released, never
-consulted in its place.
-
-There are three lock classes:
-
-| Lock | Path | Held for | TTL |
-|------|------|----------|-----|
-| File-edit | `locks/file-<key>/` | the whole time you are editing a path, until its commit | 30 minutes (`FILE_LOCK_TTL`) |
-| Registry | `locks/registry/` | the seconds of one edit to `prompts.md` or `claims.md` | 5 minutes (`MUTEX_TTL`) |
-| Commit | `locks/commit/` | the seconds of one prompt's stage-and-commit | 5 minutes (`MUTEX_TTL`) |
-
-`<key>` is the first 16 hex characters of the SHA-1 of the exact **ledger-root-relative** path, so a
-path maps to one lock deterministically:
-
-```bash
-key="$(printf '%s' "src/auth/session.ts" | shasum | cut -c1-16)"   # sha1sum on Linux
-```
-
-Each lock directory holds a `meta` file recording its owner and a **heartbeat** - the real system
-clock in epoch seconds, used only for staleness math. (This is the one place a real timestamp is
-written; the `no fabricated timestamps` rule bans inventing plausible times in the human ledger, not
-recording the actual clock for a TTL.)
-
-```bash
-# Acquire the file-edit lock on a path (run from the ledger root).
-if mkdir ".cursor/ledger/locks/file-$key" 2>/dev/null; then
-  printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' \
-    "src/auth/session.ts" "refactor-auth-module-7f3k" "$(date +%s)" \
-    > ".cursor/ledger/locks/file-$key/meta"
-  # lock held: record it in claims.md (under the registry lock) and edit the file
-else
-  cat ".cursor/ledger/locks/file-$key/meta"   # held by someone else - read owner + heartbeat
-  exit 1                                      # STOP: never fall through to the edit
-fi
-```
-
-The held branch ends in `exit 1` (or `return 1` inside a function). A branch that only prints the
-owner and carries on edits a file another prompt holds - the one outcome the lock exists to stop.
-
-```bash
-# Refresh the heartbeat of EVERY lock your prompt holds (at every task step / before each edit).
-# Rewrites only the heartbeat line, keeps every other field, and adds the line if it is missing.
-# $1 is your prompt id. Run from the ledger root.
-refresh_heartbeats() {
-  prompt="$1"; now="$(date +%s)"
-  for meta in .cursor/ledger/locks/*/meta; do
-    [ -f "$meta" ] || continue
-    grep -qx "prompt: $prompt" "$meta" || continue
-    if grep -q '^heartbeat:' "$meta"; then
-      sed "s/^heartbeat:.*/heartbeat: $now/" "$meta" > "$meta.tmp" && mv "$meta.tmp" "$meta"
-    else
-      printf 'heartbeat: %s\n' "$now" >> "$meta"
-    fi
-  done
-}
-```
-
-Refresh every lock, not just the one being edited: a lock you hold but are not touching right now
-ages like any other, and a peer judging liveness reads all of them.
-
-```bash
-# Release the lock (as the edit commits, or when the work is deliberately discarded).
-rm -rf ".cursor/ledger/locks/file-$key"
-```
-
-**Staleness and reclaim.** A lock whose heartbeat is older than its TTL belongs to a session that
-died or wedged - a **live** session refreshes its heartbeat, so an expired one is genuinely gone. It
-may be reclaimed: read the `meta`, confirm `now - heartbeat > TTL`, check `git status` for that path
-to be sure no edit is half-applied, then `rm -rf` the stale lock and re-acquire. **If the path shows
-a half-applied edit, do not reclaim silently - ask the user.** Never reclaim a lock whose heartbeat
-is fresh; that is a live peer.
-
-**Re-verify before every edit.** Before each edit to a locked path, confirm the `meta` still names
-**your** prompt. A session that went quiet long enough to be reclaimed has **lost** its lock; if the
-`meta` names someone else (or the lock is gone), do not edit - re-acquire, or stop and escalate.
-
-## Editing a file without colliding
-
-The file-edit lock is what guarantees two prompts never touch the same file at once. Around it:
-
-1. **Declare scope up front.** When you create the ledger, list the files or directories you intend
-   to touch in your `prompts.md` `scope:` line. If that scope overlaps another **active** prompt's
-   `scope:`, or touches a shared cross-boundary contract (§17,
-   [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)), treat it as a §1 coordination: **ask the
-   user** how to sequence the two before you start, rather than racing file by file.
-2. **Before editing a path**, acquire its file-edit lock (above):
-   - **Acquired** - write the `meta`, then under the **registry lock** add the row to `claims.md`
-     and to your ledger's `## Files in progress`, then edit.
-   - **Held by another active prompt** - do **not** edit it. Do the parts of your work that do not
-     need that file first; if you cannot progress, **ask the user** (whose prompt holds it and how to
-     proceed), or pick a different task.
-   - **Held but stale** (heartbeat past TTL) - reclaim per "Staleness and reclaim", then acquire.
-3. **A change spanning many files under one directory** may take a single directory lock -
-   `key` of the directory path with a trailing `/` - and note in `claims.md` that it covers
-   descendants. A **cross-boundary contract change** claims **every** affected file, on both sides,
-   before editing any of it, so the set moves atomically.
-4. **Before committing**, take the **commit lock**, then stage **only your own claimed paths** and
-   commit:
-
-   ```bash
-   if acquire_mutex commit refactor-auth-module-7f3k; then
-     git add -- src/auth/session.ts src/auth/session_test.ts   # NEVER `git add -A`, `git add .`, or `git commit -a`
-     git commit -m "<conventional message>" -- src/auth/session.ts src/auth/session_test.ts
-     rm -rf ".cursor/ledger/locks/commit"   # release on HOLDING the mutex, whatever the commit did
-   else
-     echo "commit lock still held by a live peer - not committing" >&2; exit 1
-   fi
-   ```
-
-   `acquire_mutex` is the bounded helper below. **Bind it with `if` or `||`, never as a bare
-   statement above the commit**: a bare acquire whose failure is ignored commits without the lock
-   and then deletes a lock that by then belongs to someone else.
-
-   ```bash
-   # Acquire a short mutex ("registry" or "commit"). $1 the name, $2 your prompt id.
-   # Returns 0 when held, 1 when a live peer still holds it after MUTEX_TRIES attempts.
-   acquire_mutex() {
-     name="$1"; prompt="$2"; dir=".cursor/ledger/locks/$name"; i=0; tries="${MUTEX_TRIES:-30}"
-     while [ "$i" -lt "$tries" ]; do
-       if mkdir "$dir" 2>/dev/null; then
-         printf 'lock: %s\nprompt: %s\nheartbeat: %s\n' "$name" "$prompt" "$(date +%s)" > "$dir/meta"
-         return 0
-       fi
-       hb="$(awk '/^heartbeat:/{print $2}' "$dir/meta" 2>/dev/null)"
-       # no meta (mid-acquire) or no heartbeat (malformed): age unknown, so never stale - wait
-       if [ -n "$hb" ] && [ "$(( $(date +%s) - hb ))" -gt 300 ]; then
-         rm -rf "$dir"; continue          # past MUTEX_TTL on a heartbeat that could be read
-       fi
-       sleep 1; i=$((i + 1))
-     done
-     return 1
-   }
-   ```
-
-   Only an expired, readable heartbeat is stale. A directory with no `meta` is an acquire caught
-   mid-way; a `meta` with no heartbeat is malformed and only its owner repairs it. Waiting on a dead
-   lock costs a session; deleting a live one costs the work behind it.
-
-   Path-scoped staging keeps another prompt's uncommitted edits out of your commit; the commit lock
-   serializes the one shared git index so two commits never interleave. Then, under the registry
-   lock, remove those rows from `claims.md` and your `## Files in progress`, and `rm -rf` the file
-   locks. A path is never left `staged` after its commit.
-5. **On `error` or `blocked` with uncommitted edits**, **keep the lock** and keep refreshing its
-   heartbeat while the session lives - the file is still yours, half-edited - and record it so a
-   resume can continue. Release it only once the work is committed or deliberately discarded.
-6. **Only the owning prompt** edits or removes its own rows and locks. Never rewrite another prompt's
-   claim; a genuinely stale lock is handled by the reclaim path above.
-
 ## Documentation style
 
 The ledger folder, its registries, task entries, and output files follow one consistent style, so
@@ -421,10 +265,8 @@ scaffolding outside that rule's scope.
   renumbered**; append a newly discovered task at the end of its phase. Ids are scoped to their
   prompt - two prompts may each have a `P1.T1`, and they do not collide because each lives in its
   own folder.
-- **Lock keys** `file-<key>` where `<key>` is the 16-hex SHA-1 prefix of the ledger-root-relative
-  path, as above; `registry` and `commit` are fixed names.
-- **Registry keys** - a prompt entry in `prompts.md` and a claim row in `claims.md` reference a
-  prompt by its `[<prompt-id>]` in square brackets, exactly as written on its folder.
+- **Registry keys** - a prompt entry in `prompts.md` (and a claim row in `claims.md`, rule 09)
+  reference a prompt by its `[<prompt-id>]` in square brackets, exactly as written on its folder.
 
 **Phase and task entries** in a ledger's `## Phases and tasks`:
 
@@ -437,8 +279,8 @@ scaffolding outside that rule's scope.
   `outputs/<task-id>.md` path plus a one-line result summary after ` - `.
 
 **Time.** Human-readable fields (`started:`, `updated:`, `since:`) use relative terms ("at the start
-of this prompt", "after T2") - never an invented clock time. The **only** real timestamp is the lock
-`heartbeat`, written from the system clock for TTL math.
+of this prompt", "after T2") - never an invented clock time. The **only** real timestamp is rule 09's
+lock `heartbeat`, written from the system clock for TTL math.
 
 **Markdown conventions** for every file under `.cursor/ledger/`:
 
@@ -451,31 +293,6 @@ of this prompt", "after T2") - never an invented clock time. The **only** real t
 - Plain, terse, factual - it is scaffolding, not prose. No filler.
 - Spaces not tabs; end each file with a single trailing newline.
 
-## `claims.md` - the human-readable lock mirror
-
-A skimmable view of which prompt holds which file-edit lock right now, so a person (or a peer
-session, as a hint) can see the picture without listing `locks/`. It **mirrors** the locks; the
-lock directories are authoritative. Edited only under the registry lock.
-
-```markdown
-# File edit locks
-
-Human-readable mirror of the file-edit locks under `locks/`. Each row corresponds to a held
-`locks/file-<key>/` lock. Authoritative state is the lock directory; this file is updated under the
-registry lock right after a lock is taken and right before it is released. Ledger-root-relative
-paths. See `.cursor/rules/02-ledger-tracking.mdc`.
-
-## Claims
-
-- `src/auth/session.ts` -> [refactor-auth-module-7f3k] state: editing | since: <relative>
-- `src/api/limiter.ts` -> [implement-rate-limiting-q29b] state: staged | since: <relative>
-```
-
-- **`state:`** is `editing` or `staged`; the row is removed when the lock is released on commit.
-- An empty mirror keeps the `## Claims` heading with an explicit "none held" line - never delete the
-  structure. If this file ever disagrees with `locks/`, the **lock directories win** - fix the
-  mirror, not the lock.
-
 ## Resuming a prompt
 
 When the user says "continue", or clearly means to resume interrupted work:
@@ -487,9 +304,8 @@ When the user says "continue", or clearly means to resume interrupted work:
 3. Do **not** re-run any task already `completed` - but first **verify its saved output exists and
    is complete**, then reuse it. A `completed` task with a missing output is treated as not done and
    redone.
-4. Resume from the first task that is `started` or `yet-to-start`. For any path under that prompt's
-   `## Files in progress`, **re-verify you still hold its lock** (the `meta` still names you); if it
-   was reclaimed while you were away, re-acquire before editing, or escalate.
+4. Resume from the first task that is `started` or `yet-to-start`. Under rule 09, for any path
+   under that prompt's `## Files in progress`, **re-verify you still hold its lock** before editing.
 5. Keep updating **this same** prompt's ledger in place. Never start a fresh folder for a
    continuation, and never replace or delete another prompt's folder.
 6. If the new prompt is a genuinely **different, unrelated** task, it is a **new prompt**: create a
@@ -498,20 +314,16 @@ When the user says "continue", or clearly means to resume interrupted work:
 ## Prompt completion and cleanup
 
 A prompt is **complete** only when every task in **its** ledger - across all phases - has status
-`completed` and it holds
-**no locks** (every edit committed, `## Files in progress`, its `claims.md` rows, and its
-`locks/file-*` directories all empty). Do not declare the work finished while any task is outstanding
-or any lock is held.
+`completed` and every edit is committed (`## Files in progress` empty; under rule 09, no lock and
+no `claims.md` row either). Do not declare the work finished while any task is outstanding.
 
 Once this prompt is verified complete:
 
-1. Confirm the ledger and its task list agree, and that this prompt holds no locks and no `claims.md`
-   rows.
+1. Confirm the ledger and its task list agree, and that nothing this prompt edited is uncommitted.
 2. Delete **only** this prompt's folder `.cursor/ledger/<prompt-id>/` and everything under it.
-3. Under the registry lock, remove **only** this prompt's entry from `prompts.md` (and its `##
-   Summary` row). Leave `prompts.md`, `claims.md`, `locks/`, and every other prompt's folder intact.
-   If this was the last active prompt, keep the registry files with their empty-section structure and
-   an empty `locks/`.
+3. Remove **only** this prompt's entry from `prompts.md` (and its `## Summary` row; under rule 09,
+   under the registry lock). Leave `prompts.md` and every other prompt's folder intact. If this was
+   the last active prompt, keep the registry file with its empty-section structure.
 4. **Only after** steps 1 to 3 have actually happened - the deletes were really run, not assumed -
    print a short closing message confirming it, naming the prompt:
 
@@ -521,47 +333,32 @@ Once this prompt is verified complete:
 
    This message is the **last** thing in the turn. Never print it before the deletion has actually
    been performed: it reports a completed, verified action, not an intention. If any task is not
-   genuinely `completed`, or a lock is still held, or the delete is skipped, do not print it - say
+   genuinely `completed`, or an edit is uncommitted, or the delete is skipped, do not print it - say
    what is still outstanding instead.
 
 If a session ends with unresolved `error` tasks, **do not delete that prompt's folder** and do not
-release its held locks - both are exactly what "continue" reads next turn - and do not print the
+release anything it holds - both are exactly what "continue" reads next turn - and do not print the
 closing message. Other prompts are unaffected.
 
-## Concurrency and collision model (what is and is not guaranteed)
+## Committing by pathspec
 
-With the locks above and the assumption that **only agents honoring this protocol** touch
-`.cursor/ledger/`, the guarantees are:
+Commit exactly the paths the task changed, named on the command line, after reading what is staged:
 
-1. **No two prompts edit or commit the same file at once - guaranteed.** The atomic `mkdir`
-   file-edit lock closes the check-then-act race; the commit lock serializes the shared git index;
-   path-scoped staging (`git add -- <paths>`, never `-A`/`-a`) keeps each commit to its owner's
-   files. Registry edits are serialized by the registry lock, so `prompts.md` and `claims.md` cannot
-   lost-update.
-2. **A crashed session cannot wedge others forever.** Its locks carry a heartbeat; once past the
-   TTL they are reclaimable, after a `git status` check, with the user consulted if an edit looks
-   half-applied. A live session keeps its heartbeat fresh, so "stale" reliably means "gone".
-3. **Shared-branch history still interleaves - accepted.** One working tree has one checked-out
-   branch and one index (worktrees are out of scope here). Commits from different prompts land in
-   interleaved **order**, so the branch tip is green only when **every** active prompt happens to be
-   between tasks; a prompt's own files stay correct and tested, but branch-level bisect and CI are
-   not per-prompt-clean while prompts overlap. If you need clean branch-level history, do not run
-   concurrent prompts on the same branch.
-4. **Semantic coupling is mitigated, not eliminated.** Two prompts editing different files can still
-   share a contract or type. The `scope:` declaration surfaces an overlap up front, a
-   cross-boundary contract change must claim its whole file set, and anything ambiguous is a §1
-   "ask the user" - but file locks alone cannot prove two disjoint edits compose correctly.
-5. **Re-verification covers the reclaim edge.** A session that goes quiet past the TTL can lose a
-   lock to reclaim; re-verifying ownership before each edit (and on resume) turns that into a clean
-   "stop and re-acquire" rather than two writers on one file.
+```bash
+git add -- src/auth/session.ts src/auth/session_test.ts   # never `git add -A`, `git add .`, or `git commit -a`
+git diff --cached --stat                                   # read it: only this task's paths?
+git commit -m "<conventional message>" -- src/auth/session.ts src/auth/session_test.ts
+```
 
-Where any of these bites, the safe move is §1: stop and coordinate with the user.
+`git commit -- <paths>` records only the named paths even if something else is staged, so a file
+another tool or session staged never rides along. A new file must be added once first; a deleted
+one is named the same way.
 
 ## Git hygiene
 
 `.cursor/ledger/` must be present in the ledger-root `.gitignore` and stay that way - the whole
-tree, including `prompts.md`, `claims.md`, `locks/`, and every `<prompt-id>/` folder. Never stage,
-commit, or push anything under it, including accidentally via a broad `git add` (which is also why
+tree, including `prompts.md`, every `<prompt-id>/` folder, and, under rule 09, `claims.md` and
+`locks/`. Never stage, commit, or push anything under it, including accidentally via a broad `git add` (which is also why
 staging is always path-scoped). The pre-commit gate rejects any staged `.cursor/ledger/` path as a
 backstop. If it ever appears in `git status` as trackable, that is a bug in this setup: fix
 `.gitignore`, not the workflow.
