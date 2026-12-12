@@ -23,6 +23,10 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# The ignore line follows this folder's own name, so a template copied in under any name stays
+# out of the project's history (a hard-coded `template/` let any other name be staged as an
+# embedded repository).
+TEMPLATE_NAME="$(basename "$SCRIPT_DIR")"
 CLAUDE_CLI="${CLAUDE_CLI:-claude}"
 
 VARIANT=""
@@ -73,17 +77,18 @@ printf '1. Copying %s files...\n' "$VARIANT"
 cp -R "$VARIANT_DIR/." "$PROJECT_ROOT/" || die "copy failed" 1
 printf '   done.\n'
 
-# ---- 2. ensure the project ignores this template/ folder ----
-printf '2. Ensuring template/ is gitignored...\n'
+# ---- 2. ensure the project ignores this template folder ----
+printf '2. Ensuring %s/ is gitignored...\n' "$TEMPLATE_NAME"
 GITIGNORE="$PROJECT_ROOT/.gitignore"
 touch "$GITIGNORE"
-if grep -qxF "template/" "$GITIGNORE"; then
-  printf '   template/ already ignored.\n'
+if grep -qxF "$TEMPLATE_NAME/" "$GITIGNORE"; then
+  printf '   %s/ already ignored.\n' "$TEMPLATE_NAME"
 else
   # keep a blank-line separator only when the file is non-empty and lacks a trailing blank line
   [ -s "$GITIGNORE" ] && printf '\n' >> "$GITIGNORE"
-  printf '# Reusable project-starter template (local only; applied by template/apply.sh, never committed)\ntemplate/\n' >> "$GITIGNORE"
-  printf '   added template/ to .gitignore.\n'
+  printf '# Reusable project-starter template (local only; applied by %s/apply.sh, never committed)\n%s/\n' \
+    "$TEMPLATE_NAME" "$TEMPLATE_NAME" >> "$GITIGNORE"
+  printf '   added %s/ to .gitignore.\n' "$TEMPLATE_NAME"
 fi
 
 # ---- 3. install git hooks (needs a git repo) ----
@@ -118,12 +123,14 @@ fi
 # ---- 5. stage applied files; never commit ----
 printf '5. Git status...\n'
 if [ "$IS_GIT" -eq 1 ]; then
-  git -C "$PROJECT_ROOT" add -A
-  # template/ is gitignored, but stay defensive in case it was force-added earlier.
-  if git -C "$PROJECT_ROOT" diff --cached --name-only | grep -q '^template/'; then
-    git -C "$PROJECT_ROOT" reset -q -- template/ >/dev/null 2>&1 || true
-  fi
-  printf '   applied files staged; template/ is ignored and unstaged.\n'
+  # Stage by explicit path: exactly the files this run copied, plus .gitignore. Never stage the
+  # whole tree, which would sweep the project's own untracked files into the commit.
+  ( cd "$VARIANT_DIR" && find . -type f ) | sed 's|^\./||' | while IFS= read -r rel; do
+    git -C "$PROJECT_ROOT" add -- "$rel" >/dev/null 2>&1 || true
+  done
+  git -C "$PROJECT_ROOT" add -- .gitignore >/dev/null 2>&1 || true
+  n="$(git -C "$PROJECT_ROOT" diff --cached --name-only | grep -c . || true)"
+  printf '   %s applied file(s) staged by path; %s/ is ignored and unstaged.\n' "$n" "$TEMPLATE_NAME"
 else
   printf '   skipped (no git repo yet).\n'
 fi
@@ -135,7 +142,7 @@ if [ "$IS_GIT" -eq 1 ]; then
   printf '  cd %s && git commit -m "chore: apply %s project rules and enforcement from template"\n' "$PROJECT_ROOT" "$VARIANT"
 else
   printf 'Initialise git, re-run with --force, then commit:\n'
-  printf '  cd %s && git init && ./template/apply.sh %s --force\n' "$PROJECT_ROOT" "$VARIANT"
+  printf '  cd %s && git init && ./%s/apply.sh %s --force\n' "$PROJECT_ROOT" "$TEMPLATE_NAME" "$VARIANT"
 fi
 
 if [ "$VARIANT" = "superproject" ]; then
@@ -148,5 +155,5 @@ product-template/ stays as the scaffold for the next product; delete it once you
 EOF
 fi
 
-printf '\nThe template/ folder stays local and ignored. Fill in the <PLACEHOLDER> values next - see template/README.md.\n'
+printf '\nThe %s/ folder stays local and ignored. Fill in the placeholder values next - see %s/README.md.\n' "$TEMPLATE_NAME" "$TEMPLATE_NAME"
 exit 0
