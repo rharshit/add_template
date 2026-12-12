@@ -39,6 +39,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`20-ui-design.mdc`](.cursor/rules/20-ui-design.mdc) | Any visual style change (interface projects) |
 | [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Any dimension or layout change (interface projects) |
 | [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Any interface change (interface projects) |
+| [`23-time-and-timezones.mdc`](.cursor/rules/23-time-and-timezones.mdc) | Any timestamp produced, stored, sent, compared, logged, or displayed |
 
 ### The load-bearing rules, restated
 

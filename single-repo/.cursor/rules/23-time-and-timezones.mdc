@@ -1,0 +1,89 @@
+---
+description: Apply whenever code reads a clock, or a timestamp is produced, stored, transmitted, compared, logged, or displayed - every instant is absolute and reads identically on every machine; a local zone exists only at the presentation edge
+alwaysApply: false
+---
+
+# Time and timezones
+
+Extends master guidelines §24 (correctness hygiene) and the time traps in
+[`17-code-quality-and-correctness.mdc`](17-code-quality-and-correctness.mdc). Rules
+[`13-api-and-contracts.mdc`](13-api-and-contracts.mdc) (field names) and
+[`19-data-and-persistence.mdc`](19-data-and-persistence.mdc) (columns) defer here for time.
+
+## The invariant
+
+**An instant means the same moment on every machine.** Two machines in different zones, a database
+and a log aggregator must read one timestamp identically. Everything below follows from that, plus
+one corollary: **a local time zone is a presentation choice**, made only where a person reads the
+value.
+
+## Three kinds of time value - never mix them
+
+| Kind | What it is | Representation |
+|------|------------|----------------|
+| **Instant** | A moment on the global timeline | The language's instant type, or an offset-carrying timestamp at UTC; ISO-8601 with `Z` on the wire |
+| **Duration** | An amount of elapsed time | The language's duration type, or a number whose unit is in its name (`timeout_ms`, `expires_in_s`) |
+| **Calendar date (or wall-clock time)** | A date or time with no zone: a birthday, a business day, "opens at 09:00" | A zone-free date type; `YYYY-MM-DD` on the wire, plus the zone it is interpreted in, if any, as a separate field |
+
+A bare number of unspecified unit, a local date-time without a zone used as an instant, or a
+duration stored as an instant (an "expiry" that is really "in 30 minutes") is a defect.
+
+## Instant types per language (examples)
+
+| Language | Use for an instant | Avoid for an instant |
+|----------|--------------------|----------------------|
+| Java / Kotlin | `Instant`, `OffsetDateTime` at UTC | `LocalDateTime`, `Date`, `ZonedDateTime` with the system zone |
+| Go | `time.Time` in UTC | `time.Local`, a formatted string |
+| TypeScript / JavaScript | an ISO-8601 `Z` string or epoch milliseconds, named so | `new Date()` formatted with local getters |
+| Python | `datetime` with `tzinfo=timezone.utc` | a naive `datetime` |
+| Rust | a UTC timestamp type of the time library in use | a naive date-time |
+| C# | `DateTimeOffset` at UTC | `DateTime` with `Kind=Local` or `Unspecified` |
+
+A guard test (rule 04) scans the source for the avoided types in instant positions, with an
+allow-list for genuine calendar values, each with its reason.
+
+## Clocks
+
+1. **One injected clock per service** - the UTC system clock in production, a fixed or steppable
+   clock in tests. Code never calls "now" directly; it asks the clock it was given.
+2. **Elapsed time uses a monotonic clock**, never the difference of two wall-clock readings; a
+   wall clock jumps.
+3. **The database may be the authority for row-creation time** (a column default of the database's
+   now). Tests then assert ordering, not exact values, for such columns, because the test clock
+   cannot drive the database's.
+4. **Leeway is explicit.** Comparing instants across machines - a token's expiry, a lease, a
+   deadline - allows a stated clock-skew leeway, never zero and never unbounded.
+
+## Storage, wire, logs
+
+- **Columns** use the database's zone-carrying timestamp type and are written and read at UTC; a
+  zone-free column holds only calendar values.
+- **On the wire**, instants are ISO-8601 with `Z` and a stated precision; field names say what they
+  hold (`_at`, `_in`, `_ms`, per rule 13). **Consumers do not reformat** an instant they pass on.
+- **Tokens** carry their times in the token standard's numeric form, read through the token
+  library's own boundary type.
+- **Processes and containers run with their zone set to UTC**, set explicitly, never inherited
+  from the host and never by mounting the host's zone file.
+- **Logs** write instants in UTC with the zone shown.
+
+## Presentation
+
+The only place a zone appears is the edge where a person reads or enters a value: the interface
+formats an instant into the viewer's zone (or a zone the product declares), and parses input back
+to an instant there. Calendar arithmetic (add a month, the next business day) happens on calendar
+types in a named zone, never on instants by adding seconds.
+
+## Verification
+
+- Run the test suite at least once in a **hostile zone** - a non-UTC zone with a non-whole-hour
+  offset and daylight saving - so code that silently uses the machine's zone fails.
+- Test the transitions: a daylight-saving gap and overlap, a month end, a leap day.
+
+## Checklist
+
+- [ ] Every value is one of instant, duration or calendar date, in its type, never mixed
+- [ ] The clock is injected; elapsed time is monotonic; cross-machine comparisons have explicit leeway
+- [ ] Columns are zone-carrying at UTC; wire instants are ISO-8601 `Z`; fields are named `_at`/`_in`/`_ms`
+- [ ] Processes, containers and logs run in UTC; no host zone mounted
+- [ ] A zone appears only at the presentation edge
+- [ ] The banned-type guard passes, and the suite passed once in a hostile zone

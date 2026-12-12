@@ -37,6 +37,7 @@ before starting it.
 | [`20-ui-design.mdc`](.cursor/rules/20-ui-design.mdc) | Visual style and design tokens (interface projects) |
 | [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Geometry and dimensions (interface projects) |
 | [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Accessibility and localization (interface projects) |
+| [`23-time-and-timezones.mdc`](.cursor/rules/23-time-and-timezones.mdc) | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge |
 
 ### The load-bearing rules, restated
 
