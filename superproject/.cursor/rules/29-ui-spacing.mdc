@@ -1,0 +1,49 @@
+---
+description: Apply to projects with a user interface - padding inside every container and spacing between every pair of elements, held by whole-surface guard tests and a rendered measurement, and fixed app-wide the way contrast is. Interface profile
+alwaysApply: false
+---
+
+# Interface spacing
+
+Present when the project was applied with the **interface** profile. Extends
+[`21-ui-layout.mdc`](21-ui-layout.mdc), which sizes things; this rule governs the space inside and
+between them. Values come from the spacing scale in [`LAYOUT.md`](../../LAYOUT.md).
+
+## The standard
+
+1. **Content never touches its container's edge.** Every container - a card, a dialog, a panel, a
+   list row, a table cell, a toast, a menu - has inner padding from the scale on every side.
+2. **Siblings never touch.** Every pair of adjacent elements - buttons in a row, fields in a form,
+   rows in a list - has a gap from the scale between them.
+3. **A container's height is its content plus its padding**, not a fixed number that clips or
+   leaves dead space when the content or the font size changes.
+4. **A popover or menu is sized to its options**, not to its trigger.
+5. **Every value is on the base step** of the scale. A value off the scale is a literal in
+   disguise.
+
+`LAYOUT.md` states the minimums (for example a container padding floor and a sibling gap floor);
+the defaults are the scale's first two steps.
+
+## Enforcement
+
+- **Whole-surface guard tests** derived from the source (rule 04, "Guard tests"): every container
+  component declares padding from the scale; no spacing literal off the scale appears in a view
+  or stylesheet. Each guard has an allow-list with a reason per entry, a must-fire control, a
+  stale-entry check, and asserts a non-empty subject.
+- **A rendered measurement**: at the smallest and largest supported window, in each theme, measure
+  the padding and gaps of the changed screens in the running interface and put the numbers in the
+  evidence. A guard proves the declaration; only a render proves the result.
+
+## Fixed app-wide
+
+Spacing is a property of the whole product, like contrast. A spacing defect found on one screen is
+fixed **everywhere the same pattern occurs, in the same change**, and the guard that would have
+caught it is added or tightened, so the next screen cannot reintroduce it.
+
+## Checklist
+
+- [ ] Every changed container has scale padding on every side; every sibling pair has a scale gap
+- [ ] Heights come from content plus padding; popovers fit their options
+- [ ] The spacing guards pass, with reasons on every allow-list entry
+- [ ] The rendered measurement at the smallest and largest window, in each theme, is in the evidence
+- [ ] A defect found here was fixed app-wide, with its guard

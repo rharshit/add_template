@@ -70,6 +70,7 @@ time (`apply.sh --with`, recorded in `.template-version`); once present it appli
 | [`24-service-health-and-version.mdc`](24-service-health-and-version.mdc) | service | Liveness, readiness and build identity on every service; a dependency outage never restarts it | §20 |
 | [`25-behaviour-spec.mdc`](25-behaviour-spec.mdc) | spec | The behaviour specification under docs/spec/ and its bindings to code | §2, §17 |
 | [`26-multi-arch-and-multi-platform-builds.mdc`](26-multi-arch-and-multi-platform-builds.mdc) | artifacts | Every artifact for every target architecture and platform in one matrix | §22 |
+| [`29-ui-spacing.mdc`](29-ui-spacing.mdc) | interface | Padding in every container and gaps between elements, guarded and measured | §3, §25 |
 
 ---
 

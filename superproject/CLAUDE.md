@@ -51,6 +51,7 @@ Claude Code, Cursor, and every other agent - see [`AGENTS.md`](AGENTS.md).
 | [`24-service-health-and-version.mdc`](.cursor/rules/24-service-health-and-version.mdc) | Adding a service, changing what it exposes, or wiring any health probe (service profile) |
 | [`25-behaviour-spec.mdc`](.cursor/rules/25-behaviour-spec.mdc) | Changing anything a user can observe (spec profile) |
 | [`26-multi-arch-and-multi-platform-builds.mdc`](.cursor/rules/26-multi-arch-and-multi-platform-builds.mdc) | Building any artifact another machine will run (artifacts profile) |
+| [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) | Any interface change (interface profile) |
 
 ### The load-bearing rules, restated
 

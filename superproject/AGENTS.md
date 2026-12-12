@@ -47,6 +47,7 @@ governs your work first.
 | [`24-service-health-and-version.mdc`](.cursor/rules/24-service-health-and-version.mdc) | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
 | [`25-behaviour-spec.mdc`](.cursor/rules/25-behaviour-spec.mdc) | The behaviour specification under docs/spec/ and its bindings to code |
 | [`26-multi-arch-and-multi-platform-builds.mdc`](.cursor/rules/26-multi-arch-and-multi-platform-builds.mdc) | Every artifact for every target architecture and platform in one matrix |
+| [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) | Padding in every container and gaps between elements, guarded and measured |
 
 ### The load-bearing rules, restated
 

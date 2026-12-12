@@ -244,6 +244,7 @@ These six differ by design:
 | `24-service-health-and-version.mdc` | profile: service | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
 | `25-behaviour-spec.mdc` | profile: spec | The behaviour specification under docs/spec/ and its bindings to code |
 | `26-multi-arch-and-multi-platform-builds.mdc` | profile: artifacts | Every artifact for every target architecture and platform in one matrix |
+| `29-ui-spacing.mdc` | profile: interface | Padding in every container and gaps between elements, guarded and measured |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
 
 ## Template tooling
