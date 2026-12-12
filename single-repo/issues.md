@@ -4,9 +4,10 @@ The living register of this repository's currently-known defects and risks that 
 fixed** - bugs, races, lifecycle hazards, security concerns, packaging traps, performance
 cliffs, anti-patterns.
 
-This is **not a changelog and not a history**. A fixed issue **leaves** this file; it is not
-marked done and kept. Removal requires **explicit user confirmation**, with the resolving change
-and the test that now covers it shown as evidence. The full discipline is in
+This is **not a changelog and not a history**. A fixed issue is **marked `State: fixed` in
+place**, with the resolving change and the test that now covers it as evidence, and **removed only
+after explicit user confirmation**. Removal leaves a one-line record in the footer below naming the
+commit the entry is recoverable from. The full discipline is in
 [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc).
 
 Planned work belongs in [`TODO.md`](TODO.md), not here. Accepted architectural limits belong in
@@ -16,7 +17,7 @@ ID prefix for this repository: `<R>-NN`. IDs are stable and are **never renumber
 entry is added or removed.
 
 Entries are ordered by **severity descending**, then **ID ascending** within a severity. Above
-roughly 8 open entries, group them under `## High` / `## Medium` / `## Low` bands, demote entries
+roughly 8 open entries, group them under `## Critical` / `## High` / `## Medium` / `## Low` bands, demote entries
 to `###`, and add a `Contents:` anchor list at the top of the file.
 
 ## Open issues
@@ -30,6 +31,7 @@ The entry format, for reference:
 ## <R>-01 - <one-line title>
 
 **Severity:** critical | high | medium | low
+**State:** open | fixed - the first word is the only machine-read lifecycle
 **Status:** confirmed | confirmed-with-adjustment, plus reachability (latent, not-yet-reachable)
 
 **What it is.** A precise, self-contained description of the defect or risk. A reader who has
@@ -59,3 +61,13 @@ it explicitly: `**Solution options.** none yet - needs investigation`.
 | ID | Title | Severity |
 |----|-------|----------|
 | - | - | - |
+
+## Used ids
+
+Ids at or below `<<FILL: highest id ever issued, 0 at start>>` have been used and are never
+reused, even after their entry is removed. The next entry takes the number after it; raise this
+line in the same change that adds the entry.
+
+Removed entries (one line each: id, title, the commit the body is recoverable from):
+
+- none yet

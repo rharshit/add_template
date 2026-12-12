@@ -7,9 +7,10 @@ cross-product channel, and anything spanning more than one product or the superp
 Defects internal to a single product live in **that product's** `issues.md`, even when the impact
 is felt across the wire - the register follows the cause and the remedy, not the symptom.
 
-This is **not a changelog and not a history**. A fixed issue **leaves** this file; it is not
-marked done and kept. Removal requires **explicit user confirmation**, with the resolving change
-and the test that now covers it shown as evidence. The full discipline is in
+This is **not a changelog and not a history**. A fixed issue is **marked `State: fixed` in
+place**, with the resolving change and the test that now covers it as evidence, and **removed only
+after explicit user confirmation**. Removal leaves a one-line record in the footer below naming the
+commit the entry is recoverable from. The full discipline is in
 [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc).
 
 Planned work belongs in [`TODO.md`](TODO.md), not here. Accepted architectural limits belong in
@@ -22,7 +23,7 @@ added or removed. An issue that migrates up from a product keeps its provenance 
 Each entry here also carries a **`Products:`** field naming which products it spans.
 
 Entries are ordered by **severity descending**, then **ID ascending** within a severity. Above
-roughly 8 open entries, group them under `## High` / `## Medium` / `## Low` bands, demote entries
+roughly 8 open entries, group them under `## Critical` / `## High` / `## Medium` / `## Low` bands, demote entries
 to `###`, and add a `Contents:` anchor list at the top of the file.
 
 ## Open issues
@@ -36,6 +37,7 @@ The entry format, for reference:
 ## X-01 - <one-line title>
 
 **Severity:** critical | high | medium | low
+**State:** open | fixed - the first word is the only machine-read lifecycle
 **Status:** confirmed | confirmed-with-adjustment, plus reachability (latent, not-yet-reachable)
 **Products:** `<PRODUCT_A>`, `<PRODUCT_B>`
 
@@ -66,3 +68,13 @@ it explicitly: `**Solution options.** none yet - needs investigation`.
 | ID | Title | Severity | Fix locus |
 |----|-------|----------|-----------|
 | - | - | - | - |
+
+## Used ids
+
+Ids at or below `<<FILL: highest id ever issued, 0 at start>>` have been used and are never
+reused, even after their entry is removed. The next entry takes the number after it; raise this
+line in the same change that adds the entry.
+
+Removed entries (one line each: id, title, the commit the body is recoverable from):
+
+- none yet
