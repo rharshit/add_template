@@ -168,6 +168,19 @@ for c in $COPIES; do
   fi
 done
 
+# ---- pre-commit: agent wrappers stay generated from their briefs -----------------------------
+for c in single-repo superproject; do
+  r="$(new_repo "$c")"; mkdir -p "$r/tools" "$r/docs/agents"
+  cp "$TEMPLATE_ROOT/$c/tools/gen-agents.sh" "$r/tools/"
+  printf '# alpha\n\n**Purpose:** Review a range.\n**Kind:** reviewer\n**Tools:** read-only\n\n## Inputs\n\nA range.\n' > "$r/docs/agents/alpha.md"
+  git -C "$r" add docs/agents/alpha.md
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: brief without its generated wrapper refused" || fail "$c pre-commit: brief without its generated wrapper refused"
+  (cd "$r" && bash tools/gen-agents.sh --write >/dev/null 2>&1); git -C "$r" add .claude/agents/alpha.md
+  precommit "$r"
+  [ "$RC" -eq 0 ] && pass "$c pre-commit: brief with its wrapper accepted" || fail "$c pre-commit: brief with its wrapper accepted ($ERR)"
+done
+
 # ---- install-git-hooks.sh -------------------------------------------------------------------
 # The superproject root sets the two settings a superproject needs; a product or single repo
 # does not touch submodule settings.
