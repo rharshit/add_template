@@ -59,6 +59,55 @@ for c in $COPIES; do
   esac
 done
 
+# ---- pre-commit ----------------------------------------------------------------------------
+# A fake key built at run time, so this file never carries one a scanner would flag.
+FAKE_KEY="AKIA""ABCDEFGHIJKLMNOP"
+EMOJI="$(printf '\360\237\230\200')"
+
+# new_repo <copy>: a scratch repo whose hooks are the copy's .githooks; prints its path.
+new_repo() {
+  local r; r="$(mktemp -d "$SCRATCH/repo.XXXXXX")"
+  ( cd "$r" && git init -q -b main && git config user.email t@t.test && git config user.name tester \
+    && mkdir .githooks && cp "$TEMPLATE_ROOT/$1/.githooks/"* .githooks/ \
+    && printf 'seed\n' > seed.txt && git add seed.txt && git -c core.hooksPath=/dev/null commit -q -m "chore: seed" )
+  printf '%s' "$r"
+}
+# precommit <repo>: run the repo's pre-commit; sets RC and ERR.
+precommit() { ERR="$(cd "$1" && bash .githooks/pre-commit 2>&1)"; RC=$?; }
+
+for c in $COPIES; do
+  r="$(new_repo "$c")"
+  printf 'ok\n' > "$r/a.txt"; git -C "$r" add a.txt
+  precommit "$r"
+  [ "$RC" -eq 0 ] && pass "$c pre-commit: clean file accepted" || fail "$c pre-commit: clean file accepted ($ERR)"
+
+  printf 'key = %s\n' "$FAKE_KEY" > "$r/b.txt"; git -C "$r" add b.txt; printf 'clean now\n' > "$r/b.txt"
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: staged secret refused though the tree copy is clean" \
+    || fail "$c pre-commit: staged secret refused though the tree copy is clean"
+  git -C "$r" reset -q -- b.txt; rm -f "$r/b.txt"
+
+  printf 'clean\n' > "$r/c.txt"; git -C "$r" add c.txt; printf 'key = %s\n' "$FAKE_KEY" > "$r/c.txt"
+  precommit "$r"
+  [ "$RC" -eq 0 ] && pass "$c pre-commit: an unstaged tree edit is not what gets judged" \
+    || fail "$c pre-commit: an unstaged tree edit is not what gets judged ($ERR)"
+  git -C "$r" reset -q -- c.txt; rm -f "$r/c.txt"
+
+  nf="caf$(printf '\303\251').txt"
+  printf 'face %s\n' "$EMOJI" > "$r/$nf"; git -C "$r" add -- "$nf"
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: emoji in a non-ASCII file name refused" \
+    || fail "$c pre-commit: emoji in a non-ASCII file name refused"
+  git -C "$r" reset -q -- "$nf"; rm -f "$r/$nf"
+
+  git -C "$r" -c core.hooksPath=/dev/null commit -q -m "chore: a" -- a.txt
+  git -C "$r" checkout -q --detach
+  printf 'more\n' >> "$r/a.txt"; git -C "$r" add a.txt
+  precommit "$r"
+  [ "$RC" -ne 0 ] && pass "$c pre-commit: commit on a detached HEAD refused" \
+    || fail "$c pre-commit: commit on a detached HEAD refused"
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_hooks.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_hooks.sh)"; exit 1; fi
