@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# check-variant-sync.sh - assert that topology-neutral rule files stay identical across variants.
+# check-variant-sync.sh - assert that topology-neutral files stay identical across variants.
 #
 # `template/single-repo/` and `template/superproject/` are deliberately self-contained, so a
 # project copies one directory and is done. The cost of that choice is duplication: most rule
@@ -12,6 +12,11 @@
 # The six topology-sensitive files are expected to differ and are skipped - but their DIFFERENCE
 # is also checked: if one of them is byte-identical across variants, the superproject copy was
 # probably never patched, which is its own bug.
+#
+# Beyond the rules it compares the shared enforcement files - git hooks, agent hooks, tools,
+# .editorconfig and .gitattributes - between single-repo and superproject, and between single-repo
+# and superproject/product-template. A file present in only one variant is allowed (a tool only a
+# superproject needs); a file present in both must be identical unless it is on EXPECTED_DIFFER.
 #
 # Run from anywhere:  ./template/tools/check-variant-sync.sh
 # Exits 0 when in sync, 1 when drift is found.
@@ -34,6 +39,12 @@ TOPOLOGY_SENSITIVE="
 06-git-and-version-control.mdc
 10-architecture-and-modularity.mdc
 13-api-and-contracts.mdc
+"
+
+# Non-rule files that must differ, as "<variant-relative path>" for the superproject root copy.
+# Each needs its reason in README.md. An entry identical to single-repo is reported UNPATCHED.
+EXPECTED_DIFFER="
+tools/install-git-hooks.sh
 "
 
 is_sensitive() {
@@ -75,8 +86,28 @@ for f in "$A"/.cursor/rules/*.mdc; do
   if cmp -s "$f" "$other"; then
     SHARED_OK=$((SHARED_OK + 1))
   else
-    DRIFTED="$DRIFTED  $name\n"
+    DRIFTED="$DRIFTED  superproject/.cursor/rules/$name\n"
     STATUS=1
+  fi
+done
+
+# ---- shared enforcement files ----
+P="$B/product-template"
+shared_files() { # files under the shared roots of a variant, relative to it
+  ( cd "$1" && find .githooks .claude tools .editorconfig .gitattributes -type f 2>/dev/null ) \
+    | sed 's|^\./||' | grep -v '\.DS_Store$' | sort
+}
+FILES_OK=0
+for rel in $(shared_files "$A"); do
+  if [ -f "$B/$rel" ]; then
+    if printf '%s\n' "$EXPECTED_DIFFER" | grep -qx "$rel"; then
+      cmp -s "$A/$rel" "$B/$rel" && { UNPATCHED="$UNPATCHED  superproject/$rel\n"; STATUS=1; }
+    elif cmp -s "$A/$rel" "$B/$rel"; then FILES_OK=$((FILES_OK + 1))
+    else DRIFTED="$DRIFTED  superproject/$rel\n"; STATUS=1; fi
+  fi
+  if [ -f "$P/$rel" ]; then
+    if cmp -s "$A/$rel" "$P/$rel"; then FILES_OK=$((FILES_OK + 1))
+    else DRIFTED="$DRIFTED  superproject/product-template/$rel\n"; STATUS=1; fi
   fi
 done
 
@@ -91,11 +122,12 @@ done
 
 printf 'Variant sync check\n'
 printf '  shared rule files identical: %s%d%s\n' "$GRN" "$SHARED_OK" "$RST"
+printf '  shared enforcement files identical: %s%d%s\n' "$GRN" "$FILES_OK" "$RST"
 
 if [ -n "$DRIFTED" ]; then
-  printf '\n%sDRIFT - these are supposed to be byte-identical across both variants:%s\n' "$RED" "$RST"
+  printf '\n%sDRIFT - these are supposed to be byte-identical to the single-repo copy:%s\n' "$RED" "$RST"
   printf "$DRIFTED"
-  printf '  Reconcile with:  diff %s/.cursor/rules/<file> %s/.cursor/rules/<file>\n' "$A" "$B"
+  printf '  Reconcile with:  diff %s/<path> <the variant copy named above>\n' "$A"
 fi
 
 if [ -n "$MISSING" ]; then
