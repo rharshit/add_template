@@ -80,6 +80,19 @@ Project specifics:
 - Coverage floor: `<N>` percent, ratcheted upward only.
 - Any command tests need beyond the default: `<<FILL: for example a headless or offscreen flag>>`.
 
+**The three test scopes** ([`04-tdd-and-testing.mdc`](.cursor/rules/04-tdd-and-testing.mdc), "Test
+scope"), each a command `tools/gate.conf` also names:
+
+| Scope | When | Command |
+|-------|------|---------|
+| Targeted tests | every task: its own, mirrored, callers', the touched guards, a data subset | `<<FILL: targeted test command, for example by file or by name>>` |
+| Guard pack | once per batch, at the phase boundary, before any push | `<<FILL: guard pack command>>` |
+| Full suite | with the guard pack, on exactly what merges | `<<FILL: full suite command>>` |
+| Subset of data | inside targeted runs | `<<FILL: how to run against a few representative inputs or records>>` |
+
+**Linting.** Type checker `<<FILL: tool and config file>>`; linter `<<FILL: tool and config file>>`.
+Suppressions in the code: `<<FILL: count>>`, each one line with its reason (rule 17).
+
 ## Best practices and `CODE_STYLE.md` lifecycle
 
 Aligns with §3. Anyone writing code here must:
