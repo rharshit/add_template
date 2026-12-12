@@ -84,8 +84,11 @@ render() {
   esac
   model="$(model_cell "$role" 2)"
   effort="$(model_cell "$role" 3)"
+  # A purpose holding ": " is not a valid plain YAML scalar, so the description is always written
+  # as a double-quoted string, with its backslashes and double quotes escaped.
+  purpose="$(printf '%s' "$purpose" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
   {
-    printf -- '---\nname: %s\ndescription: %s\ntools: %s\n' "$role" "$purpose" "$tools"
+    printf -- '---\nname: %s\ndescription: "%s"\ntools: %s\n' "$role" "$purpose" "$tools"
     [ -n "$model" ] && [ "$model" != inherit ] && printf 'model: %s\n' "$model"
     [ -n "$effort" ] && [ "$effort" != default ] && printf 'effort: %s\n' "$effort"
     printf -- '---\n\n<!-- %s from %s - edit the brief, then run tools/gen-agents.sh --write. -->\n\n' "$MARKER" "$brief"

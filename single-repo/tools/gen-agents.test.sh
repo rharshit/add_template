@@ -38,7 +38,7 @@ run --check
 
 mkdir -p "$R/docs/agents/packs"
 printf '# alpha\n\n**Purpose:** Review a commit range for defects.\n**Kind:** reviewer\n**Tools:** read-only\n\n## Inputs\n\nA range.\n' >"$R/docs/agents/alpha.md"
-printf '# beta\n\n**Purpose:** Build one task test first.\n**Kind:** builder\n**Tools:** edit\n\n## Inputs\n\nA task.\n' >"$R/docs/agents/beta.md"
+printf '# beta\n\n**Purpose:** Build one task: test "first" then code.\n**Kind:** builder\n**Tools:** edit\n\n## Inputs\n\nA task.\n' >"$R/docs/agents/beta.md"
 printf '# Agent briefs\n\nindex\n' >"$R/docs/agents/README.md"
 printf '# Java pack\n\nnot an agent\n' >"$R/docs/agents/packs/java.md"
 printf '# Models\n\n| Role | Model | Effort | Why |\n|------|-------|--------|-----|\n| alpha | inherit | default | x |\n| beta | small-model | high | y |\n' >"$R/docs/agents/models.md"
@@ -49,7 +49,9 @@ run --write
 [ "$RC" -eq 0 ] && pass "--write: exit 0" || fail "--write: exit 0 (rc=$RC $OUT)"
 a="$(cat "$R/.claude/agents/alpha.md" 2>/dev/null)"
 b="$(cat "$R/.claude/agents/beta.md" 2>/dev/null)"
-contains "$a" "name: alpha" && contains "$a" "description: Review a commit range for defects." && pass "--write: name and description" || fail "--write: name and description ($a)"
+contains "$a" "name: alpha" && contains "$a" 'description: "Review a commit range for defects."' && pass "--write: name and description" || fail "--write: name and description ($a)"
+# A purpose holding ": " is not a plain YAML scalar; it is written double-quoted, " escaped.
+contains "$b" 'description: "Build one task: test \"first\" then code."' && pass "description is a quoted YAML string" || fail "description is a quoted YAML string ($b)"
 contains "$a" "tools: Read, Grep, Glob, Bash" && ! contains "$a" "Edit" && pass "read-only brief gets read-only tools" || fail "read-only brief gets read-only tools"
 contains "$b" "Edit, Write" && pass "edit brief gets edit tools" || fail "edit brief gets edit tools"
 ! contains "$a" "model:" && pass "inherit writes no model line" || fail "inherit writes no model line"
