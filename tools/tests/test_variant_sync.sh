@@ -57,6 +57,9 @@ fresh; printf '# drift\n' >> "$SCRATCH/t/superproject/product-template/tools/ins
 fresh; printf -- '---\nalwaysApply: false\n---\n' > "$SCRATCH/t/single-repo/.cursor/rules/99-only-here.mdc"; check
 [ "$RC" -eq 1 ] && pass "rule in one variant: caught" || fail "rule in one variant: caught"
 
+fresh; printf '# drift\n' >> "$SCRATCH/t/superproject/product-template/.shellcheckrc"; check
+[ "$RC" -eq 1 ] && pass ".shellcheckrc drift: caught" || fail ".shellcheckrc drift: caught"
+
 fresh; printf 'x\n' > "$SCRATCH/t/superproject/tools/only-superproject.sh"; check
 [ "$RC" -eq 0 ] && pass "a tool only the superproject has: allowed" || fail "a tool only the superproject has: allowed ($OUT)"
 
