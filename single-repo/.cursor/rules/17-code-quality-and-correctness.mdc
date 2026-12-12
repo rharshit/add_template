@@ -1,5 +1,5 @@
 ---
-description: Apply when writing or reviewing any code - naming, function shape, comments, immutability, fail-fast validation, and the correctness traps around time, money, text, and numbers
+description: Apply when writing or reviewing any code - static typing, linting, the verification gate, naming, function shape, comments, immutability, fail-fast validation, and the correctness traps around time, money, text, and numbers
 alwaysApply: false
 ---
 
@@ -41,6 +41,38 @@ here the optional type system is not optional.
 6. **Document the major types in the owning `ARCHITECTURE.md`** - not every type, but the domain
    types, value objects, and every shape that crosses a boundary (§17). Use the `## Types` slot from
    [`03-doc-style.mdc`](03-doc-style.mdc); a minor local type stays in the code.
+
+## Linting (required)
+
+Every language also runs a **configured linter** beside its type checker. The two catch different
+things: the checker proves types, the linter catches the misuse a type allows (an ignored error, an
+unawaited promise, a shadowed variable, an unsafe call).
+
+1. **Name both, with their config files**, in `CODE_STYLE.md` under `## Toolchain and
+   environment`: the type checker and its flags, the linter and its rule set.
+2. **A lint finding is fixed when it appears** - in the same task that produced it, never deferred
+   to a cleanup task, never silenced by weakening a rule, widening an ignore, or adding a blanket
+   disable. A suppression that is genuinely needed covers one line and carries its reason, and
+   `CODE_STYLE.md` records the count of suppressions so growth is visible.
+3. **Enable the rule families that find defects**, not only style: unhandled errors and
+   unawaited asynchronous calls, unchecked indexing, unsafe casts, and the language's security
+   rules ([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
+
+## The verification gate
+
+One gate, run identically **in the pre-commit hook, locally, and in CI**, in this order:
+
+1. **Format check** (no rewriting - the check fails, the developer formats),
+2. **Lint**,
+3. **Type check**,
+4. **Tests** - the task's targeted tests locally and in the hook; the guard pack and full suite in
+   CI and once per batch ([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc)).
+
+`tools/gate.sh` runs it; `CODE_STYLE.md` names each step's command. Read the output of each step.
+**A missing toolchain is skipped and reported**, never treated as a pass - the gate prints which
+steps it could not run. **A gate failure the change caused is fixed in the same task**, never
+recorded in `issues.md` and deferred. Do not hand-run a checker right before a commit whose hook
+runs it - that is the same check twice.
 
 ## Naming
 
@@ -128,6 +160,8 @@ These pass review and fail in production.
 - **Time zones are political data, not arithmetic.** A day is not always 24 hours, a year is not
   always 365 days, and a local time can be ambiguous or nonexistent during a transition.
 - **Inject the clock** so time-dependent behavior is testable (§23).
+- Where the project carries [`23-time-and-timezones.mdc`](23-time-and-timezones.mdc), it governs
+  every timestamp produced, stored, sent, compared, logged or displayed.
 
 ### Money and exact quantities
 
@@ -160,6 +194,7 @@ These pass review and fail in production.
 
 ## Review checklist
 
+- [ ] Format, lint, type check and targeted tests ran through the one gate; every lint finding fixed, no new suppression without a reason
 Use this on your own diff before asking anyone else to read it.
 
 - [ ] Every value is statically typed; no `any`/untyped/`dynamic` except at a validated boundary; the strict-mode type checker is green
