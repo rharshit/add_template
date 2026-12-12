@@ -147,11 +147,17 @@ done
 
 # --- Spec coupling: the rule still documents this mechanism ---------------------------------
 for variant in single-repo superproject; do
-  rule="$TEMPLATE_ROOT/$variant/.cursor/rules/02-ledger-tracking.mdc"
-  if [ ! -f "$rule" ]; then fail "$variant: 02-ledger-tracking.mdc exists"; continue; fi
-  for token in 'locks/file-' 'mkdir' 'shasum' 'heartbeat' 'FILE_LOCK_TTL' 'git add --'; do
-    if grep -qF "$token" "$rule"; then pass "$variant: rule documents '$token'"; else fail "$variant: rule missing '$token'"; fi
+  rule="$TEMPLATE_ROOT/$variant/.cursor/rules/09-multi-session-work.mdc"
+  core="$TEMPLATE_ROOT/$variant/.cursor/rules/02-ledger-tracking.mdc"
+  if [ ! -f "$rule" ]; then fail "$variant: 09-multi-session-work.mdc exists"; continue; fi
+  for token in 'locks/file-' 'mkdir' 'shasum' 'heartbeat' 'FILE_LOCK_TTL' 'git worktree add' 'ledger-claims.sh'; do
+    if grep -qF "$token" "$rule"; then pass "$variant: rule 09 documents '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
+  # The light core keeps path-scoped commits and leaves the lock protocol to 09.
+  grep -qF 'git commit -- ' "$core" && pass "$variant: core 02 documents pathspec commits" || fail "$variant: core 02 documents pathspec commits"
+  if grep -qE 'acquire_mutex|FILE_LOCK_TTL|locks/file-' "$core"; then fail "$variant: core 02 carries no lock protocol"
+  else pass "$variant: core 02 carries no lock protocol"; fi
+  grep -q 'alwaysApply: true' "$core" && pass "$variant: core 02 is always on" || fail "$variant: core 02 is always on"
 done
 
 # --- Executable snippets: the rule's own helpers, run against a scratch ledger --------------
@@ -159,7 +165,7 @@ done
 extract_fn() { awk -v n="$2" '$0 ~ "^[ ]*"n"\\(\\) \\{" {f=1} f {print} f && /^[ ]*}[ ]*$/ {exit}' "$1"; }
 
 for variant in single-repo superproject; do
-  rule="$TEMPLATE_ROOT/$variant/.cursor/rules/02-ledger-tracking.mdc"
+  rule="$TEMPLATE_ROOT/$variant/.cursor/rules/09-multi-session-work.mdc"
   for fn in acquire_mutex refresh_heartbeats; do
     body="$(extract_fn "$rule" "$fn")"
     [ -n "$body" ] && pass "$variant: rule defines $fn()" || fail "$variant: rule defines $fn()"
