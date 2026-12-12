@@ -241,6 +241,7 @@ These six differ by design:
 | `10-architecture-and-modularity.mdc` | Product boundaries and ADR level |
 | `13-api-and-contracts.mdc` | Root as canonical contract source, and deployment skew |
 | `23-time-and-timezones.mdc` | on relevance | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge |
+| `24-service-health-and-version.mdc` | profile: service | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
 
 ## Template tooling

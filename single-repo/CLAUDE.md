@@ -40,6 +40,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`21-ui-layout.mdc`](.cursor/rules/21-ui-layout.mdc) | Any dimension or layout change (interface projects) |
 | [`22-ui-accessibility-and-i18n.mdc`](.cursor/rules/22-ui-accessibility-and-i18n.mdc) | Any interface change (interface projects) |
 | [`23-time-and-timezones.mdc`](.cursor/rules/23-time-and-timezones.mdc) | Any timestamp produced, stored, sent, compared, logged, or displayed |
+| [`24-service-health-and-version.mdc`](.cursor/rules/24-service-health-and-version.mdc) | Adding a service, changing what it exposes, or wiring any health probe (service profile) |
 
 ### The load-bearing rules, restated
 

@@ -67,6 +67,7 @@ time (`apply.sh --with`, recorded in `.template-version`); once present it appli
 | [`21-ui-layout.mdc`](21-ui-layout.mdc) | interface | `LAYOUT.md` and dimension tokens | §3 |
 | [`22-ui-accessibility-and-i18n.mdc`](22-ui-accessibility-and-i18n.mdc) | interface | Accessibility and localization | §25 |
 | [`23-time-and-timezones.mdc`](23-time-and-timezones.mdc) | 2 | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge | §24 |
+| [`24-service-health-and-version.mdc`](24-service-health-and-version.mdc) | service | Liveness, readiness and build identity on every service; a dependency outage never restarts it | §20 |
 
 ---
 
