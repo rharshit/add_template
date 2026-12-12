@@ -124,11 +124,15 @@ Work through them in this order:
 
 ```text
 .cursor/rules/          the canonical, agent-agnostic rule set: the core plus chosen profiles
-.claude/                Claude Code settings, the single per-prompt guard hook, and the
-                        enabled-plugins declaration
-.githooks/              pre-commit and commit-msg gates (portable bash, no dependencies)
-tools/                  install-git-hooks.sh
+.claude/                agent harness settings, the per-prompt guard, the command guard, and
+                        the agent wrappers generated from docs/agents/
+.githooks/              pre-commit and commit-msg gates, with their tests beside them
+tools/                  the gate, the checkers and helpers, each with a sibling test; see
+                        tools/README.md for the index and the exit-code contract
 docs/adr/               Architecture Decision Records: README, TEMPLATE, and ADR 0001
+docs/agents/            harness-neutral agent briefs, the model table, and stack packs
+docs/decisions.md       the owner's decisions in one id space
+docs/release-readiness.md   what must be demonstrable for the next release
 .github/                Pull request template and a CI workflow to fill in
 README.md               What the project is
 ARCHITECTURE.md         How it is built, and every cross-boundary contract
@@ -210,6 +214,22 @@ Install them per clone, and **per submodule** - git hooks are not inherited:
 ```bash
 ./tools/install-git-hooks.sh
 ```
+
+### Agents
+
+[`docs/agents/`](single-repo/docs/agents/README.md) holds one **harness-neutral brief** per role -
+planner, tdd-builder, gate-fixer, code-reviewer, test-reviewer, error-handling-reviewer,
+security-reviewer, doc-sync, commit-reviewer, verifier, and an optional explorer - and the stack
+**packs** (java, go, typescript, react, rust, python, postgres, interface, spec, publish) the
+generic reviewer and gate-fixer read when a project names them in `CODE_STYLE.md`. Rule 07 names
+the brief for each step. `tools/gen-agents.sh --write` generates each harness's wrapper files
+from the briefs, with model and effort from `docs/agents/models.md`; the pre-commit hook refuses a
+wrapper that drifted from its brief. No brief commits, pushes, or reviews its own work.
+
+The briefs and packs are adapted from the ECC agent catalogue (MIT licence). Each was rewritten to
+this template's rules: reviews of a named commit range, test-first building with scoped tests,
+findings that cite a line and a failing input, no model names, no self-triggering, and no agent
+that acts on the repository on its own.
 
 ## Keeping the two variants in sync
 
