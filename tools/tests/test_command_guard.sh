@@ -66,6 +66,27 @@ for v in single-repo superproject; do
   allows "$v" "git submodule update --init -- productA"
   allows "$v" "grep -rn 'git stash' docs"
   allows "$v" "ls -la"
+  # Dangerous heredoc: an UNQUOTED delimiter whose body holds a backtick or $( and whose output goes
+  # to a file. The shell runs the substitution while writing, so the file gets its output, not the
+  # text. A quoted delimiter, a body without a substitution, or output that is not a file is allowed.
+  hd_blocks() { guard "$1" "$3"; [ "$RC" -eq 2 ] && pass "$1 heredoc blocks: $2" || fail "$1 heredoc blocks: $2 (rc=$RC)"; }
+  hd_allows() { guard "$1" "$3"; [ "$RC" -eq 0 ] && pass "$1 heredoc allows: $2" || fail "$1 heredoc allows: $2 (rc=$RC err=$ERR)"; }
+  hd_blocks "$v" "backtick, > file" $'cat <<EOF > out.sh\necho `date`\nEOF'
+  hd_blocks "$v" "\$(, redirect before the operator" $'cat > out.txt <<EOF\nnow: $(date)\nEOF'
+  hd_blocks "$v" "<<- with >> append" $'cat <<-EOF >> log.txt\n\tid: $(id -u)\n\tEOF'
+  hd_blocks "$v" "tee to a file" $'tee out.txt <<END\n$(whoami)\nEND'
+  hd_blocks "$v" "after another command" $'mkdir -p d && cat <<EOF > d/f.sh\nx=$(pwd)\nEOF'
+  guard "$v" $'cat <<EOF > out.sh\necho `date`\nEOF'
+  case "$ERR" in *"<<'EOF'"*) pass "$v heredoc: suggests quoting the delimiter" ;; *) fail "$v heredoc: suggests quoting the delimiter ($ERR)" ;; esac
+  hd_allows "$v" "single-quoted delimiter" $'cat <<\'EOF\' > out.sh\necho $(date) `id`\nEOF'
+  hd_allows "$v" "double-quoted delimiter" $'cat <<"EOF" > out.sh\necho $(date)\nEOF'
+  hd_allows "$v" "backslash-quoted delimiter" $'cat <<\\EOF > out.sh\necho $(date)\nEOF'
+  hd_allows "$v" "no substitution in the body" $'cat <<EOF > a.txt\nplain $HOME text\nEOF'
+  hd_allows "$v" "not redirected" $'cat <<EOF\n$(date)\nEOF'
+  hd_allows "$v" "redirected to a descriptor" $'cat <<EOF >&2\n$(date)\nEOF'
+  hd_allows "$v" "redirected to /dev/null" $'cat <<EOF >/dev/null\n$(date)\nEOF'
+  hd_allows "$v" "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
+  hd_allows "$v" "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
   # Fail open on input it cannot read.
   ERR="$(printf 'not json' | python3 "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" 2>&1)"; RC=$?
   [ "$RC" -eq 0 ] && pass "$v: fails open on bad input" || fail "$v: fails open on bad input (rc=$RC)"
