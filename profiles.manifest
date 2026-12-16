@@ -51,6 +51,8 @@ multi-session  tools/resource-lock.test.sh
 multi-session  tools/allocate-name.sh
 multi-session  tools/allocate-name.test.sh
 multi-session  docs/work/
+multi-session  .githooks/post-merge
+multi-session  .githooks/post-merge.test.sh
 
 multi-tenant   .cursor/rules/33-multi-tenancy-isolation.mdc
 

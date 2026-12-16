@@ -204,7 +204,7 @@ every file each profile adds; anything not listed there is core and always appli
 | `service` | The project runs a long-lived service | Service health and version; operations and reliability |
 | `artifacts` | It ships binaries, images or installers other machines run | Multi-architecture build rule and its check |
 | `spec` | It keeps a behaviour specification | The behaviour-spec rule and a `docs/spec/` skeleton |
-| `multi-session` | Several sessions or people write to it at once | Roles and orchestration, multi-session work, the lock, slot and worktree tools, a work register |
+| `multi-session` | Several sessions or people write to it at once | Roles and orchestration, multi-session work, the lock, slot and worktree tools, a work register, a post-merge hook |
 | `multi-tenant` | Several tenants share one deployment and must never see each other's data | The multi-tenancy isolation rule |
 | `offline-sync` | A node, device or client keeps working offline and syncs later | The offline and edge sync rule |
 | `ai` | It has a feature backed by a trained model or a language model | The AI and LLM features rule |
@@ -217,6 +217,7 @@ Three layers, deliberately, because a rule nobody reads is not a rule.
 |-------|-----------|---------|
 | Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned per-prompt ledger (each concurrent prompt in its own folder, with file claims), and a code change that skips the phased loop (strict TDD, subagent/workflow, phases then smallest tasks, one task per commit, docs and issues as their own tasks) |
 | Every commit | `.githooks/pre-commit` and `commit-msg` | Emojis, secrets, staged `.env` or ledger, trailing whitespace, missing final newline, tabs and bad glyphs in Markdown, untagged code fences, conflict markers, non-Conventional commit messages |
+| Every merge, locally | `.githooks/post-merge` (multi-session profile) | A merge that changed a derived file's inputs (the register, the agent briefs) re-runs its checker and warns; a merged rule change is named for re-reading |
 | Every merge | `.github/workflows/ci.yml` | Format, lint, types, tests, coverage, security scan, build |
 
 The hooks are portable bash with no dependencies beyond `git`, `awk`, and `perl` - all present on
