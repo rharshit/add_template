@@ -50,6 +50,8 @@ multi-session  tools/resource-lock.sh
 multi-session  tools/resource-lock.test.sh
 multi-session  tools/allocate-name.sh
 multi-session  tools/allocate-name.test.sh
+multi-session  tools/mailbox.sh
+multi-session  tools/mailbox.test.sh
 multi-session  docs/work/
 multi-session  .githooks/post-merge
 multi-session  .githooks/post-merge.test.sh

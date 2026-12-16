@@ -59,6 +59,11 @@ TIME: <instant from the clock, UTC>
   **pending** (mandatory, even if "none"), what is deferred, and the asks.
 - A **REPORT** states what was done (shas), what was verified and how, and what is not done.
 
+`tools/mailbox.sh` is a transport that needs no service: one file per message, delivered by an
+atomic rename into the recipient's `inbox/`, numbered in send order, with this envelope as its
+header. Each worker keeps `mailbox.sh watch <name>` running, acts on each line it prints, and
+moves the message to `read/` with `mailbox.sh handled`; `mailbox.sh hold` stops every send at once.
+
 ## Liveness
 
 Each worker's state is **readable from outside without asking it**: its last commit, its ledger's

@@ -38,6 +38,7 @@ exit codes in its header. `-h` prints the usage of any tool.
 | `ledger-claims.sh` | Takes and releases file locks and derives `claims.md` (rule 09) | multi-session profile |
 | `seat-worktree.sh` | Creates and removes one git worktree per concurrent session | multi-session profile |
 | `allocate-name.sh` | Reserves the next issue id or migration number across worktrees | multi-session profile |
+| `mailbox.sh` | A file mailbox between sessions: send, list, watch, handled, and a hold on every send | multi-session profile |
 | `resource-lock.sh` | A fair mutex with owner liveness for a shared resource | multi-session profile |
 | `slot.sh` | A memory-gated semaphore every build or test run goes through | multi-session profile |
 | `multiarch-check.sh` | Checks build files against the target matrix in `multiarch.conf` | artifacts profile |
