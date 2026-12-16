@@ -45,7 +45,7 @@ still holds today, which means the reasoning has to be visible.>`
 
 ### `<Alternative A>`
 
-`<What it was, and why it was rejected. Give it a fair description - a strawman here makes the
+`<What it was, and why it was rejected. Give it a fair description - a straw proposal here makes the
 whole record untrustworthy.>`
 
 ### `<Alternative B>`
