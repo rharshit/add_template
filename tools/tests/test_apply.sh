@@ -236,6 +236,18 @@ for v in single-repo superproject; do
   rm -rf "$root"
 done
 
+# --- Case 18: the applied project's first commit passes its own hooks, in both variants --------
+# Guards shipped files that their own checks refuse (generated agent wrappers out of step with
+# their generator once refused every first commit).
+for v in single-repo superproject; do
+  root="$(setup_project "$v")"; init_git "$root"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai 2>&1)"
+  OUT="$(git -C "$root" commit -q -m "chore: apply the project template" 2>&1)"; CODE=$?
+  [ "$CODE" -eq 0 ] && pass "$v first commit: passes its own hooks" || fail "$v first commit: passes its own hooks ($OUT)"
+  [ -z "$(git -C "$root" status --porcelain)" ] && pass "$v first commit: clean tree" || fail "$v first commit: clean tree"
+  rm -rf "$root"
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_apply.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_apply.sh)"; exit 1; fi
