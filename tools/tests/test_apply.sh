@@ -219,6 +219,23 @@ OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"; CODE=$?
 contains "$OUT" "0 changed, 0 missing" && pass "diff: a fresh apply reports no drift" || fail "diff: a fresh apply reports no drift ($OUT)"
 rm -rf "$root"
 
+# --- Case 17: the multi-tenant, offline-sync and ai profiles each add their own rule ----------
+for v in single-repo superproject; do
+  root="$(setup_project "$v")"; init_git "$root"
+  run_apply "$root" "$v" env "CLAUDE_CLI=nope"
+  for r in 33-multi-tenancy-isolation 34-offline-and-edge-sync 35-ai-and-llm-features; do
+    [ ! -f "$root/.cursor/rules/$r.mdc" ] && pass "$v core: $r left out" || fail "$v core: $r left out"
+  done
+  rm -rf "$root"
+  root="$(setup_project "$v")"; init_git "$root"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with multi-tenant,offline-sync,ai 2>&1)"; CODE=$?
+  [ "$CODE" -eq 0 ] && pass "$v new profiles: exit 0" || fail "$v new profiles: exit 0 (out=$OUT)"
+  for r in 33-multi-tenancy-isolation 34-offline-and-edge-sync 35-ai-and-llm-features; do
+    [ -f "$root/.cursor/rules/$r.mdc" ] && pass "$v with: $r copied" || fail "$v with: $r copied"
+  done
+  rm -rf "$root"
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then echo "PASS (test_apply.sh)"; exit 0
 else echo "FAIL: $FAILS check(s) (test_apply.sh)"; exit 1; fi
