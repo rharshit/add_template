@@ -1,6 +1,6 @@
 ---
 name: gate-fixer
-description: Use when the verification gate (format, lint, type check, build) fails and the cause is in the change; fixes the cause with the smallest edit and never suppresses.
+description: "Use when the verification gate (format, lint, type check, build) fails and the cause is in the change; fixes the cause with the smallest edit and never suppresses."
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 

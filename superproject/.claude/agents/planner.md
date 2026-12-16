@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Use before any code change to turn a request into phases of vertical slices and the smallest tasks, each with a named test and a distinct reviewer.
+description: "Use before any code change to turn a request into phases of vertical slices and the smallest tasks, each with a named test and a distinct reviewer."
 tools: Read, Grep, Glob, Bash
 ---
 

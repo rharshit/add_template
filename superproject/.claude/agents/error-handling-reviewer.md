@@ -1,6 +1,6 @@
 ---
 name: error-handling-reviewer
-description: Use after a commit range that adds or changes error paths to find silent failures: swallowed errors, hiding fallbacks, ignored returns and unbounded retries.
+description: "Use after a commit range that adds or changes error paths to find silent failures: swallowed errors, hiding fallbacks, ignored returns and unbounded retries."
 tools: Read, Grep, Glob, Bash
 ---
 

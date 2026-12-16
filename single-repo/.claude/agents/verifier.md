@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Use after a phase merges to run the product or scenarios on the merged sha, report what was observed and the mode actually achieved, and never fix anything.
+description: "Use after a phase merges to run the product or scenarios on the merged sha, report what was observed and the mode actually achieved, and never fix anything."
 tools: Read, Grep, Glob, Bash
 ---
 

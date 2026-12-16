@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Use after a commit range that touches input, auth, secrets, dependencies, personal data or an outbound call, to find exploitable boundary flaws and privacy leaks.
+description: "Use after a commit range that touches input, auth, secrets, dependencies, personal data or an outbound call, to find exploitable boundary flaws and privacy leaks."
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: doc-sync
-description: Use after a phase's code lands to bring every doc the phase invalidated back in line with the code, in the same change set.
+description: "Use after a phase's code lands to bring every doc the phase invalidated back in line with the code, in the same change set."
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 

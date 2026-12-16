@@ -1,6 +1,6 @@
 ---
 name: test-reviewer
-description: Use after a task or phase commits to judge whether its tests prove the behaviour, would fail on a real defect, and stay inside the test-scope rule.
+description: "Use after a task or phase commits to judge whether its tests prove the behaviour, would fail on a real defect, and stay inside the test-scope rule."
 tools: Read, Grep, Glob, Bash
 ---
 

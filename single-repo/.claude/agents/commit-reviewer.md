@@ -1,6 +1,6 @@
 ---
 name: commit-reviewer
-description: Use before a range is pushed to check it follows the commit rules: one task per commit, staged paths match the task, clear messages, no secrets or generated noise.
+description: "Use before a range is pushed to check it follows the commit rules: one task per commit, staged paths match the task, clear messages, no secrets or generated noise."
 tools: Read, Grep, Glob, Bash
 ---
 

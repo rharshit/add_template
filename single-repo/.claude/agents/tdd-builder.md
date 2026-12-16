@@ -1,6 +1,6 @@
 ---
 name: tdd-builder
-description: Use to implement exactly one task from the plan: a failing test first, then the minimum code that makes it pass, with targeted tests only.
+description: "Use to implement exactly one task from the plan: a failing test first, then the minimum code that makes it pass, with targeted tests only."
 tools: Read, Grep, Glob, Bash, Edit, Write
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: explorer
-description: Optional. Use to orient in unfamiliar code before planning: trace an entry point or feature through the layers and report the files, contracts and tests involved.
+description: "Optional. Use to orient in unfamiliar code before planning: trace an entry point or feature through the layers and report the files, contracts and tests involved."
 tools: Read, Grep, Glob, Bash
 ---
 

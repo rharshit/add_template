@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Use after a task or phase commits to review the named range for correctness, design, comment and type-design defects, using the project's stack checklist.
+description: "Use after a task or phase commits to review the named range for correctness, design, comment and type-design defects, using the project's stack checklist."
 tools: Read, Grep, Glob, Bash
 ---
 
