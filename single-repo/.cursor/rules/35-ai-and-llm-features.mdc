@@ -1,0 +1,85 @@
+---
+description: Apply when adding or changing a feature backed by a trained model or a large language model - pinned model and prompt versions, a versioned evaluation set with a baseline and an allowed regression delta, the model version in every prediction log, promotion that fails closed, a fallback when grounding is missing, cost budgets, and data handling. AI profile
+alwaysApply: false
+---
+
+# AI and LLM features
+
+Present when the project was applied with the **ai** profile. Extends
+[`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc) (evaluation is the test),
+[`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc),
+[`14-security-and-secrets.mdc`](14-security-and-secrets.mdc) (untrusted input),
+[`18-performance-and-efficiency.mdc`](18-performance-and-efficiency.mdc) (budgets) and
+[`32-privacy-and-data-protection.mdc`](32-privacy-and-data-protection.mdc). A **model feature** is
+any behaviour whose output comes from a trained model or a language model, hosted or local.
+
+## Decide before building
+
+1. **State the decision and the cost of each mistake** before choosing a metric: what the output
+   is used for, what a false positive and a false negative cost, and the simplest baseline (a rule,
+   a lookup, the current behaviour) the model must beat. Record it in the feature's design note.
+
+## Pin everything that changes the output
+
+2. **Pin the model version** by its exact identifier, never an alias that moves ("latest"). A
+   model change is a change like any other: its own commit, its evaluation run, its review.
+3. **Version every prompt and template** in the repository, with the parameters that shape output
+   (temperature, maximum tokens, tool list, retrieval settings). The prompt assembled at run time is
+   built by one function the evaluation also calls.
+4. **A trained model is reproducible** from code, configuration, data version and seed; each
+   artefact is stored under a new version and never overwritten.
+
+## Evaluation is the test
+
+5. **Each model feature has a versioned evaluation set** in the repository (or referenced by a
+   content hash), with a **baseline score**, an **acceptance threshold**, and an **allowed
+   regression delta** per metric. Report metrics per meaningful slice, not only the average.
+6. **The evaluation runs the production path**: the same prompt assembly, retrieval, tools and
+   post-processing the feature ships, not a notebook copy.
+7. **Splits respect time and entity**: no example from the future, and no entity in both training
+   and evaluation; a feature is used only if it is available at prediction time.
+8. **A change to the model, a prompt, retrieval or the evaluation set reruns the evaluation**, and
+   the run records the score next to the baseline and the delta.
+
+## Promotion fails closed
+
+9. **Promotion gates are declared before selection**: a candidate that misses the threshold,
+   exceeds the regression delta on any gated slice, or whose evaluation did not run is **not
+   promoted**. There is no manual override in the pipeline; an exception is an owner decision
+   recorded in the decision log.
+10. **Rollback names the previous artefact** (model version and prompt version) and needs no
+    retraining.
+
+## Serving
+
+11. **Every prediction log line carries the model version and the prompt version**, the request
+    id, latency and token counts (or input size), never the raw personal data (rule 32).
+12. **Validate input and output**: input against a schema before the call; output parsed against a
+    schema, with a bounded retry and a defined fallback when it does not parse.
+13. **Every call has a timeout and a fallback** that keeps the product usable: the previous
+    behaviour, a rule-based answer, or a clear "unavailable" state.
+14. **Grounding**: an answer that claims a source must cite a source that was actually retrieved;
+    when retrieval finds nothing relevant enough, the feature says it lacks the information instead
+    of answering from the model alone.
+15. **Retrieved, fetched or user-supplied text is untrusted input** (prompt injection, rule 14): it
+    never grants a tool, changes a permission or reaches a privileged action without the same
+    checks a direct request would face.
+
+## Cost and capacity
+
+16. **Each model feature has a cost budget**: a per-request ceiling (tokens or compute) and a
+    per-period budget, with a metric and an alert before the budget is reached; caching is used
+    where outputs are reusable and the cache key includes the model and prompt versions.
+
+## Data handling
+
+17. **Send a model only the data the task needs**; personal data is minimised or redacted first,
+    and a hosted provider is used only under terms that forbid training on it, recorded in
+    `ARCHITECTURE.md` with the provider and region.
+18. **Training and evaluation data have an owner, a source and a retention period**; a deletion
+    request (rule 32) reaches them too.
+
+## Monitoring
+
+19. **Monitor quality, not only uptime**: input drift, output distribution, fallback and refusal
+    rates, and a sampled human or automated quality check against the evaluation rubric.

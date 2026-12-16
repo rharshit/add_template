@@ -13,6 +13,7 @@
 #   multi-session  several sessions or people write to the project at once
 #   multi-tenant   several tenants share one deployment
 #   offline-sync   copies work offline and sync later
+#   ai             a feature is backed by a model or an LLM
 #
 # Format: <profile> <path>
 
@@ -54,3 +55,5 @@ multi-session  docs/work/
 multi-tenant   .cursor/rules/33-multi-tenancy-isolation.mdc
 
 offline-sync   .cursor/rules/34-offline-and-edge-sync.mdc
+
+ai             .cursor/rules/35-ai-and-llm-features.mdc

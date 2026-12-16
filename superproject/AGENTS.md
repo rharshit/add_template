@@ -54,6 +54,7 @@ governs your work first.
 | [`32-privacy-and-data-protection.mdc`](.cursor/rules/32-privacy-and-data-protection.mdc) | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 | [`33-multi-tenancy-isolation.mdc`](.cursor/rules/33-multi-tenancy-isolation.mdc) | Tenant from the principal, every query and key scoped by tenant, per-tenant limits, cross-tenant tests |
 | [`34-offline-and-edge-sync.mdc`](.cursor/rules/34-offline-and-edge-sync.mdc) | One writer per fact, an append-only change log with idempotent replay, named conflict rules, bounded offline authority, tested reconnect |
+| [`35-ai-and-llm-features.mdc`](.cursor/rules/35-ai-and-llm-features.mdc) | Pinned model and prompt versions, versioned evaluation with baseline and regression delta, fail-closed promotion, grounding fallback, cost budgets, data handling |
 
 ### The load-bearing rules, restated
 
