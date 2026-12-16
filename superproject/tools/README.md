@@ -30,6 +30,7 @@ exit codes in its header. `-h` prints the usage of any tool.
 | `issue-register.sh` | Checks, and with `--write` regenerates, the derived parts of `issues.md` | every repository |
 | `audit.sh` | Runs the vulnerability and licence scans in `audit.conf`; scheduled weekly | every repository |
 | `run-checked.sh` | Runs a command against an exit code stated before the run; refuses a stderr write, a signal or a timeout read as a code | every repository |
+| `absence-guard.sh` | Refuses an absence claim measured on a tree behind its base or dirty; prints the provenance sentence | every repository |
 | `check-gitlinks.sh` | Compares each recorded gitlink with its product's checkout; `--published` before a root push | superproject root |
 | `check-gate.sh` | Runs the gate of each product whose gitlink a root commit bumps | superproject root |
 | `check-bridge-drift.sh` | Checks each product's agent index files list the same, existing root rules | superproject root |
