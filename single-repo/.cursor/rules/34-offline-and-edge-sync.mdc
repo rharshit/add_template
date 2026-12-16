@@ -1,0 +1,77 @@
+---
+description: Apply when a node, device or client keeps working without the network and later syncs with a central copy - one owner per fact, an append-only change log with idempotent replay, explicit conflict rules, bounded clock trust, and a tested reconnect after a long partition. Offline-sync profile
+alwaysApply: false
+---
+
+# Offline and edge sync
+
+Present when the project was applied with the **offline-sync** profile. Extends
+[`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc) (races),
+[`13-api-and-contracts.mdc`](13-api-and-contracts.mdc) (contracts and version skew),
+[`19-data-and-persistence.mdc`](19-data-and-persistence.mdc) (the outbox) and
+[`23-time-and-timezones.mdc`](23-time-and-timezones.mdc) (instants). An **edge** is any copy that
+keeps accepting work while it cannot reach the **centre**: a local node, a desktop or mobile client,
+a site server. Offline is a normal state, not an error.
+
+## Ownership
+
+1. **Every fact has exactly one writer of record**, named in `ARCHITECTURE.md`: the centre, one
+   edge, or "whichever edge holds the lease". A fact two places may both change without a lease
+   needs a conflict rule (rule 7) before it is built.
+2. **Direction is declared per data set**: centre-to-edge (reference data, licences,
+   configuration), edge-to-centre (work recorded at the edge), or both. A one-way set is never
+   written on the receiving side.
+
+## The change log
+
+3. **An edge records each change as an entry in an append-only local log** (the outbox, rule 19),
+   in the same transaction as the change itself. Sync ships log entries; it never diffs two
+   databases.
+4. **Every entry carries an id unique across all edges** (a random or edge-prefixed id, never a
+   local sequence alone), the writer, a schema version, and the instant it was made.
+5. **Replay is idempotent**: applying the same entry twice, or a batch that was half-applied
+   before a crash, leaves the same state. The receiver records the ids it has applied.
+6. **Order is explicit**: entries from one writer apply in that writer's order; the receiver
+   refuses a gap and asks for the missing range rather than applying out of order.
+
+## Conflicts
+
+7. **Each data set that two writers can change names its conflict rule**: last-writer-wins on a
+   field, a merge function, a domain rule, or "keep both and ask a person". Last-writer-wins is a
+   choice to write down, never a default nobody chose.
+8. **A conflict is recorded**, with both versions, and surfaced to whoever can resolve it; it is
+   never resolved by silently dropping one side.
+
+## Clocks and versions
+
+9. **Order comes from the log, never from wall clocks across machines.** An edge's clock is
+   trusted only within a stated skew window (rule 13); a timestamp outside it is recorded and
+   flagged, not used to decide a winner.
+10. **Edge and centre may run different versions.** The sync protocol is versioned, the centre
+    accepts at least the previous protocol version, and an entry with an unknown schema version is
+    held, not dropped and not guessed at.
+
+## Leases and authority while offline
+
+11. **What an edge may do offline is bounded and stated**: which actions, for how long, and what
+    it proves (a signed licence or lease with an expiry the edge checks against its own clock).
+    When the bound is reached the edge degrades to read-only with a visible reason; it never
+    fails silently.
+12. **Credentials and keys an edge holds offline** are scoped to that edge and revocable on next
+    contact (rule 14).
+
+## Reconnect
+
+13. **Reconnect is resumable**: sync proceeds in bounded batches from the last acknowledged entry,
+    survives being interrupted at any point, and backs off with jitter when the centre is busy.
+14. **The user can see sync state**: pending count, last successful sync, and any conflict
+    waiting on them.
+
+## Proof
+
+15. **Tests cover the partition cases**, not only the happy path: a change on each side during a
+    partition, the same entry delivered twice, a crash mid-batch, a gap in the log, an edge clock
+    outside the window, an older protocol version, and a reconnect after the longest supported
+    offline period with a realistic backlog.
+16. **A guard test enumerates the synced data sets** and fails when one lacks a declared direction,
+    a writer of record, or (for two-writer sets) a conflict rule.

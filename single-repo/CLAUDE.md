@@ -49,6 +49,7 @@ work before starting it.** They are shared by Claude Code, Cursor, and every oth
 | [`31-operations-and-reliability.mdc`](.cursor/rules/31-operations-and-reliability.mdc) | Deploying, alerting on, backing up or recovering a service (service profile) |
 | [`32-privacy-and-data-protection.mdc`](.cursor/rules/32-privacy-and-data-protection.mdc) | Collecting, storing, logging, sending or deleting personal data |
 | [`33-multi-tenancy-isolation.mdc`](.cursor/rules/33-multi-tenancy-isolation.mdc) | Reading, writing, caching, queueing or deleting data that belongs to a tenant (multi-tenant profile) |
+| [`34-offline-and-edge-sync.mdc`](.cursor/rules/34-offline-and-edge-sync.mdc) | Building anything that works offline and syncs later (offline-sync profile) |
 
 ### The load-bearing rules, restated
 

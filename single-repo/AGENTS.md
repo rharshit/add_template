@@ -47,6 +47,7 @@ before starting it.
 | [`31-operations-and-reliability.mdc`](.cursor/rules/31-operations-and-reliability.mdc) | Service levels, symptom alerts with runbooks, incidents, recovery targets |
 | [`32-privacy-and-data-protection.mdc`](.cursor/rules/32-privacy-and-data-protection.mdc) | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 | [`33-multi-tenancy-isolation.mdc`](.cursor/rules/33-multi-tenancy-isolation.mdc) | Tenant from the principal, every query and key scoped by tenant, per-tenant limits, cross-tenant tests |
+| [`34-offline-and-edge-sync.mdc`](.cursor/rules/34-offline-and-edge-sync.mdc) | One writer per fact, an append-only change log with idempotent replay, named conflict rules, bounded offline authority, tested reconnect |
 
 ### The load-bearing rules, restated
 

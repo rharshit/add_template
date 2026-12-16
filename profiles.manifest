@@ -12,6 +12,7 @@
 #   spec           the project keeps a behaviour specification
 #   multi-session  several sessions or people write to the project at once
 #   multi-tenant   several tenants share one deployment
+#   offline-sync   copies work offline and sync later
 #
 # Format: <profile> <path>
 
@@ -51,3 +52,5 @@ multi-session  tools/allocate-name.test.sh
 multi-session  docs/work/
 
 multi-tenant   .cursor/rules/33-multi-tenancy-isolation.mdc
+
+offline-sync   .cursor/rules/34-offline-and-edge-sync.mdc

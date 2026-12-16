@@ -30,7 +30,7 @@ root: one `README.md`, one `ARCHITECTURE.md`, one `CODE_STYLE.md`, one `TODO.md`
 | Primary language(s) | `<<FILL: LANGUAGES>>` |
 | Application kind | `<backend / frontend / desktop / mobile / CLI / library / service>` |
 | Has a user interface | `<yes / no>` (gates §16, §25, and the `20-`/`21-`/`22-` rules) |
-| Profiles applied | `<<FILL: as recorded in .template-version: interface, service, artifacts, spec, multi-session, multi-tenant, or none>>` |
+| Profiles applied | `<<FILL: as recorded in .template-version: interface, service, artifacts, spec, multi-session, multi-tenant, offline-sync, or none>>` |
 
 If this project later grows into a superproject that tracks other repositories as submodules,
 switch to the `superproject/` variant of this template rather than patching these rules.
@@ -76,6 +76,7 @@ time (`apply.sh --with`, recorded in `.template-version`); once present it appli
 | [`31-operations-and-reliability.mdc`](31-operations-and-reliability.mdc) | service | Service levels, symptom alerts with runbooks, incidents, recovery targets | §20 |
 | [`32-privacy-and-data-protection.mdc`](32-privacy-and-data-protection.mdc) | 2 | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit | §21 |
 | [`33-multi-tenancy-isolation.mdc`](33-multi-tenancy-isolation.mdc) | multi-tenant | Tenant from the principal, every query and key scoped by tenant, per-tenant limits, cross-tenant tests | §21 |
+| [`34-offline-and-edge-sync.mdc`](34-offline-and-edge-sync.mdc) | offline-sync | One writer per fact, an append-only change log with idempotent replay, named conflict rules, bounded offline authority, tested reconnect | §15, §17 |
 
 ---
 

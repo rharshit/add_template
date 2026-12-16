@@ -17,7 +17,7 @@
 # Usage:  ./apply.sh <single-repo|superproject> [--with <p1,p2,...>] [--force] [--dry-run]
 #         ./apply.sh --diff [<single-repo|superproject>] [--with <p1,p2,...>]
 #   --with      opt-in profiles from profiles.manifest: interface, service, artifacts, spec,
-#               multi-session, multi-tenant. Without it, only the core is applied.
+#               multi-session, multi-tenant, offline-sync. Without it, only the core is applied.
 #   --force     overwrite an existing rule set (a project that already has .cursor/rules/)
 #   --dry-run   print what would be copied and written; change nothing
 #   --diff      compare the project with this template: files changed or missing since apply, and

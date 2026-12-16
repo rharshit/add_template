@@ -185,6 +185,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `31-operations-and-reliability.mdc` | profile: service | Service levels, symptom alerts with runbooks, incidents, recovery targets |
 | `32-privacy-and-data-protection.mdc` | on relevance | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 | `33-multi-tenancy-isolation.mdc` | profile: multi-tenant | Tenant from the principal, every query and key scoped by tenant, per-tenant limits, cross-tenant tests |
+| `34-offline-and-edge-sync.mdc` | profile: offline-sync | One writer per fact, an append-only change log with idempotent replay, named conflict rules, bounded offline authority, tested reconnect |
 
 Always-on rules carry `alwaysApply: true`, so Cursor injects them on every request. On-relevance
 rules carry `alwaysApply: false` with a description, so they attach by relevance - which keeps the
@@ -204,6 +205,7 @@ every file each profile adds; anything not listed there is core and always appli
 | `spec` | It keeps a behaviour specification | The behaviour-spec rule and a `docs/spec/` skeleton |
 | `multi-session` | Several sessions or people write to it at once | Roles and orchestration, multi-session work, the lock, slot and worktree tools, a work register |
 | `multi-tenant` | Several tenants share one deployment and must never see each other's data | The multi-tenancy isolation rule |
+| `offline-sync` | A node, device or client keeps working offline and syncs later | The offline and edge sync rule |
 
 ### Enforcement
 
