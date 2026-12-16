@@ -1,0 +1,7 @@
+# CODEOWNERS - who must review a change to which paths.
+#
+# The last matching pattern wins. Replace the placeholder below with a user (@name) or a team
+# (@org/team) during bootstrapping, then add narrower patterns for paths with their own owner,
+# for example a contract, a migration folder or the rules. See bootstrap.md.
+
+* <<FILL: @owner-or-team>>
