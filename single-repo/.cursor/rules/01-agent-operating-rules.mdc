@@ -126,6 +126,13 @@ search that cannot find a known hit proves nothing about the missing one (a wron
 that never matches, a search that skips hidden or untracked files all return an honest-looking
 zero).
 
+Three tools turn these checks into commands whose output is the sentence to write:
+`tools/run-checked.sh --expect <code> -- <cmd>` states an exit code only when it matches an
+expectation given before the run, with nothing on stderr and no signal or timeout;
+`tools/absence-guard.sh <repo-root> "<claim>"` refuses an absence claim from a tree that is behind
+its base or dirty; `tools/gate-freshness.sh` counts only the artefacts a run wrote since a stamp
+taken before it.
+
 If verification could not be run, say so plainly and say why. "Should work", "looks correct",
 and "this will fix it" are not completion claims - do not dress them up as one.
 
