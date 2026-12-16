@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""command-guard.py - agent PreToolUse hook that blocks whole-tree git commands.
+"""command-guard.py - agent PreToolUse hook that blocks whole-tree git commands and unsafe heredocs.
 
 These commands act on the whole working tree or the whole repository, so they discard or sweep up
 work that is not the caller's: uncommitted edits by the user, another session's files, or another
@@ -14,6 +14,13 @@ Blocked:
   git add -A / --all / .               stages the whole tree, including other people's work
   git commit -a / -am                  commits every modified tracked file
   git submodule update without -- <path>   moves every product to its recorded gitlink
+  a dangerous heredoc                  an UNQUOTED delimiter (<<EOF, <<-EOF) whose body holds a
+                                       backtick or $( while the heredoc's output is redirected to a
+                                       file (> f, >> f, tee f). The shell runs each substitution as
+                                       it writes, so the file receives the command's output instead
+                                       of the text, and the command runs. Quote the delimiter
+                                       (<<'EOF') to write the text as it stands. $VAR alone is
+                                       allowed: expanding a variable runs nothing.
 
 Protocol: the tool call arrives as JSON on stdin. Exit 2 blocks the call and the reason on stderr
 is shown to the agent; exit 0 allows it. The guard FAILS OPEN: input it cannot read, or a command
@@ -76,6 +83,42 @@ def reason_for(args):
     return None
 
 
+# A heredoc operator: << or <<-, then the delimiter, possibly quoted. <<< (a here-string) is not one.
+HEREDOC = re.compile(r"(?<!<)<<(?!<)(-?)\s*(\\?)(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\3")
+# An output redirection to a file: >, >>, n>, &> - but not >&n (a descriptor) and not /dev/null.
+FILE_REDIRECT = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>>?)\s*(?!&)(?!/dev/null\b)[^\s|;&<>]+")
+TEE_TO_FILE = re.compile(r"\btee\b(?:\s+-[A-Za-z]+)*\s+(?!/dev/null\b)[^\s|;&<>-][^\s|;&<>]*")
+
+
+def dangerous_heredoc(command):
+    """Return the delimiter of the first heredoc that writes a substitution to a file, or None."""
+    lines = command.split("\n")
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        ops = list(HEREDOC.finditer(line))
+        if not ops:
+            continue
+        rest = HEREDOC.sub(" ", line)
+        to_file = bool(FILE_REDIRECT.search(rest) or TEE_TO_FILE.search(rest))
+        for op in ops:
+            strip_tabs, backslash, quote, delim = op.group(1), op.group(2), op.group(3), op.group(4)
+            body = []
+            while i < len(lines):
+                text = lines[i].lstrip("\t") if strip_tabs else lines[i]
+                i += 1
+                if text == delim:
+                    break
+                body.append(text)
+            if backslash or quote or not to_file:
+                continue
+            joined = "\n".join(body)
+            if "`" in joined or "$(" in joined:
+                return delim
+    return None
+
+
 def main():
     try:
         call = json.load(sys.stdin)
@@ -84,6 +127,16 @@ def main():
         command = call.get("tool_input", {}).get("command", "")
     except Exception:  # fail open: unreadable input is allowed
         return 0
+    try:
+        delim = dangerous_heredoc(command)
+    except Exception:  # fail open on a command this parser cannot read
+        delim = None
+    if delim:
+        sys.stderr.write(
+            f"command-guard: blocked an unquoted heredoc (<<{delim}) that writes a backtick or $( to a "
+            f"file: the shell runs the substitution and the file gets its output, not the text. "
+            f"Quote the delimiter: <<'{delim}'.\n")
+        return 2
     for segment in SEPARATORS.split(command):
         segment = segment.strip()
         if not segment:
