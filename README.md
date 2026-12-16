@@ -176,6 +176,14 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `21-ui-layout.mdc` | profile: interface | `LAYOUT.md` and the dimension source of truth |
 | `22-ui-accessibility-and-i18n.mdc` | profile: interface | Keyboard operability, assistive technology, localization |
 | `09-multi-session-work.mdc` | profile: multi-session | One worktree per concurrent session, banned tree-scope git commands, file locks, derived claims |
+| `23-time-and-timezones.mdc` | on relevance | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge |
+| `24-service-health-and-version.mdc` | profile: service | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
+| `25-behaviour-spec.mdc` | profile: spec | The behaviour specification under docs/spec/ and its bindings to code |
+| `26-multi-arch-and-multi-platform-builds.mdc` | profile: artifacts | Every artifact for every target architecture and platform in one matrix |
+| `29-ui-spacing.mdc` | profile: interface | Padding in every container and gaps between elements, guarded and measured |
+| `30-inclusive-wording.mdc` | on relevance | Neutral wording for people and idioms, a per-project keep list, history left as it stands |
+| `31-operations-and-reliability.mdc` | profile: service | Service levels, symptom alerts with runbooks, incidents, recovery targets |
+| `32-privacy-and-data-protection.mdc` | on relevance | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 
 Always-on rules carry `alwaysApply: true`, so Cursor injects them on every request. On-relevance
 rules carry `alwaysApply: false` with a description, so they attach by relevance - which keeps the
@@ -261,14 +269,6 @@ These six differ by design:
 | `06-git-and-version-control.mdc` | Submodule commit and push order |
 | `10-architecture-and-modularity.mdc` | Product boundaries and ADR level |
 | `13-api-and-contracts.mdc` | Root as canonical contract source, and deployment skew |
-| `23-time-and-timezones.mdc` | on relevance | Instants, durations and calendar dates; clocks; UTC everywhere but the presentation edge |
-| `24-service-health-and-version.mdc` | profile: service | Liveness, readiness and build identity on every service; a dependency outage never restarts it |
-| `25-behaviour-spec.mdc` | profile: spec | The behaviour specification under docs/spec/ and its bindings to code |
-| `26-multi-arch-and-multi-platform-builds.mdc` | profile: artifacts | Every artifact for every target architecture and platform in one matrix |
-| `29-ui-spacing.mdc` | profile: interface | Padding in every container and gaps between elements, guarded and measured |
-| `30-inclusive-wording.mdc` | on relevance | Neutral wording for people and idioms, a per-project keep list, history left as it stands |
-| `31-operations-and-reliability.mdc` | profile: service | Service levels, symptom alerts with runbooks, incidents, recovery targets |
-| `32-privacy-and-data-protection.mdc` | on relevance | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
 
 ## Template tooling
