@@ -1,0 +1,72 @@
+---
+description: Apply when code reads, writes, caches, queues, logs, exports or deletes data that belongs to a tenant - every query and every key is scoped by the tenant, the tenant comes from the authenticated principal and never from the request body, and cross-tenant access is proven impossible by a test. Multi-tenant profile
+alwaysApply: false
+---
+
+# Multi-tenancy isolation
+
+Present when the project was applied with the **multi-tenant** profile. Extends
+[`14-security-and-secrets.mdc`](14-security-and-secrets.mdc) (authorization),
+[`19-data-and-persistence.mdc`](19-data-and-persistence.mdc) (queries and schema) and
+[`32-privacy-and-data-protection.mdc`](32-privacy-and-data-protection.mdc) (personal data). A
+**tenant** is the unit whose data must never be visible to another: an organisation, a club, a
+customer account. One tenant reading or changing another's data is a **critical** defect (rule 05),
+whatever the data is.
+
+## Where the tenant comes from
+
+1. **The tenant is derived from the authenticated principal** (the session, the token's claims),
+   on the server. It is never taken from a request body, a query string, a header the client
+   sets, or a path segment alone. A path that names a tenant is checked against the principal's
+   tenant and refused on mismatch with the same answer as "not found".
+2. **The tenant is resolved once per request** at the boundary and carried in an explicit request
+   context, never in a mutable global or a thread-local that outlives the request. Background
+   work (a job, a queue consumer, a scheduled task) carries the tenant in its message and sets it
+   explicitly; it never inherits one from whatever ran last.
+3. **A platform operator acting across tenants** uses a separate, audited path with its own role;
+   ordinary endpoints never gain an "all tenants" switch.
+
+## Scoping every access
+
+4. **Every tenant-owned table carries the tenant id**, and every query on it filters by that id.
+   Prefer one enforced mechanism over remembering per query: a repository layer that cannot build
+   an unscoped query, or database row-level security keyed on a session variable the boundary
+   sets. Record the chosen mechanism in `ARCHITECTURE.md`.
+5. **Unique constraints and indexes include the tenant id** where the uniqueness is per tenant
+   (two tenants may both have a "Team A"); foreign keys never cross a tenant.
+6. **Every key outside the database is tenant-scoped too**: cache keys, queue and topic names or
+   message attributes, object-storage prefixes, search indexes, rate-limit buckets, file paths and
+   temporary names. A cache hit for the wrong tenant is a cross-tenant read.
+7. **Identifiers that reach a client are not guessable** across tenants (random or opaque, not a
+   global sequence), and access never relies on the identifier being secret.
+8. **Exports, reports and aggregates** are computed per tenant; a cross-tenant aggregate is a
+   platform feature with its own review under rule 32.
+
+## Configuration, limits and noise
+
+9. **Per-tenant configuration** (theme, feature flags, limits, retention) is data with a default,
+   validated on write, and read through the same scoped path as any tenant data.
+10. **One tenant cannot starve the rest**: per-tenant quotas on requests, storage, background work
+    and connections, set in configuration and observed by a metric labelled with the tenant
+    (rule 12; the tenant id is an opaque identifier, never a name).
+11. **Logs and traces carry the tenant id** so an incident can be scoped, and never another
+    tenant's data.
+
+## Lifecycle
+
+12. **Creating a tenant** is one transaction that writes every row the tenant needs; a half-made
+    tenant is not reachable.
+13. **Deleting or offboarding a tenant** removes or anonymises everything it owns, in every store
+    named in rule 4 and rule 6, by a tested procedure that reports what it removed (rule 32's
+    retention and deletion apply per tenant).
+
+## Proof
+
+14. **Every tenant-owned endpoint and repository has a cross-tenant test**: create data in tenant
+    A, act as tenant B, and assert "not found" on read and refusal on write, list and delete. A
+    new endpoint without one is incomplete.
+15. **A guard test enumerates the tenant-owned tables** (or routes) and fails when one lacks the
+    tenant column, the scoped query path, or its cross-tenant test, so a new table cannot slip
+    through.
+16. **Review** checks rules 1, 4 and 6 on every change that adds a query, a cache, a queue or a
+    store; the security reviewer brief treats a missing scope as a finding, never a style note.

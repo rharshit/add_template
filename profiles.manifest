@@ -11,6 +11,7 @@
 #   artifacts      the project ships binaries, images or installers other machines run
 #   spec           the project keeps a behaviour specification
 #   multi-session  several sessions or people write to the project at once
+#   multi-tenant   several tenants share one deployment
 #
 # Format: <profile> <path>
 
@@ -48,3 +49,5 @@ multi-session  tools/resource-lock.test.sh
 multi-session  tools/allocate-name.sh
 multi-session  tools/allocate-name.test.sh
 multi-session  docs/work/
+
+multi-tenant   .cursor/rules/33-multi-tenancy-isolation.mdc

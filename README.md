@@ -184,6 +184,7 @@ CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 | `30-inclusive-wording.mdc` | on relevance | Neutral wording for people and idioms, a per-project keep list, history left as it stands |
 | `31-operations-and-reliability.mdc` | profile: service | Service levels, symptom alerts with runbooks, incidents, recovery targets |
 | `32-privacy-and-data-protection.mdc` | on relevance | Personal data: minimise, keep out of URLs, logs and client storage, retention, access and deletion, audit |
+| `33-multi-tenancy-isolation.mdc` | profile: multi-tenant | Tenant from the principal, every query and key scoped by tenant, per-tenant limits, cross-tenant tests |
 
 Always-on rules carry `alwaysApply: true`, so Cursor injects them on every request. On-relevance
 rules carry `alwaysApply: false` with a description, so they attach by relevance - which keeps the
@@ -202,6 +203,7 @@ every file each profile adds; anything not listed there is core and always appli
 | `artifacts` | It ships binaries, images or installers other machines run | Multi-architecture build rule and its check |
 | `spec` | It keeps a behaviour specification | The behaviour-spec rule and a `docs/spec/` skeleton |
 | `multi-session` | Several sessions or people write to it at once | Roles and orchestration, multi-session work, the lock, slot and worktree tools, a work register |
+| `multi-tenant` | Several tenants share one deployment and must never see each other's data | The multi-tenancy isolation rule |
 
 ### Enforcement
 
