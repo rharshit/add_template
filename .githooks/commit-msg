@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#
+# commit-msg - the template repository's own commit message gate.
+#
+# This hook gates commits to the template itself. It is not shipped: a project made from the
+# template gets its variant's own .githooks/commit-msg. The order of the checks is the point:
+#
+#   1. Attribution, on EVERY message. A `Co-Authored-By:` trailer (any case, any spacing before
+#      the colon), a "Generated with" line (after an optional bullet or marker), or any mention of
+#      the agent tool by name is refused. This runs BEFORE the exemption in step 2, so a merge,
+#      revert, fixup or squash subject cannot carry an attribution line past it (NT-5).
+#   2. Subjects git writes itself (Merge, Revert, fixup!, squash!) are exempt from step 3 only.
+#   3. Conventional Commits: <type>(<optional scope>)!: <summary>, an allowed type, a lower-case
+#      summary with no trailing period, at most 90 characters, no emojis, and a
+#      `BREAKING CHANGE:` footer whenever `!` marks a breaking change.
+#
+# Exit status: 0 accepted, 1 refused.
+#
+# Install once per clone of the template:  git config core.hooksPath .githooks
+# Portability: bash 3.2 (macOS default); the emoji check uses perl, because BSD grep has no -P.
+
+set -uo pipefail
+
+MSG_FILE="$1"
+
+fail() { printf 'commit-msg: %s\n' "$1" >&2; }
+
+# Strip comment lines and the diff git appends under --verbose.
+MSG="$(grep -v '^#' "$MSG_FILE" | sed '/^diff --git /,$d')"
+SUBJECT="$(printf '%s\n' "$MSG" | sed '/^[[:space:]]*$/d' | head -1)"
+
+if [ -z "$SUBJECT" ]; then
+  fail "empty commit message"
+  exit 1
+fi
+
+# 1. Attribution, before any exemption.
+ATTRIBUTION=0
+if printf '%s\n' "$MSG" | grep -qiE '^[^[:alnum:]]*co-authored-by[[:space:]]*:'; then
+  fail "attribution: a Co-Authored-By trailer is not allowed; the commit is authored by its author"
+  ATTRIBUTION=1
+fi
+if printf '%s\n' "$MSG" | grep -qiE '^[^[:alnum:]]*generated with'; then
+  fail "attribution: a 'Generated with ...' line is not allowed"
+  ATTRIBUTION=1
+fi
+if printf '%s\n' "$MSG" | grep -qi 'claude'; then
+  fail "attribution: do not name the agent tool; say 'the agent index files' or 'the agent hooks'"
+  ATTRIBUTION=1
+fi
+[ "$ATTRIBUTION" -eq 1 ] && exit 1
+
+# 2. Subjects git writes itself are exempt from the format rules below.
+case "$SUBJECT" in
+  Merge\ * | Revert\ * | fixup!\ * | squash!\ *) exit 0 ;;
+esac
+
+# 3. Conventional Commits.
+STATUS=0
+TYPES='feat|fix|refactor|perf|test|docs|build|ci|chore|revert'
+HEAD_RE="^($TYPES)(\([a-z0-9._/-]+\))?!?: "
+
+if ! printf '%s' "$SUBJECT" | grep -qE "${HEAD_RE}.+"; then
+  fail "subject must be '<type>(<optional scope>): <summary>'"
+  printf '    allowed types: %s\n    got: %s\n' "${TYPES//|/, }" "$SUBJECT" >&2
+  STATUS=1
+fi
+
+DESC="$(printf '%s' "$SUBJECT" | sed -E "s/${HEAD_RE}//")"
+case "$DESC" in
+  *.)
+    fail "subject must not end with a period"
+    STATUS=1
+    ;;
+esac
+if printf '%s' "$DESC" | grep -qE '^[A-Z][a-z]'; then
+  fail "the summary starts lower case (it continues the type; it is not a sentence)"
+  STATUS=1
+fi
+
+LEN="$(printf '%s' "$SUBJECT" | wc -c | tr -d ' ')"
+if [ "$LEN" -gt 90 ]; then
+  fail "subject is $LEN characters; keep it to 90 or fewer"
+  STATUS=1
+fi
+
+if command -v perl >/dev/null 2>&1; then
+  if ! printf '%s' "$MSG" | perl -CSD -ne 'exit 1 if /[\p{Extended_Pictographic}\x{1F1E6}-\x{1F1FF}\x{FE0F}]/'; then
+    fail "no emojis in commit messages"
+    STATUS=1
+  fi
+else
+  printf 'commit-msg: warning: perl not found, so the emoji check did not run\n' >&2
+fi
+
+if printf '%s' "$SUBJECT" | grep -qE "^($TYPES)(\([a-z0-9._/-]+\))?!:"; then
+  if ! printf '%s\n' "$MSG" | grep -q '^BREAKING CHANGE: '; then
+    fail "'!' marks a breaking change, so a 'BREAKING CHANGE: <migration>' footer is required"
+    STATUS=1
+  fi
+fi
+
+exit "$STATUS"
