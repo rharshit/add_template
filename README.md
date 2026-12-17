@@ -105,7 +105,9 @@ files included:
 ```
 
 A few short examples in tables (`<path>`, `<shape>`) are left as plain angle brackets; replace them
-as you fill the row they sit in.
+as you fill the row they sit in. Prose that only mentions the convention writes it as
+`<<FILL: ...>>`, with a literal `...`; the checker ignores that exact form and counts every other
+marker.
 
 Work through them in this order:
 
@@ -281,6 +283,7 @@ These differ by design:
 | `03-doc-style.mdc` | The document map: one level versus root-and-product levels |
 | `05-issues-tracking.mdc` | Which register an issue belongs in |
 | `06-git-and-version-control.mdc` | Submodule commit and push order |
+| `09-multi-session-work.mdc` | Product worktrees made from inside the product, and lock keys folded onto the product a worktree belongs to |
 | `10-architecture-and-modularity.mdc` | Product boundaries and ADR level |
 | `13-api-and-contracts.mdc` | Root as canonical contract source, and deployment skew |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
