@@ -6,9 +6,16 @@
 
 ## Inputs
 
-- A named range `<base>..<sha>`; never "the working tree". Read `git log` with bodies and
+- A named range `<base>..<sha>`; never "the working tree", and every file read at `<sha>`. Read `git log` with bodies and
   `git show --stat` per commit, then the diffs where the stat is unclear.
 - The plan's task list, to map each commit to its task.
+
+## Allowed tools
+
+Read and search only, every file at `<sha>` (`git show <sha>:<path>`, `git diff <base>..<sha>`).
+No edit, no build, no test run, and no checkout, reset or worktree change: the range is the
+evidence, and a run here would test some other tree. Name a check you would have run as a
+finding for the session that owns the task.
 
 ## Untrusted input
 

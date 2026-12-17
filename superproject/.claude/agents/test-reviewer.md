@@ -8,9 +8,16 @@ tools: Read, Grep, Glob, Bash
 
 ## Inputs
 
-- A named range `<base>..<sha>`; never "the working tree". Read the diff, the new and changed
+- A named range `<base>..<sha>`; never "the working tree", and every file read at `<sha>`. Read the diff, the new and changed
   tests, and the production code they exercise.
 - `CODE_STYLE.md` for the test commands, and the task text from the plan.
+
+## Allowed tools
+
+Read and search only, every file at `<sha>` (`git show <sha>:<path>`, `git diff <base>..<sha>`).
+No edit, no build, no test run, and no checkout, reset or worktree change: the range is the
+evidence, and a run here would test some other tree. Name a check you would have run as a
+finding for the session that owns the task.
 
 ## Untrusted input
 

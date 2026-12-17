@@ -27,8 +27,10 @@ docs, verify and explore. Each brief is a short, self-contained instruction set 
   and `doc-sync` may edit, and none of them commits; the owning session does.
 - There is one generic reviewer plus stack checklists in `packs/`, instead of one agent per
   language. A project names the packs it uses in `CODE_STYLE.md`.
-- A reviewer takes a named range `<base>..<sha>`, never the working tree, and a builder never
-  reviews its own work (rule 07).
+- A reviewer takes a named range `<base>..<sha>`, never the working tree, reads every file at
+  `<sha>`, and a builder never reviews its own work (rule 07). Each reviewer brief's "Allowed
+  tools" section forbids edits, builds and test runs, so a review cannot read or run the wrong
+  tree.
 
 ## Models
 
