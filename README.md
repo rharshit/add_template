@@ -287,7 +287,15 @@ apply.sh                  Copies a variant and its chosen profiles into a projec
 profiles.manifest         Which files each opt-in profile adds
 tools/check-variant-sync.sh   Asserts rule and enforcement-file parity across the variants
 tools/tests/              Self-tests, portable bash, no dependencies
+.githooks/                The template repository's own gate (commit-msg, pre-commit); not shipped
 ```
+
+**The template repository is gated by its own `.githooks/`**, separate from the hooks each variant
+ships. Set it up once per clone with `git config core.hooksPath .githooks`. `commit-msg` refuses
+any attribution line on every subject, merges and reverts included, then checks Conventional
+Commits. `pre-commit` runs `tools/check-variant-sync.sh`, where drift between the variants always
+blocks, and the self-tests the staged paths touch. A commit that stages only tests is treated as
+the failing-test step of strict TDD: its red tests are reported, not refused.
 
 Three self-tests guard the enforcement machinery. Run them after editing `apply.sh`, either
 variant's `.claude/hooks/prompt-guard.sh` or `.claude/settings.json`, or the lock protocol in
