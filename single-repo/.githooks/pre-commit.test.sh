@@ -111,6 +111,53 @@ done
 git -C "$R" rm -q tools/check-gate.sh
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the check-gate stub"
 
+# The checker contract for every shipped checker (NM-3): 0 passes, 1 refuses, 2 (could not check)
+# warns and lets the commit through, any other code refuses. Each runs with stdin closed, so one
+# that reads stdin cannot swallow the list of files still to check.
+mkdir -p "$R/tools"
+for tool in issue-register check-portable-paths gen-agents; do
+  for crc in 1 2 5; do
+    mkdir -p "$R/tools"
+    printf '#!/usr/bin/env bash\necho "ran $*" >>"%s/checker.log"\ncat >/dev/null\nexit %s\n' "$W" "$crc" \
+      >"$R/tools/$tool.sh"
+    git -C "$R" add "tools/$tool.sh"
+    git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: $tool stub $crc"
+    : >"$W/checker.log"
+    case "$tool" in
+      issue-register)
+        mkdir -p "$R/sub"
+        stage issues.md '# Issues\n'
+        stage sub/issues.md '# Issues\n'
+        ;;
+      check-portable-paths)
+        mkdir -p "$R/.claude"
+        stage .claude/settings.json '{}\n'
+        ;;
+      gen-agents)
+        mkdir -p "$R/docs/agents"
+        stage docs/agents/x.md '# x\n'
+        ;;
+    esac
+    OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+    RC=$?
+    git -C "$R" reset -q
+    git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+    case "$crc:$RC:$OUT" in
+      1:0:* | 5:0:*) fail "$tool exit $crc: commit refused" ;;
+      1:* | 5:*) pass "$tool exit $crc: commit refused" ;;
+      2:0:*"could not check"*) pass "$tool exit 2: warns could not check, commit goes through" ;;
+      *) fail "$tool exit $crc: verdict handled (rc=$RC out=$OUT)" ;;
+    esac
+    if [ "$tool" = issue-register ] && [ "$crc" = 2 ]; then
+      n="$(grep -c '^ran ' "$W/checker.log")"
+      [ "$n" -eq 2 ] && pass "a checker reading stdin does not swallow the files after it" \
+        || fail "a checker reading stdin does not swallow the files after it (ran $n of 2)"
+    fi
+  done
+  git -C "$R" rm -q "tools/$tool.sh"
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the $tool stub"
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (pre-commit.test.sh)"
