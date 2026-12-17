@@ -78,9 +78,11 @@ One gate, run identically **in the pre-commit hook, locally, and in CI**, in thi
 `tools/gate.sh` runs it; `CODE_STYLE.md` names each step's command. Read the output of each step.
 **A missing toolchain is skipped and reported**, never treated as a pass - the gate prints which
 steps it could not run. **A gate failure the change caused is fixed in the same task**, never
-recorded in `issues.md` and deferred. A **pre-existing** failure the change did not cause is the
-one exception: record it in `issues.md`, and say so plainly rather than claiming green. Do not hand-run a checker right before a commit whose hook
-runs it - that is the same check twice.
+recorded in `issues.md` and deferred. **A pre-existing failure that this commit's gate or hook
+reaches is fixed too**, before the commit or in it: the gate that refuses the commit is the gate
+the commit must pass, and `--no-verify` stays banned. Only a pre-existing failure outside what the
+gate checks is recorded in `issues.md`, and said plainly rather than claimed green. Do not hand-run
+a checker right before a commit whose hook runs it - that is the same check twice.
 
 **Never bypass the gate with `--no-verify`** ([`06-git-and-version-control.mdc`](06-git-and-version-control.mdc));
 a hook that cannot run here is reported, not skipped. **Count and compare from a ref**, never from
