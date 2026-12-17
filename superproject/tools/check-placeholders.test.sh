@@ -113,6 +113,39 @@ run_in "$C" --exclude
 run_in "$C" --help
 [ "$RC" -eq 0 ] && contains "$OUT" "Usage" && pass "--help: usage, exit 0" || fail "--help (rc=$RC)"
 
+# --- NT-9: a mention of the marker is not a placeholder; product-template/ is a seed; nothing
+# scanned is not a pass.
+M="$W/mention"
+g init -q "$M"
+mkdir -p "$M/product-template"
+printf 'Replace every `<<FILL: ...>>` marker.\nName: `<<FILL: PROJECT_NAME>>`\n' >"$M/README.md"
+printf 'See `<<FILL: ...>>`, then <<FILL: X>>\n' >"$M/both.md"
+printf 'name: <<FILL: product name>>\n' >"$M/product-template/README.md"
+g -C "$M" add -A
+g -C "$M" commit -q -m "init"
+run_in "$M"
+contains "$OUT" "README.md:2: " && pass "a placeholder inside inline code still counts" \
+  || fail "a placeholder inside inline code still counts ($OUT)"
+contains "$OUT" "README.md:1: " && fail "the inline-code mention \`<<FILL: ...>>\` is skipped ($OUT)" \
+  || pass "the inline-code mention \`<<FILL: ...>>\` is skipped"
+contains "$OUT" "both.md:1: " && pass "a mention beside a real marker: the marker counts" \
+  || fail "a mention beside a real marker: the marker counts ($OUT)"
+contains "$OUT" "product-template/" && fail "product-template/ is excluded ($OUT)" \
+  || pass "product-template/ is excluded"
+contains "$OUT" "2 placeholder(s) in 2 file(s)" && pass "mention count line" || fail "mention count line ($OUT)"
+
+E="$W/empty"
+g init -q "$E"
+printf '<<FILL: x>>\n' >"$E/untracked.md"
+run_in "$E"
+[ "$RC" -eq 2 ] && [ "$(last_line "$OUT")" = "VERDICT: could not check" ] \
+  && pass "nothing tracked: could not check, exit 2" || fail "nothing tracked: could not check, exit 2 (rc=$RC out=$OUT)"
+
+# The shipped gate.conf examples are orientation, not placeholders a project must fill.
+if [ -f "$HERE/gate.conf" ]; then
+  if grep -qF '<<FILL:' "$HERE/gate.conf"; then fail "gate.conf examples carry no <<FILL: marker"; else pass "gate.conf examples carry no <<FILL: marker"; fi
+fi
+
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (check-placeholders.test.sh)"
   exit 0
