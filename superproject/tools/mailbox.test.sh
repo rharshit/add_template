@@ -116,6 +116,38 @@ mb send lead builder NOTE x "hi"
 MAILBOX_DIR="$W/none" bash "$TOOL" list builder >/dev/null 2>&1
 [ "$?" -eq 2 ] && pass "no mailbox folder: exit 2" || fail "no mailbox folder: exit 2"
 
+# 10. hold never creates the mailbox folder as a side effect.
+MAILBOX_DIR="$W/never" bash "$TOOL" hold lead "x" >/dev/null 2>&1
+RC=$?
+[ "$RC" -eq 2 ] && [ ! -e "$W/never" ] && pass "hold with no mailbox folder: exit 2, nothing created" \
+  || fail "hold with no mailbox folder: exit 2, nothing created (rc=$RC)"
+
+# 11. With MAILBOX_DIR unset, every checkout of one workspace meets in one mailbox, under the
+# primary checkout's ledger (NT-1): a linked worktree, a product submodule and the primary.
+g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
+WS="$W/ws"
+g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
+g init -q "$WS" && g -C "$WS" commit -q --allow-empty -m root
+g -C "$WS" submodule add -q "$W/product-origin" product >/dev/null 2>&1 && g -C "$WS" commit -q -m sub
+g -C "$WS" worktree add -q -b seat/a "$W/ws-seat" >/dev/null 2>&1
+mkdir -p "$WS/.cursor/ledger"
+OUT="$(cd "$W/ws-seat" && env -u MAILBOX_DIR bash "$TOOL" init lead builder 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ -d "$WS/.cursor/ledger/mailbox/lead/inbox" ] && [ ! -e "$W/ws-seat/.cursor" ] \
+  && pass "worktree: init lands in the primary's ledger" || fail "worktree: init lands in the primary's ledger (rc=$RC out=$OUT)"
+OUT="$(cd "$WS/product" && env -u MAILBOX_DIR bash "$TOOL" send builder lead NOTE p1 "from the product" 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ ! -e "$WS/product/.cursor" ] && pass "product: send reaches the workspace mailbox" \
+  || fail "product: send reaches the workspace mailbox (rc=$RC out=$OUT)"
+OUT="$(cd "$WS" && env -u MAILBOX_DIR bash "$TOOL" list lead 2>&1)"
+contains "$OUT" "NOTE from builder re p1" && pass "primary: lists the product's message" \
+  || fail "primary: lists the product's message ($OUT)"
+g init -q "$W/no-ledger"
+OUT="$(cd "$W/no-ledger" && env -u MAILBOX_DIR bash "$TOOL" init lead 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && [ ! -e "$W/no-ledger/.cursor" ] && pass "no ledger at the root: init exits 2, creates nothing" \
+  || fail "no ledger at the root: init exits 2, creates nothing (rc=$RC out=$OUT)"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (mailbox.test.sh)"
