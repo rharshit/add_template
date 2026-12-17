@@ -12,6 +12,12 @@ the history.
 - Next: <<FILL: W-n ids>>
 - Pending on someone: <<FILL: W-n ids, each naming who and what>>
 
+## Workers
+
+| Worker | Branch | Tip sha | Waiting on | Next step | Directives in force |
+|--------|--------|---------|------------|-----------|---------------------|
+| <<FILL: worker>> | <<FILL: branch>> | <<FILL: full sha>> | <<FILL: who and what, or nothing>> | <<FILL: the exact next step>> | <<FILL: ids, or none>> |
+
 ## Things a newcomer would get wrong
 
 <<FILL: traps specific to the current work, or None.>>

@@ -2,6 +2,8 @@
 
 **Status:** next | later | pending | in progress | done - awaiting approval
 **Holder:** <<FILL: role or worker>>
+**Go:** <<FILL: D-n of the owner's go, or none yet>>
+**Estimate:** <<FILL: low / likely / high hours, parallel and for one worker>>
 
 ## Goal
 
