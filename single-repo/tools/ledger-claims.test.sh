@@ -170,6 +170,29 @@ RC=$?
   || fail "product: the lock lands in the workspace's ledger (rc=$RC out=$OUT)"
 [ ! -e "$WS/product/.cursor/ledger" ] && pass "product: no private ledger grows in the product" \
   || fail "product: no private ledger grows in the product"
+# A product worktree spells the path through its own folder; the key is the CANONICAL product path,
+# so two sessions editing one logical file collide at the claim, not at the merge (NT-3). The file
+# need not exist yet: a key is an identity, not a file reference.
+g -C "$WS/product" worktree add -q -b seat/p "$WS/product-seat" >/dev/null 2>&1
+OUT="$(cd "$WS/product-seat" && bash "$TOOL" --take product-seat/src/n.ts --prompt pe 2>&1)"
+RC=$?
+M="$(cat "$(key_dir product/src/n.ts)/meta" 2>/dev/null)"
+[ "$RC" -eq 0 ] && contains "$M" "path: product/src/n.ts" \
+  && pass "product worktree: the key folds onto the product path" \
+  || fail "product worktree: the key folds onto the product path (rc=$RC out=$OUT meta=$M)"
+OUT="$(cd "$WS" && bash "$TOOL" --take product/src/n.ts --prompt pf 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && pass "product worktree: its lock is held for the product path" \
+  || fail "product worktree: its lock is held for the product path (rc=$RC out=$OUT)"
+OUT="$(cd "$WS/product-seat" && bash "$TOOL" --release product-seat/src/n.ts --prompt pe 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ ! -d "$(key_dir product/src/n.ts)" ] && pass "product worktree: release folds too" \
+  || fail "product worktree: release folds too (rc=$RC out=$OUT)"
+OUT="$(cd "$WS" && bash "$TOOL" --take docs/a.md --prompt pg 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ -d "$(key_dir docs/a.md)" ] && pass "a root path is not folded" \
+  || fail "a root path is not folded (rc=$RC out=$OUT)"
+
 g init -q "$W/bare-ws"
 OUT="$(cd "$W/bare-ws" && bash "$TOOL" --take src/z.ts --prompt pd 2>&1)"
 RC=$?
