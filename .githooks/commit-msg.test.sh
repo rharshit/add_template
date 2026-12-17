@@ -126,5 +126,30 @@ expect ok "a 90-character subject of multibyte characters is accepted" \
 expect refused "a 91-character subject of multibyte characters is refused" \
   "feat: $(printf '\303\251%.0s' $(seq 1 85))"
 
+# The red step (review item 6): pre-commit records a red verdict for the staged tree in the git
+# directory; only a test: commit may carry it, which also catches --amend and a feat: commit
+# that stages only tests. A verdict for another tree is stale and ignored; reading consumes it.
+RR="$W/red-repo"
+env -u GIT_DIR -u GIT_INDEX_FILE git init -q "$RR"
+printf 'x\n' >"$RR/a.test.sh"
+env -u GIT_DIR -u GIT_INDEX_FILE git -C "$RR" add a.test.sh
+# red_msg <ok|refused> <label> <message> <verdict tree, or "current">
+red_msg() {
+  local tree="$4"
+  [ "$tree" = current ] && tree="$(env -u GIT_DIR -u GIT_INDEX_FILE git -C "$RR" write-tree)"
+  printf 'tree: %s\ntests: a.test.sh\n' "$tree" >"$RR/.git/template-red-step"
+  printf '%s\n' "$3" >"$W/msg"
+  ERR="$(cd "$RR" && env -u GIT_DIR -u GIT_INDEX_FILE bash "$HOOK" "$W/msg" 2>&1 >/dev/null)"
+  rc=$?
+  if { [ "$1" = ok ] && [ "$rc" -eq 0 ]; } || { [ "$1" = refused ] && [ "$rc" -eq 1 ]; }; then pass "$2"; else fail "$2 (rc=$rc err=$ERR)"; fi
+}
+red_msg refused "a red verdict refuses a feat: subject" "feat: add the tests" current
+case "$ERR" in *red*) pass "the refusal names the red step" ;; *) fail "the refusal names the red step ($ERR)" ;; esac
+[ ! -e "$RR/.git/template-red-step" ] && pass "the verdict is consumed when read" || fail "the verdict is consumed when read"
+red_msg ok "a red verdict is carried by a test: subject" "test(hooks): a failing case" current
+red_msg ok "a scoped breaking test! subject carries it too" "$(printf 'test(x)!: a failing case\n\nBREAKING CHANGE: none')" current
+red_msg refused "a red verdict refuses a merge subject" "Merge branch 'x'" current
+red_msg ok "a verdict for another tree is stale and ignored" "feat: add a thing" 0000000000000000000000000000000000000000
+
 printf '\n%s failure(s)\n' "$FAILS"
 [ "$FAILS" -eq 0 ]

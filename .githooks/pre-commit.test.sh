@@ -303,6 +303,50 @@ else
   pass "tests run without git's hook environment"
 fi
 
+# The red verdict (review item 6): a red-step run records the staged tree under the git directory;
+# any other run removes a stale one. commit-msg reads it: through real commits, only a test:
+# subject may carry a red step, an amend included.
+fresh
+stub single-repo/tools/gate.test.sh 1
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+run_hook
+TREE="$(cd "$R" && git write-tree)"
+if [ "$RC" -eq 0 ] && grep -qx "tree: $TREE" "$R/.git/template-red-step" 2>/dev/null; then
+  pass "a red-step run records the staged tree"
+else
+  fail "a red-step run records the staged tree (rc=$RC verdict=$(cat "$R/.git/template-red-step" 2>/dev/null))"
+fi
+stub single-repo/tools/gate.test.sh 0
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+touch_and_stage single-repo/tools/gate.sh
+run_hook
+[ "$RC" -eq 0 ] && [ ! -e "$R/.git/template-red-step" ] && pass "a green run removes a stale verdict" \
+  || fail "a green run removes a stale verdict (rc=$RC)"
+
+fresh
+cp "$HERE/commit-msg" "$R/.githooks/commit-msg"
+(cd "$R" && git config core.hooksPath .githooks)
+stub single-repo/tools/gate.test.sh 1
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+OUT="$(cd "$R" && git -c user.name=t -c user.email=t@example.com commit -q -m "feat: add the gate tests" 2>&1)"
+RC=$?
+[ "$RC" -ne 0 ] && pass "real commit: a red step under feat: is refused" || fail "real commit: a red step under feat: is refused ($OUT)"
+OUT="$(cd "$R" && git -c user.name=t -c user.email=t@example.com commit -q -m "test: a failing gate case" 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && pass "real commit: a red step under test: is accepted" || fail "real commit: a red step under test: is accepted ($OUT)"
+stub single-repo/tools/gate.test.sh 0
+printf '\n' >>"$R/single-repo/tools/gate.sh"
+(cd "$R" && G add -- single-repo/tools/gate.test.sh single-repo/tools/gate.sh)
+OUT="$(cd "$R" && git -c user.name=t -c user.email=t@example.com commit -q -m "feat: make the gate case pass" 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && pass "real commit: the green feat: commit is accepted" || fail "real commit: the green feat: commit is accepted ($OUT)"
+stub single-repo/tools/gate.test.sh 1
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+OUT="$(cd "$R" && git -c user.name=t -c user.email=t@example.com commit -q --amend --no-edit 2>&1)"
+RC=$?
+[ "$RC" -ne 0 ] && pass "real commit: amending a feat: commit with only a red test is refused" \
+  || fail "real commit: amending a feat: commit with only a red test is refused ($OUT)"
+
 # Outside a git repository the hook cannot check anything: usage error, never a pass.
 mkdir -p "$W/nogit/.githooks"
 cp "$HOOK" "$W/nogit/.githooks/pre-commit"
