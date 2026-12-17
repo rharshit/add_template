@@ -91,7 +91,7 @@ Project specifics:
 - Coverage floor: `<N>` percent, ratcheted upward only.
 - Any command tests need beyond the default: `<<FILL: for example a headless or offscreen flag>>`.
 
-**The three test scopes** ([`04-tdd-and-testing.mdc`](.cursor/rules/04-tdd-and-testing.mdc), "Test
+**The three test scopes** ([`04-tdd-and-testing.mdc`](../.cursor/rules/04-tdd-and-testing.mdc), "Test
 scope"), each a command `tools/gate.conf` also names:
 
 | Scope | When | Command |

@@ -2,7 +2,7 @@
 
 How to report a vulnerability in `<<FILL: PROJECT_NAME>>`, and what is supported. The engineering rules
 that keep the code secure are in
-[`14-security-and-secrets.mdc`](.cursor/rules/14-security-and-secrets.mdc).
+[`14-security-and-secrets.mdc`](../.cursor/rules/14-security-and-secrets.mdc), in the workspace root.
 
 ## Reporting a vulnerability
 

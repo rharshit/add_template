@@ -14,10 +14,10 @@ guide assembled from memory is a guess.
 
 ## Prerequisites
 
-Run the tool check first; it lists what is missing on this machine:
+Run the workspace's tool check first, from this directory; it lists what is missing on this machine:
 
 ```bash
-./tools/tool-check.sh
+../tools/tool-check.sh
 ```
 
 Install these first. Versions are not suggestions: a different major version will fail in ways
@@ -199,8 +199,8 @@ pre-commit hook also runs `tools/gate.sh --staged`, and the hooks' own tests sit
 (`.githooks/*.test.sh`).
 
 **Several sessions at once** (multi-session profile): give each its own working tree with
-`./tools/seat-worktree.sh create <name>` - two sessions in one folder share one index and one
-build output ([`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc)).
+the workspace's `../tools/seat-worktree.sh create <name>` - two sessions in one folder share one
+index and one build output (workspace rule 09, `../.cursor/rules/09-multi-session-work.mdc`).
 
 **Hooks are per-repository.** Installing them in the workspace root does **not** install them
 here. Run the command above inside this directory as well.
