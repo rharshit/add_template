@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+#
+# test_workflow_examples.sh - the CI and audit workflow examples can reach what they check.
+#
+# In a superproject the products are separate private repositories. GitHub's default job token
+# reads only the repository the workflow runs in, so a root checkout with submodules, a root audit
+# and a product job that reads the workspace root each need a token that can read the others
+# (SUBMODULE_TOKEN), and a product needs its own scheduled audit (NT-11). These are examples, not
+# live workflows, so the test reads them as text.
+#
+# Run:  bash tools/tests/test_workflow_examples.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+
+TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATE_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+
+echo "test_workflow_examples.sh"
+
+SP="$TEMPLATE_ROOT/superproject"
+PT="$SP/product-template"
+TOKEN='secrets.SUBMODULE_TOKEN'
+
+# has <label> <file> <fixed string>
+has() {
+  if [ -f "$2" ] && grep -qF -- "$3" "$2"; then pass "$1"; else fail "$1 ($2 lacks '$3')"; fi
+}
+
+has "root CI: the checkout with submodules uses the token" "$SP/.github/workflows/ci.yml.example" \
+  "token: \${{ $TOKEN }}"
+has "root CI: says why the default token is not enough" "$SP/.github/workflows/ci.yml.example" \
+  "SUBMODULE_TOKEN"
+has "root audit: the checkout uses the token" "$SP/.github/workflows/dependency-audit.yml.example" \
+  "token: \${{ $TOKEN }}"
+has "root audit: checks out the products" "$SP/.github/workflows/dependency-audit.yml.example" \
+  "submodules: true"
+has "product CI: an optional root checkout with the token" "$PT/.github/workflows/ci.yml.example" \
+  "#     token: \${{ $TOKEN }}"
+
+# The product bootstrap names a product audit example; product-template must ship it, and it is
+# the single-repo audit example (one project's own audit) byte for byte.
+if [ -f "$PT/.github/workflows/dependency-audit.yml.example" ]; then
+  pass "product-template ships dependency-audit.yml.example"
+  if cmp -s "$PT/.github/workflows/dependency-audit.yml.example" \
+    "$TEMPLATE_ROOT/single-repo/.github/workflows/dependency-audit.yml.example"; then
+    pass "product audit example matches the single-repo one"
+  else
+    fail "product audit example matches the single-repo one"
+  fi
+else
+  fail "product-template ships dependency-audit.yml.example"
+fi
+
+# A single repository reads only itself: its examples need no extra token.
+for f in "$TEMPLATE_ROOT"/single-repo/.github/workflows/*.example; do
+  if grep -qF "$TOKEN" "$f"; then fail "single-repo: $(basename "$f") needs no extra token"; else pass "single-repo: $(basename "$f") needs no extra token"; fi
+done
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (test_workflow_examples.sh)"
+  exit 0
+fi
+echo "FAIL: $FAILS check(s) (test_workflow_examples.sh)"
+exit 1
