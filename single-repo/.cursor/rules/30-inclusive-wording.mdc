@@ -36,7 +36,9 @@ Extends master guidelines §13 (communication) and
 - **An edit fixes its own lines.** Touching a line fixes its wording; a sweep of untouched files
   is its own task.
 - **History stays as it stands**: released changelog entries, applied migrations, verbatim
-  quotations, commit messages and decision records are not rewritten.
+  quotations, commit messages and decision records are not rewritten. The one exception is a
+  wording-only edit to an accepted ADR - a pronoun, a role word or an idiom, the decision
+  unchanged - marked "wording edit (rule 30)" with its date in the ADR's `## Status` (rule 10).
 
 ## The keep list
 

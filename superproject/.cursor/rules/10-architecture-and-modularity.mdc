@@ -211,7 +211,7 @@ conditions and branches make ASCII unreadable ([`03-doc-style.mdc`](03-doc-style
 documentation, it travels with the code (§5): update it in the **same change set** as any change to
 the structure, the connections, or the state logic it shows - the cross-product diagram at root
 when a product boundary moves - and re-check it periodically so a stale diagram never outlives the
-design.
+design - a diagram that contradicts the code is worse than none.
 
 ## Architecture Decision Records
 
@@ -242,7 +242,9 @@ Two edits to an accepted ADR are allowed, both visible:
   case clarified) - is appended under `## Amendments`, dated, with what changed and why. Anything
   that reverses or replaces the decision is a new, superseding ADR instead.
 - **A wording-only edit** (a typo, a broken link, a renamed file) is marked as such in its commit
-  message and changes no meaning.
+  message and changes no meaning. An inclusive-wording edit (rule 30) - a pronoun, a role word or
+  an idiom, the decision unchanged - is also recorded as "wording edit (rule 30)", dated, in the
+  ADR's `## Status`.
 
 A citation of an ADR is checked against its `## Status`: a superseded or rejected record is never
 cited as in force ([`03-doc-style.mdc`](03-doc-style.mdc)).
