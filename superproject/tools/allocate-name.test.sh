@@ -86,6 +86,23 @@ if [ "$OUT" = "1" ] && [ -f "$W/repo/.git/tool-state/allocations/seq1" ]; then
   pass "default state under common git dir"
 else fail "default state under common git dir (rc=$RC out=$OUT)"; fi
 
+# From the root, a product and a linked worktree: one sequence, stored at the workspace root.
+# The workspace for the shared-state cases: a superproject with one product submodule and a linked
+# worktree (NM-6: root and products share one state, under the workspace root's git directory).
+g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always -c core.hooksPath=/dev/null "$@"; }
+WS="$W/ws"
+g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
+g init -q "$WS" && g -C "$WS" commit -q --allow-empty -m root
+g -C "$WS" submodule add -q "$W/product-origin" product >/dev/null 2>&1 && g -C "$WS" commit -q -m sub
+g -C "$WS" worktree add -q -b seat/a "$W/ws-seat" >/dev/null 2>&1
+A="$(cd "$WS" && env -u TOOL_STATE_DIR bash "$TOOL" shared 2>&1)"
+B="$(cd "$WS/product" && env -u TOOL_STATE_DIR bash "$TOOL" shared 2>&1)"
+C="$(cd "$W/ws-seat" && env -u TOOL_STATE_DIR bash "$TOOL" shared 2>&1)"
+if [ "$A $B $C" = "1 2 3" ] && [ -f "$WS/.git/tool-state/allocations/shared" ] \
+  && [ ! -e "$WS/.git/modules/product/tool-state" ]; then
+  pass "root, product and worktree share one sequence at the workspace root"
+else fail "root, product and worktree share one sequence at the workspace root (got '$A $B $C')"; fi
+
 # Concurrency: 10 racing allocations give 10 distinct, contiguous numbers.
 mkdir "$W/out"
 i=0

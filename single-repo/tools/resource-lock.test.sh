@@ -68,6 +68,27 @@ OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash 
 RC=$?
 rc_is "outside git repo: exit 2" 2
 
+# From the root and from a product: one lock, stored at the workspace root.
+# The workspace for the shared-state cases: a superproject with one product submodule and a linked
+# worktree (NM-6: root and products share one state, under the workspace root's git directory).
+g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always -c core.hooksPath=/dev/null "$@"; }
+WS="$W/ws"
+g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
+g init -q "$WS" && g -C "$WS" commit -q --allow-empty -m root
+g -C "$WS" submodule add -q "$W/product-origin" product >/dev/null 2>&1 && g -C "$WS" commit -q -m sub
+g -C "$WS" worktree add -q -b seat/a "$W/ws-seat" >/dev/null 2>&1
+OUT="$(cd "$WS" && env -u TOOL_STATE_DIR bash "$TOOL" acquire shareddb --for alice --pid $$ 2>&1)"
+RC=$?
+rc_is "workspace: acquire from the root" 0
+OUT="$(cd "$WS/product" && env -u TOOL_STATE_DIR bash "$TOOL" status shareddb 2>&1)"
+RC=$?
+rc_is "workspace: the product sees the root's lock as held" 1
+[ -d "$WS/.git/tool-state/resource-locks/shareddb" ] && [ ! -e "$WS/.git/modules/product/tool-state" ] \
+  && pass "workspace: the lock lives at the workspace root" || fail "workspace: the lock lives at the workspace root"
+OUT="$(cd "$W/ws-seat" && env -u TOOL_STATE_DIR bash "$TOOL" release shareddb --for alice 2>&1)"
+RC=$?
+rc_is "workspace: a linked worktree releases the root's lock" 0
+
 # Free, then held.
 run status db
 rc_is "status of a free lock: exit 0" 0

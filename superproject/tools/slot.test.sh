@@ -62,6 +62,21 @@ OUT="$(cd "$W/plain" && env -u TOOL_STATE_DIR GIT_CEILING_DIRECTORIES="$W" bash 
 RC=$?
 rc_is "outside git repo: exit 2" 2
 
+# From a product: the slot is taken at the workspace root, not inside the product's git directory.
+# The workspace for the shared-state cases: a superproject with one product submodule and a linked
+# worktree (NM-6: root and products share one state, under the workspace root's git directory).
+g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always -c core.hooksPath=/dev/null "$@"; }
+WS="$W/ws"
+g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
+g init -q "$WS" && g -C "$WS" commit -q --allow-empty -m root
+g -C "$WS" submodule add -q "$W/product-origin" product >/dev/null 2>&1 && g -C "$WS" commit -q -m sub
+g -C "$WS" worktree add -q -b seat/a "$W/ws-seat" >/dev/null 2>&1
+OUT="$(cd "$WS/product" && env -u TOOL_STATE_DIR bash "$TOOL" run --conf "$CONF" -- true 2>&1)"
+RC=$?
+rc_is "workspace: a run from a product: exit 0" 0
+[ -d "$WS/.git/tool-state/slots" ] && [ ! -e "$WS/.git/modules/product/tool-state" ] \
+  && pass "workspace: the slot lives at the workspace root" || fail "workspace: the slot lives at the workspace root ($OUT)"
+
 # Exit status of the command is passed through.
 run run --conf "$CONF" -- sh -c 'exit 7'
 rc_is "command exit status 7 returned" 7
