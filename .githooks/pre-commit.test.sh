@@ -256,6 +256,36 @@ RC=$?
 [ "$RC" -eq 1 ] && pass "variant drift still refuses a commit staging only tests" \
   || fail "variant drift still refuses a commit staging only tests (rc=$RC out=$OUT)"
 
+# A test that reads stdin must not swallow the list of tests still to run (review item 5).
+fresh
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" tools/tests/test_apply.sh >>"$STUB_LOG"\ncat >/dev/null\nexit 0\n' \
+  >"$R/tools/tests/test_apply.sh"
+(cd "$R" && G add -- tools/tests/test_apply.sh && G commit -q -m "chore: a reading stub")
+: >"$STUB_LOG"
+touch_and_stage apply.sh single-repo/tools/gate.sh
+run_hook
+expect_ran "a test reading stdin does not swallow the tests after it" \
+  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
+
+# The tests-only rule covers a tests/ folder at the root and inside any folder (review item 11).
+fresh
+stub tools/tests/test_hooks.sh 1
+mkdir -p "$R/tools/tests/fixtures" "$R/tests"
+printf 'fixture\n' >"$R/tools/tests/fixtures/f.txt"
+printf 'data\n' >"$R/tests/data.txt"
+(cd "$R" && G add -- tools/tests/test_hooks.sh tools/tests/fixtures/f.txt tests/data.txt)
+run_hook
+[ "$RC" -eq 0 ] && pass "a fixture under tests/ and */tests/ keeps a commit tests-only" \
+  || fail "a fixture under tests/ and */tests/ keeps a commit tests-only (rc=$RC out=$OUT)"
+fresh
+stub tools/tests/test_hooks.sh 1
+mkdir -p "$R/testsuite"
+printf 'x\n' >"$R/testsuite/x.txt"
+(cd "$R" && G add -- tools/tests/test_hooks.sh testsuite/x.txt)
+run_hook
+[ "$RC" -eq 1 ] && pass "a folder merely named like tests/ is not a test path" \
+  || fail "a folder merely named like tests/ is not a test path (rc=$RC out=$OUT)"
+
 # Through a real `git commit -- <path>`: git hands the hook a temporary index, and the hook must
 # not leak git's environment into the tests it runs.
 fresh
