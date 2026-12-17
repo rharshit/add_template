@@ -30,10 +30,17 @@ root, except `ARCHITECTURE.md`, which also appears inside packages.
 | [`docs/adr/`](../../docs/adr/) | always | Architecture Decision Records - the "why" |
 | [`docs/`](../../docs/) | as needed | Auxiliary docs (vision, good-to-knows, feature lists, temporary notes); add or remove only with approval |
 | [`docs/docs.md`](../../docs/docs.md) | with `docs/` | Index of the `docs/` folder: each document and a one-line description |
+| [`docs/decisions.md`](../../docs/decisions.md) | always | The owner's decisions and standing instructions, verbatim, one `D-<n>` id space |
+| [`docs/release-readiness.md`](../../docs/release-readiness.md) | always | What must be demonstrable for the next release, with evidence per row |
+| [`docs/process-metrics.md`](../../docs/process-metrics.md) | always | Lead time, change-failure rate and test-run cost, measured |
+| [`docs/agents/`](../../docs/agents/README.md) | always | Harness-neutral agent briefs, one per workflow step, and the stack packs |
+| [`tools/README.md`](../../tools/README.md) | always | Index of the tools: what each does, its exit-code contract |
 | `LAYOUT.md` | interface projects only | Window-size model and per-component dimensions |
 | `DESIGN.md` | interface projects only | Visual design language and design tokens |
 | [`CLAUDE.md`](../../CLAUDE.md) / [`AGENTS.md`](../../AGENTS.md) | always | Thin agent indexes into `.cursor/rules/` |
 | [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) | always | The pull-request prompts: what changed, why, how verified, what could break |
+| [`.github/CODEOWNERS`](../../.github/CODEOWNERS) | always | Who reviews each path |
+| `.template-version` | always | Written by the template's `apply.sh`: the variant, profiles and template sha applied |
 | [`bootstrap.md`](../../bootstrap.md) | until initialized | First-prompt initialization guide; deleted once the project is bootstrapped |
 
 Every file in this table follows the format below.

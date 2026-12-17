@@ -31,9 +31,15 @@ document belongs to is not a matter of taste; it is the rule.
 | `docs/adr/` | Cross-product decisions | Decisions internal to that product |
 | `docs/` | Cross-product auxiliary docs (system vision, workspace good-to-knows); add or remove only with approval | That product's auxiliary docs; add or remove only with approval |
 | `docs/docs.md` | Index of the root `docs/` folder | Index of that product's `docs/` folder |
+| `docs/decisions.md` | The owner's decisions and standing instructions, one `D-<n>` id space for the workspace | - (decisions are recorded at root) |
+| `docs/release-readiness.md`, `docs/process-metrics.md` | The next release's evidence rows; the measured process | - |
+| `docs/agents/` | Agent briefs and stack packs for every repository | - (a product points at root's) |
+| `tools/README.md` | Index of the workspace tools and their exit-code contract | Index of that product's tools |
 | `LAYOUT.md`, `DESIGN.md` | A short index pointing at each interface product's own file; delete both if no product has an interface | Interface products only: the product's design language and layout |
-| `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section restating the root rules |
-| `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Inherited; a product repo may add its own |
+| `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section naming and linking the root rules |
+| `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Its own copy: the host does not pass the root's to a submodule |
+| `.github/CODEOWNERS` | Who reviews each root path | Who reviews each product path |
+| `.template-version` | Written by the template's `apply.sh`: variant, profiles, template sha | Written when the product is stamped from the template |
 | `bootstrap.md` | First-prompt workspace-initialization guide; deleted once bootstrapped | Per product: first-prompt product initialization; deleted once bootstrapped |
 
 Every file in this table follows the format below.
