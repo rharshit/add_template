@@ -145,6 +145,8 @@ run run --conf "$CONF" --heavy --wait 1 -- true
 rc_is "heavy gives up while a slot is held: exit 3" 3
 run status --conf "$CONF"
 contains "$OUT" "slot-2: free" && pass "heavy released what it took" || fail "heavy released what it took ($OUT)"
+contains "$OUT" "heavy waiting" && fail "a heavy run that gives up drops its marker ($OUT)" \
+  || pass "a heavy run that gives up drops its marker"
 run run --conf "$CONF" --heavy --wait 10 -- sh -c 'exit 5'
 rc_is "heavy runs once the slot frees, returns command status" 5
 wait
@@ -211,6 +213,106 @@ contains "$OUT" "warning" && fail "no warning when slot.conf sets no floor ($OUT
 printf 'SLOTS=abc\n' >"$W/bad.conf"
 run run --conf "$W/bad.conf" -- true
 rc_is "non-numeric conf value: exit 2" 2
+
+# Memory: the LOWEST of three readings counts (NM-6); the seam takes a comma list of readings.
+SLOT_FREE_MEM_PCT=60,20,70 run run --conf "$CONF" --usage "$USAGE" --wait 0 -- true
+rc_is "one low reading of three blocks a normal run: exit 3" 3
+contains "$OUT" "only 20% memory free" && pass "the refusal names the lowest reading" \
+  || fail "the refusal names the lowest reading ($OUT)"
+SLOT_FREE_MEM_PCT=70,40,60 run run --conf "$CONF" --usage "$USAGE" --wait 0 -- true
+rc_is "lowest reading 40 passes the normal floor" 0
+SLOT_FREE_MEM_PCT=70,40,60 run run --conf "$CONF" --usage "$USAGE" --heavy --wait 0 -- true
+rc_is "lowest reading 40 blocks heavy (needs 50): exit 3" 3
+SLOT_FREE_MEM_PCT=80,90,35 run status --conf "$CONF" --usage "$USAGE"
+contains "$OUT" "memory: 35% free" && pass "status shows the lowest reading" \
+  || fail "status shows the lowest reading ($OUT)"
+SLOT_FREE_MEM_PCT=60,x,70 run run --conf "$CONF" --usage "$USAGE" -- true
+rc_is "a non-numeric reading in the seam: exit 2" 2
+
+# The heavy-waiting marker (NM-6): while a live heavy run waits for every slot, a light run takes
+# no free slot, so a stream of light runs cannot starve it. The marker is
+# <state>/slots/heavy-wait.<pid>; it is fresh while its pid is alive.
+SD="$TOOL_STATE_DIR/slots"
+# has_marker: 0 when any heavy-wait marker exists (a glob, never `ls | grep` under pipefail).
+has_marker() {
+  local f
+  for f in "$SD"/heavy-wait.*; do [ -e "$f" ] && return 0; done
+  return 1
+}
+sleep 30 &
+LIVE=$!
+printf 'pid=%s\n' "$LIVE" >"$SD/heavy-wait.$LIVE"
+run run --conf "$CONF" --usage "$USAGE" --wait 1 -- true
+rc_is "a fresh heavy marker holds a light run back: exit 3" 3
+contains "$OUT" "heavy run (pid $LIVE)" && pass "the refusal names the waiting heavy run" \
+  || fail "the refusal names the waiting heavy run ($OUT)"
+run status --conf "$CONF" --usage "$USAGE"
+contains "$OUT" "heavy waiting: pid=$LIVE" && pass "status shows the waiting heavy run" \
+  || fail "status shows the waiting heavy run ($OUT)"
+run run --conf "$CONF" --usage "$USAGE" --heavy --wait 1 -- true
+rc_is "another heavy run is not held back by the marker" 0
+kill "$LIVE" 2>/dev/null
+wait "$LIVE" 2>/dev/null
+run run --conf "$CONF" --usage "$USAGE" --wait 1 -- true
+rc_is "a marker whose pid is gone does not hold a light run back" 0
+[ ! -e "$SD/heavy-wait.$LIVE" ] && pass "a dead heavy marker is reclaimed" \
+  || fail "a dead heavy marker is reclaimed"
+
+# End to end: with 3 slots, a light run holds slot-1 and a heavy run waits for it. Slots 2 and 3
+# are free, yet a new light run waits; once the heavy run has every slot its marker is gone.
+printf 'SLOTS=3\n' >"$W/three.conf"
+three_status() { bash "$TOOL" status --conf "$W/three.conf" --usage "$USAGE" 2>/dev/null; }
+(bash "$TOOL" run --conf "$W/three.conf" --usage "$USAGE" -- sleep 3) &
+LP=$!
+i=0
+until grep -q 'slot-1: held' <<<"$(three_status)"; do
+  i=$((i + 1))
+  [ "$i" -lt 100 ] || break
+  sleep 0.1
+done
+(
+  bash "$TOOL" run --conf "$W/three.conf" --usage "$USAGE" --heavy --wait 30 \
+    -- sh -c "ls '$SD' >'$W/heavy-saw'" >/dev/null 2>&1
+  echo "$?" >"$W/heavy-rc"
+) &
+HP=$!
+i=0
+until has_marker; do
+  i=$((i + 1))
+  [ "$i" -lt 100 ] || break
+  sleep 0.1
+done
+run run --conf "$W/three.conf" --usage "$USAGE" --wait 0 -- true
+rc_is "a light run waits behind a waiting heavy run though slots are free: exit 3" 3
+wait "$LP" "$HP"
+[ "$(cat "$W/heavy-rc" 2>/dev/null)" = 0 ] && pass "the waiting heavy run then ran" \
+  || fail "the waiting heavy run then ran (rc $(cat "$W/heavy-rc" 2>/dev/null))"
+grep -q '^heavy-wait\.' "$W/heavy-saw" 2>/dev/null \
+  && fail "the marker is gone once the heavy run holds every slot ($(tr '\n' ' ' <"$W/heavy-saw"))" \
+  || pass "the marker is gone once the heavy run holds every slot"
+
+# A heavy run stopped while it waits drops its marker.
+(bash "$TOOL" run --conf "$W/three.conf" --usage "$USAGE" -- sleep 5) &
+LP=$!
+i=0
+until grep -q 'slot-1: held' <<<"$(three_status)"; do
+  i=$((i + 1))
+  [ "$i" -lt 100 ] || break
+  sleep 0.1
+done
+(bash "$TOOL" run --conf "$W/three.conf" --usage "$USAGE" --heavy --wait 30 -- true) &
+HP=$!
+i=0
+until has_marker; do
+  i=$((i + 1))
+  [ "$i" -lt 100 ] || break
+  sleep 0.1
+done
+kill -TERM "$HP" 2>/dev/null
+wait "$HP" 2>/dev/null
+has_marker && fail "SIGTERM drops the heavy marker" \
+  || pass "SIGTERM drops the heavy marker"
+wait "$LP"
 
 # A slot held by a dead pid is reclaimed.
 sleep 0 &
