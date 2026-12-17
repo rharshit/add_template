@@ -23,9 +23,8 @@ loops.**
 The paths are a per-repository decision recorded in `ARCHITECTURE.md`; the defaults above are
 fine. A project whose scripts already depend on `/health` keeps it as the **readiness** spelling.
 They sit at the service's root, never under the versioned API base (`/livez`, not `/api/v1/livez`):
-an operational path does not change when the API's version does. A service with no liveness path
-may use `/version` as its liveness probe, since it answers whenever the process does. There is no
-second, service-specific health route beside these three.
+an operational path does not change when the API's version does. There is no second,
+service-specific health route beside these three.
 
 ### Why the split matters
 
@@ -62,6 +61,8 @@ and every wait-for script point at the right surface: liveness probes at livenes
 decides whether to send traffic or proceed at readiness. A probe that "just checks the port is
 open" is replaced.
 
+- **A service with no liveness path** may point its liveness probe at `/version`, which answers
+  whenever the process does; a port-open check is still replaced.
 - **Liveness tolerates a slow start.** A startup probe or an initial delay covers the time the
   service takes to boot, so a slow but healthy start is not killed and restarted forever.
 - **When a probe and the service disagree on the path, the probe is fixed**, not the service: the
