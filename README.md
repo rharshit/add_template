@@ -117,7 +117,8 @@ Work through them in this order:
 4. **`SETUP.md`** - every command, actually run on a clean machine. A setup guide written from
    memory is a guess.
 5. **`ARCHITECTURE.md`** - topology, module layout, and any contract that crosses a boundary.
-6. **`.env.example`** - every variable, with a comment and a non-secret placeholder.
+6. **`.env.example`** - every variable, with a comment and a non-secret placeholder. In a
+   superproject each product carries its own; the root reads no variables and has none.
 7. **`.gitignore`** - the dependency directory and build output for your ecosystem.
 8. **`.github/workflows/ci.yml.example`** - fill in and rename to `ci.yml`.
 9. **`SECURITY.md`** - the reporting contact and supported versions.
@@ -150,7 +151,7 @@ SECURITY.md             Vulnerability reporting
 CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 .editorconfig           Whitespace baseline
 .gitattributes          Line-ending normalization
-.env.example            Every variable, with placeholders
+.env.example            Every variable, with placeholders (each product's, in a superproject)
 ```
 
 ### The rule set

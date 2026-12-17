@@ -93,8 +93,8 @@ for them **this file is the enforcement**.
     **Statically typed, linted and gated** (rule 17): after every change, run the gate in order -
     format check, lint, type check, tests - and read it; fix a finding the moment it appears; never
     bypass a hook with `--no-verify`.
-11. **Never commit a secret.** Configuration comes from the environment;
-    [`.env.example`](.env.example) is updated in the same change set as any new variable.
+11. **Never commit a secret.** Configuration comes from the environment; the reading product's
+    `.env.example` is updated in the same change set as any new variable. The root reads none.
 12. **Design so races and deadlocks cannot occur.** If a risk looks unavoidable, stop, warn the
     user, and agree an approach before implementing.
 13. **Work inside the project's isolated environment**, never a system-wide toolchain.
