@@ -45,8 +45,8 @@ a site server. Offline is a normal state, not an error.
 ## Clocks and versions
 
 9. **Order comes from the log, never from wall clocks across machines.** An edge's clock is
-   trusted only within a stated skew window (rule 13); a timestamp outside it is recorded and
-   flagged, not used to decide a winner.
+   trusted only within a stated clock-skew leeway (rule 23, "Clocks" item 4); a timestamp outside
+   it is recorded and flagged, not used to decide a winner.
 10. **Edge and centre may run different versions.** The sync protocol is versioned, the centre
     accepts at least the previous protocol version, and an entry with an unknown schema version is
     held, not dropped and not guessed at.
