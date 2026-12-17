@@ -1,5 +1,5 @@
 ---
-description: Apply when code reads, writes, caches, queues, logs, exports or deletes data that belongs to a tenant - every query and every key is scoped by the tenant, the tenant comes from the authenticated principal and never from the request body, and cross-tenant access is proven impossible by a test. Multi-tenant profile
+description: Apply when code reads, writes, caches, queues, logs, exports or deletes data that belongs to a tenant - every query and every key is scoped by the tenant, the tenant comes from the authenticated principal and never from the request body, query, header or path alone, and cross-tenant access is proven impossible by a test. Multi-tenant profile
 alwaysApply: false
 ---
 

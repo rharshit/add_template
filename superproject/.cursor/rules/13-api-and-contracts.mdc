@@ -150,8 +150,7 @@ can act on.
 - **Timestamps are unambiguous**: an explicit instant in UTC with a documented format, never a
   local-time string, never a bare number of unspecified precision. Name the field by what it
   holds: `_at` for an instant (`created_at`), `_in` or a unit suffix for a duration (`expires_in_s`,
-  `timeout_ms`), so a reader never guesses which ([`23-time-and-timezones.mdc`](23-time-and-timezones.mdc),
-  where present).
+  `timeout_ms`), so a reader never guesses which ([`23-time-and-timezones.mdc`](23-time-and-timezones.mdc)).
 - **Never accept from a caller a fact the receiver already holds.** If the server knows the
   caller's identity, tenant, price or current state, it reads its own copy; a field that lets the
   caller assert it is a forgery path and a drift path.

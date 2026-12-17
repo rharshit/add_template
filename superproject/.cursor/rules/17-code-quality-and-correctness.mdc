@@ -155,18 +155,9 @@ These pass review and fail in production.
 
 ### Time
 
-- **Store and compute in UTC.** Convert only at the presentation edge.
-- **Never use local time** for storage, comparison, or arithmetic. Never store a timestamp without
-  its offset or an explicit UTC guarantee.
-- **Use the platform's instant and duration types**, not bare numbers. When a number is
-  unavoidable, name its unit.
-- **Use a monotonic clock for elapsed time.** Wall clocks jump - by daylight saving, by
-  synchronization, by an operator.
-- **Time zones are political data, not arithmetic.** A day is not always 24 hours, a year is not
-  always 365 days, and a local time can be ambiguous or nonexistent during a transition.
-- **Inject the clock** so time-dependent behavior is testable (§23).
-- Where the project carries [`23-time-and-timezones.mdc`](23-time-and-timezones.mdc), it governs
-  every timestamp produced, stored, sent, compared, logged or displayed.
+[`23-time-and-timezones.mdc`](23-time-and-timezones.mdc) governs every timestamp produced, stored,
+sent, compared, logged or displayed: instants in UTC, the platform's instant and duration types,
+a monotonic clock for elapsed time, and an injected clock (§23). Read it before writing one.
 
 ### Money and exact quantities
 
