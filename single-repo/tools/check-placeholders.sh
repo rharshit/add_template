@@ -7,7 +7,11 @@
 # Files: tracked files (git ls-files) when inside a git repository, otherwise every file under the
 #        current directory except .git/. Binary files (grep -I) are skipped.
 # Excluded by default (path globs): */TEMPLATE*.md  TEMPLATE*.md  tools/check-placeholders.sh
-#        tools/check-placeholders.test.sh. Paths are relative to the current directory.
+#        tools/check-placeholders.test.sh  product-template/* (a superproject's seed for new
+#        products, which keeps its markers by design). Paths are relative to the current directory.
+# Not a placeholder: the marker FORM mentioned in inline code, `<<FILL: ...>>` with a literal
+#        "...", as the rules and docs do when they explain the convention. A named value in inline
+#        code, `<<FILL: PROJECT_NAME>>`, is still a placeholder.
 #
 # Usage:
 #   tools/check-placeholders.sh [--count] [--exclude <glob>]...
@@ -16,18 +20,21 @@
 #     -h, --help        print this usage and exit 0
 # Output: file:line: <line> per marker, then  N placeholder(s) in M file(s).
 #
-# Exit codes: 0 no marker remains, 1 at least one remains, 2 bad usage.
+# Exit codes: 0 no marker remains, 1 at least one remains, 2 bad usage or nothing to scan (no
+#             tracked text file: "0 placeholders" would claim a check that never ran).
 # The last line is VERDICT: verified | finding | could not check.
 
 set -uo pipefail
 
 MARKER='<<FILL:'
+MENTION='`<<FILL: ...>>`'
 COUNT_ONLY=0
 # Newline-separated exclude globs (a plain string keeps this portable to bash 3.2).
 EXCLUDES='*/TEMPLATE*.md
 TEMPLATE*.md
 tools/check-placeholders.sh
-tools/check-placeholders.test.sh'
+tools/check-placeholders.test.sh
+product-template/*'
 
 usage() {
   cat <<'U'
@@ -35,7 +42,7 @@ Usage: check-placeholders.sh [--count] [--exclude <glob>]...
   --exclude <glob>  also skip paths matching this glob (repeatable)
   --count           print only the count line and the verdict
   -h, --help        this help
-Exit: 0 none remain, 1 some remain, 2 bad usage.
+Exit: 0 none remain, 1 some remain, 2 bad usage or nothing to scan.
 U
 }
 
@@ -87,13 +94,24 @@ list_files() {
   fi
 }
 
+# real_hits <file>: "<line>:<text>" for each line holding a marker once the inline-code mentions
+# of the marker form are removed.
+real_hits() {
+  local line
+  grep -nF -- "$MARKER" "$1" | while IFS= read -r line; do
+    case "${line//"$MENTION"/}" in *"$MARKER"*) printf '%s\n' "$line" ;; esac
+  done
+}
+
 TOTAL=0
 NFILES=0
+SCANNED=0
 while IFS= read -r f; do
   [ -n "$f" ] && [ -f "$f" ] || continue
   is_excluded "$f" && continue
   grep -Iq . "$f" 2>/dev/null || continue # skip binary (and empty) files
-  hits="$(grep -nF -- "$MARKER" "$f" || true)"
+  SCANNED=$((SCANNED + 1))
+  hits="$(real_hits "$f")"
   [ -n "$hits" ] || continue
   n="$(printf '%s\n' "$hits" | wc -l | tr -d ' ')"
   TOTAL=$((TOTAL + n))
@@ -103,6 +121,11 @@ while IFS= read -r f; do
   fi
 done < <(list_files)
 
+if [ "$SCANNED" -eq 0 ]; then
+  echo "no tracked text file to scan"
+  echo "VERDICT: could not check"
+  exit 2
+fi
 echo "$TOTAL placeholder(s) in $NFILES file(s)"
 if [ "$TOTAL" -gt 0 ]; then
   echo "VERDICT: finding"
