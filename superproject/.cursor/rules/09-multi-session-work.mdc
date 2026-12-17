@@ -125,27 +125,42 @@ Refresh every lock, not just the one being edited: a lock you hold but are not t
 ages like any other, and a peer judging liveness reads all of them.
 
 ```bash
-# Release the lock (as the edit commits, or when the work is deliberately discarded).
-rm -rf ".cursor/ledger/locks/file-$key"
+# Release the lock once its path has LANDED (committed, or the edit deliberately discarded); the
+# tool refuses while the path still differs from HEAD.
+./tools/ledger-claims.sh --release src/auth/session.ts --prompt <prompt-id>
 ```
 
-**Staleness and reclaim.** A lock whose heartbeat is older than its TTL belongs to a session that
-died or wedged - a **live** session refreshes its heartbeat, so an expired one is genuinely gone. It
-may be reclaimed: read the `meta`, confirm `now - heartbeat > TTL`, check `git status` for that path
-to be sure no edit is half-applied, then `rm -rf` the stale lock and re-acquire. **If the path shows
-a half-applied edit, do not reclaim silently - ask the user.** Never reclaim a lock whose heartbeat
-is fresh; that is a live peer.
+**Staleness and reclaim.** An expired heartbeat is **evidence** that a session died, not proof of
+it. Before reclaiming, establish that the **owner** is gone - not merely that one of its locks went
+quiet:
 
-**Judge the owner, not the lock.** Before reclaiming, check whether the owning prompt is alive by
-any evidence you can read: a fresh heartbeat on **any** of its other locks, its ledger updated
-recently, or its session listed as running. A prompt that holds a lock it is not touching right
-now is still alive; reclaiming from it on the age of that one lock alone takes work from a live
-session. Only a prompt with no sign of life anywhere has abandoned its locks.
+1. Read the `meta` and confirm `now - heartbeat > TTL`. If there is no `heartbeat:` line, **stop**:
+   the age cannot be computed, so the lock is not stale and never becomes so.
+2. **Check the owner's other locks.** If any lock naming that same `prompt:` has a *fresh*
+   heartbeat, the owner is alive and working elsewhere. **Do not reclaim** - treat it as held by a
+   live peer.
+3. Check `git status` for the path, to be sure no edit is half-applied.
+4. **If step 2 could not have fired, do not reclaim on the TTL alone - ask the user.** It cannot
+   fire when the prompt is down to its last lock, nor when heartbeats were written once at
+   acquisition, so locks taken in one batch share one value and expire together. Running `--beat`
+   at every task step is what makes step 2 a comparison of observations rather than of one value
+   copied twice.
+5. Only then `rm -rf` the stale lock and re-acquire.
+
+**`prompts.md`'s `updated:` is not a liveness check.** It is prose with no instant to compare
+against; step 4 is the check.
+
+**If the path shows a half-applied edit, do not reclaim silently - ask the user.** Never reclaim a
+lock whose heartbeat is fresh; that is a live peer.
 
 **Release a mutex the moment you stop holding it; release a file lock only once its path has
 landed.** The registry and commit mutexes are held for seconds and released whatever the outcome.
 A file lock is released when its path is committed on the branch it is meant for (or the edit is
 deliberately discarded) - not when the attempt fails, and not before the commit exists.
+`./tools/ledger-claims.sh --release` enforces this: it keeps the lock while
+`git status --porcelain` reports the path, asked of the checkout that owns it, so a commit a hook
+refused frees nothing. **`git diff --quiet HEAD -- <path>` is not that gate**: it passes an
+untracked file that was never committed, and a dirty file inside a product asked from the root.
 
 **Re-verify before every edit.** Before each edit to a locked path, confirm the `meta` still names
 **your** prompt. A session that went quiet long enough to be reclaimed has **lost** its lock; if the
@@ -215,7 +230,9 @@ The file-edit lock is what guarantees two prompts never touch the same file at o
    lock costs a session; deleting a live one costs the work behind it.
 
    Path-scoped staging keeps another prompt's uncommitted edits out of your commit; the commit lock
-   serializes the one shared git index so two commits never interleave. Then `rm -rf` the file locks, remove the paths from your `## Files in progress`,
+   serializes the one shared git index so two commits never interleave. Then release each file lock
+   with `./tools/ledger-claims.sh --release <path> --prompt <prompt-id>` - per path, so a path the
+   commit did not carry keeps its lock - remove the released paths from your `## Files in progress`,
    and, under the registry lock, re-derive `claims.md` with `./tools/ledger-claims.sh --write`. A path is never left `staged` after its commit.
 5. **On `error` or `blocked` with uncommitted edits**, **keep the lock** and keep refreshing its
    heartbeat while the session lives - the file is still yours, half-edited - and record it so a
@@ -261,9 +278,13 @@ With the locks above and the assumption that **only agents honoring this protoco
    path-scoped staging (`git add -- <paths>`, never `-A`/`-a`) keeps each commit to its owner's
    files. Registry edits are serialized by the registry lock, so `prompts.md` and `claims.md` cannot
    lost-update.
-2. **A crashed session cannot wedge others forever.** Its locks carry a heartbeat; once past the
-   TTL they are reclaimable, after a `git status` check, with the user consulted if an edit looks
-   half-applied. A live session keeps its heartbeat fresh, so "stale" reliably means "gone".
+2. **A crashed session cannot wedge others forever.** Every lock - file-edit and mutex alike -
+   carries a heartbeat; once past the TTL it is reclaimable, after the owner-liveness check and a
+   `git status` check, with the user consulted if an edit looks half-applied or no other lock of
+   the owner could be compared. A live session refreshes **every** lock it holds at each task step,
+   so an expired heartbeat **plus** no other fresh lock from that prompt is the evidence that the
+   owner is gone. An expired lock on its own is not: a prompt working elsewhere for longer than the
+   TTL is alive, which is why the reclaim path interrogates the owner rather than the lock.
 3. **One working tree per session keeps history clean.** Each session commits on its own branch
    in its own worktree, so its commits never interleave with another's and each branch's tip is
    green on its own. If sessions do share one tree (the fallback), commits land in interleaved
