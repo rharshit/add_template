@@ -39,7 +39,7 @@ document belongs to is not a matter of taste; it is the rule.
 | `CLAUDE.md`, `AGENTS.md` | Superproject aggregator: rules index, per-product pointers | Product index, plus a `## Workspace rules` section naming and linking the root rules |
 | `.github/PULL_REQUEST_TEMPLATE.md` | The PR prompts: what changed, why, how verified, what could break | Its own copy: the host does not pass the root's to a submodule |
 | `.github/CODEOWNERS` | Who reviews each root path | Who reviews each product path |
-| `.template-version` | Written by the template's `apply.sh`: variant, profiles, template sha | Written when the product is stamped from the template |
+| `.template-version` | Written by the template's `apply.sh`: variant, profiles, template sha | - (nothing stamps a product yet) |
 | `bootstrap.md` | First-prompt workspace-initialization guide; deleted once bootstrapped | Per product: first-prompt product initialization; deleted once bootstrapped |
 
 Every file in this table follows the format below.
