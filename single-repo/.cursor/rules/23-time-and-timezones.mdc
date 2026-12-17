@@ -60,10 +60,13 @@ allow-list for genuine calendar values, each with its reason.
   zone-free column holds only calendar values.
 - **On the wire**, instants are ISO-8601 with `Z` and a stated precision; field names say what they
   hold (`_at`, `_in`, `_ms`, per rule 13). **Consumers do not reformat** an instant they pass on.
+  **Serialize from the instant type**, never from a formatted string or a local date-time.
 - **Tokens** carry their times in the token standard's numeric form, read through the token
   library's own boundary type.
 - **Processes and containers run with their zone set to UTC**, set explicitly, never inherited
-  from the host and never by mounting the host's zone file.
+  from the host and never by mounting the host's zone file. In code, force it at the entry point,
+  before the framework and the logger start, never in a lifecycle hook that a test or the
+  hostile-zone run would bypass.
 - **Logs** write instants in UTC with the zone shown.
 
 ## Presentation
@@ -73,11 +76,18 @@ formats an instant into the viewer's zone (or a zone the product declares), and 
 to an instant there. Calendar arithmetic (add a month, the next business day) happens on calendar
 types in a named zone, never on instants by adding seconds.
 
+- **Render the zone beside the time**, never a bare abbreviation a reader must guess
+  (`14:05 (UTC+05:30)` or the zone's name, not `IST`).
+- **Never send a rendered time back.** What the interface displays is for a person; what it sends
+  is the instant it was given.
+
 ## Verification
 
 - Run the test suite at least once in a **hostile zone** - a non-UTC zone with a non-whole-hour
   offset and daylight saving - so code that silently uses the machine's zone fails.
 - Test the transitions: a daylight-saving gap and overlap, a month end, a leap day.
+- **A round-trip test compares instants**, never a formatted string, and never asserts on "now":
+  it fixes the injected clock and compares what went in with what came out.
 
 ## Checklist
 
