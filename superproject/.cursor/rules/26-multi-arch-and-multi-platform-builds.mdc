@@ -19,15 +19,12 @@ silently absent.
 
 ## One target matrix, defined once
 
-| Operating system | Architectures | Artifact kinds |
-|------------------|---------------|----------------|
-| `<<FILL: for example linux>>` | `<<FILL: for example amd64, arm64>>` | `<<FILL: image, binary>>` |
-| `<<FILL: for example darwin>>` | `<<FILL: amd64, arm64>>` | `<<FILL: binary, installer>>` |
-| `<<FILL: for example windows>>` | `<<FILL: amd64, arm64>>` | `<<FILL: binary, installer>>` |
-
-The matrix lives here (or in one file this section links) and nowhere else. **A target named
-anywhere is required everywhere**: the build script, the CI job, the release notes and the install
-docs all read the same list.
+The matrix is [`tools/multiarch.conf`](../../tools/multiarch.conf): one `target <os>/<arch>` line
+per platform every build must produce, and a `gap` line, with its reason, for one that cannot be
+produced yet. It lives there and nowhere else; this rule, the build script, the CI job, the release
+notes and the install docs link it rather than copy it. **A target named anywhere is required
+everywhere.** Adding or dropping a target is a decision recorded in `docs/decisions.md`, made
+before the build changes.
 
 ## Images
 
@@ -40,6 +37,9 @@ docs all read the same list.
   cross-compile the output, rather than emulating every step.
 - Check that each base image actually publishes every target platform before depending on it.
 - Do not pin `platform:` in compose files; let the host pick its native variant.
+- **A single-platform build is allowed only for a local image that is never pushed**, and its
+  build line carries a `# multi-arch-exempt: <reason>` marker so the checker and a reviewer can
+  tell it from an omission.
 - Offline or air-gapped bundles keep **one folder per architecture**.
 
 ## Binaries
@@ -51,13 +51,16 @@ docs all read the same list.
 - Build with **reproducible paths** (strip the build machine's paths, for example `-trimpath`).
 - What cannot cross-compile (native installers, platform signing) gets **one CI runner per
   platform** in a matrix job.
+- **A build that produces nothing for a target says so at that point**, naming the target and the
+  reason, and fails unless the target is a recorded `gap`. A target silently skipped is a release
+  that is missing a platform nobody noticed.
 
 ## Verification
 
 - Inspect what was produced: the image manifest lists every platform (`docker buildx imagetools
   inspect`), and each binary's header names its target (`file`).
 - `tools/multiarch-check.sh` reads the matrix and checks that the build files name every target;
-  run it in the gate when a build file changes.
+  the gate runs it (its `multiarch` step in `tools/gate.conf`) when a build file changes.
 - Any target that cannot be produced is an entry in `issues.md` or `TODO.md` with the reason.
 
 ## Checklist
