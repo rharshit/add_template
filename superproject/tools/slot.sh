@@ -8,17 +8,22 @@
 # alone.
 #
 # Usage:
-#   slot.sh run [--heavy] [--wait <seconds>] [--conf <file>] -- <command> [args...]
-#   slot.sh status [--conf <file>]
+#   slot.sh run [--heavy] [--wait <seconds>] [--conf <file>] [--usage <file>] -- <command> [args...]
+#   slot.sh status [--conf <file>] [--usage <file>]
 #
 #   --heavy   take ALL slots and require HEAVY_MIN_FREE_MEM_PCT free memory
 #   --wait    seconds to wait for free memory and slots (default 0 = try once)
-#   --conf    settings file (default: slot.conf beside this script)
+#   --conf    slot settings file (default: slot.conf beside this script)
+#   --usage   usage thresholds file (default: usage.conf beside this script; absent is fine)
 #
-# Settings (slot.conf; KEY=value lines, read with grep/sed and never sourced):
-#   SLOTS=2                  concurrent normal runs
-#   MIN_FREE_MEM_PCT=30      percent of memory that must be free to start a normal run
-#   HEAVY_MIN_FREE_MEM_PCT=50  the same for a heavy run
+# Settings (KEY=value lines, read with grep/sed and never sourced):
+#   slot.conf   SLOTS=2                   concurrent normal runs
+#   usage.conf  MIN_FREE_MEM_PCT=30       percent of memory free to start a normal run
+#               HEAVY_MIN_FREE_MEM_PCT=50  the same for a heavy run
+# usage.conf is the one home of the memory floors (rule 11); a missing file or key means the
+# default shown. An old slot.conf that still sets a floor wins over usage.conf, with a warning to
+# move it: an upgrade that ships usage.conf at the defaults must never lower a floor a project
+# raised in slot.conf.
 #
 # Free memory: Linux /proc/meminfo (MemAvailable / MemTotal); macOS vm_stat (free + inactive +
 # speculative pages) over `sysctl hw.memsize`. If neither can be read a warning is printed and
@@ -42,7 +47,7 @@ die() {
 }
 help() { sed -n '3,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//; s/^#$//'; }
 
-CMD="" HEAVY=0 WAIT=0 CONF="" ARGS=()
+CMD="" HEAVY=0 WAIT=0 CONF="" USAGE="" ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help)
@@ -53,9 +58,9 @@ while [ $# -gt 0 ]; do
       HEAVY=1
       shift
       ;;
-    --wait | --conf)
+    --wait | --conf | --usage)
       [ $# -ge 2 ] || die "$1 needs a value"
-      if [ "$1" = --wait ]; then WAIT="$2"; else CONF="$2"; fi
+      case "$1" in --wait) WAIT="$2" ;; --conf) CONF="$2" ;; *) USAGE="$2" ;; esac
       shift 2
       ;;
     --)
@@ -76,20 +81,38 @@ case "$CMD" in run | status) ;; '') die "missing command (see --help)" ;; *) die
 case "$WAIT" in '' | *[!0-9]*) die "--wait must be a whole number of seconds" ;; esac
 if [ "$CMD" = run ] && [ "${#ARGS[@]}" -eq 0 ]; then die "run needs -- <command> [args...]"; fi
 
-[ -n "$CONF" ] || CONF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/slot.conf"
+TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -n "$CONF" ] || CONF="$TOOLS_DIR/slot.conf"
 [ -f "$CONF" ] || die "config file not found: $CONF"
+if [ -n "$USAGE" ]; then
+  [ -f "$USAGE" ] || die "usage file not found: $USAGE"
+else
+  USAGE="$TOOLS_DIR/usage.conf"
+fi
 
-# conf_get <KEY> <default>: last KEY=value line, spaces, quotes and a trailing comment stripped.
+# conf_get <file> <KEY> <default>: last KEY=value line, spaces, quotes and a trailing comment
+# stripped; the default when the file or the key is absent.
+STRIP='s/^[^=]*=//; s/[[:space:]]*#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//'
+STRIP="$STRIP; s/^[\"']//; s/[\"']$//"
 conf_get() {
-  local v
-  v="$(grep -E "^[[:space:]]*$1[[:space:]]*=" "$CONF" | tail -n 1 | sed -E 's/^[^=]*=//; s/[[:space:]]*#.*$//; s/^[[:space:]]+//; s/[[:space:]]+$//; s/^["'"'"']//; s/["'"'"']$//')"
-  [ -n "$v" ] || v="$2"
-  case "$v" in *[!0-9]*) die "$1 in $CONF must be a whole number (got: $v)" ;; esac
+  local v=""
+  [ -f "$1" ] && v="$(grep -E "^[[:space:]]*$2[[:space:]]*=" "$1" | tail -n 1 | sed -E "$STRIP")"
+  [ -n "$v" ] || v="$3"
+  case "$v" in *[!0-9]*) die "$2 in $1 must be a whole number (got: $v)" ;; esac
   printf '%s\n' "$v"
 }
-SLOTS="$(conf_get SLOTS 2)"
-MIN_PCT="$(conf_get MIN_FREE_MEM_PCT 30)"
-HEAVY_PCT="$(conf_get HEAVY_MIN_FREE_MEM_PCT 50)"
+# floor_get <KEY> <default>: a floor from usage.conf, unless an old slot.conf still sets it.
+floor_get() {
+  if grep -qE "^[[:space:]]*$1[[:space:]]*=" "$CONF"; then
+    printf 'slot: warning: %s in %s overrides usage.conf; move it to %s\n' "$1" "$CONF" "$USAGE" >&2
+    conf_get "$CONF" "$1" "$2"
+  else
+    conf_get "$USAGE" "$1" "$2"
+  fi
+}
+SLOTS="$(conf_get "$CONF" SLOTS 2)" || exit 2
+MIN_PCT="$(floor_get MIN_FREE_MEM_PCT 30)" || exit 2
+HEAVY_PCT="$(floor_get HEAVY_MIN_FREE_MEM_PCT 50)" || exit 2
 [ "$SLOTS" -ge 1 ] || die "SLOTS must be at least 1"
 
 STATE="${TOOL_STATE_DIR:-}"
