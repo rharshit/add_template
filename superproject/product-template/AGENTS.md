@@ -71,8 +71,8 @@ is available, read these before doing anything:
 | `../.cursor/rules/10-` through `19-` | Architecture, concurrency, errors, contracts, security, dependencies, delivery, code quality, performance, data and persistence |
 | `../.cursor/rules/20-` through `22-` | Interface style, layout, accessibility (interface products) |
 
-With the multi-session profile, add a row for rule 09 (multi-session work) to this table and to
-[`CLAUDE.md`](CLAUDE.md), in the same change.
+With the multi-session profile, add rows for rules 08 and 09 (roles and orchestration,
+multi-session work) to this table and to [`CLAUDE.md`](CLAUDE.md), in the same change.
 
 If the workspace root is **not** available - this repository was cloned standalone - the list below
 is the operative subset. Say so explicitly in your response, so the user knows you worked without

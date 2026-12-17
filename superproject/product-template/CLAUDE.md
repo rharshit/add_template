@@ -83,8 +83,9 @@ is not available, say so in your response and work from the standalone list in
   together, and the workspace-root `ARCHITECTURE.md` is the source of truth; work inside this
   product's isolated environment, never a system-wide toolchain and never the workspace root's.
 - The profile rules the workspace chose that govern this product, for example `20-` through `22-`
-  and `29-` for an interface product. With the multi-session profile, add rule 09 (multi-session
-  work) to this list and to the table in [`AGENTS.md`](AGENTS.md), in the same change.
+  and `29-` for an interface product. With the multi-session profile, add rules 08 and 09 (roles
+  and orchestration, multi-session work) to this list and to the table in [`AGENTS.md`](AGENTS.md),
+  in the same change.
 
 ### Product-local rules
 
