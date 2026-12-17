@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+#
+# pre-commit - the template repository's own pre-commit gate.
+#
+# This hook gates commits to the template itself. It is not shipped: a project made from the
+# template gets its variant's own .githooks/pre-commit. It checks the STAGED content - an export of
+# the index, so a fix left unstaged cannot pass a commit and a stray edit cannot fail one:
+#
+#   1. tools/check-variant-sync.sh, on every commit (it is a pure diff and takes a second).
+#   2. The self-tests the staged paths touch, and only those (the full set takes minutes):
+#        - a staged test runs itself: any *.test.sh, and tools/tests/test_*.sh;
+#        - a staged file runs the test beside it: <name>.test.sh, or <stem>.test.sh for <stem>.sh;
+#        - the template tests in tools/tests/ run for the paths they read, per TOUCHES below.
+#      A test that no longer exists in the index is skipped; a deleted file still runs the test
+#      beside it, because a deletion can break it.
+#   3. The red step of strict TDD: the failing test is committed first, alone. When every staged
+#      path is a test (*.test.sh, or under a tests/ directory), failing tests are reported as red
+#      and do not refuse the commit; the sync check still does. The next commit stages the code,
+#      so the same tests then refuse it until they pass.
+#
+# Exit status (the gate exit contract): 0 passed; 1 a check failed; 2 could not check (not in a
+# repository, the index could not be exported, or the sync checker is missing).
+#
+# Install once per clone of the template:  git config core.hooksPath .githooks
+# Portability: bash 3.2 (macOS default).
+
+set -uo pipefail
+
+say() { printf 'pre-commit: %s\n' "$1"; }
+
+TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  say "not inside a git repository, so nothing could be checked" >&2
+  exit 2
+}
+cd "$TOP" || exit 2
+
+# TOUCHES: which template test reads which staged paths. Keep it in step with tools/tests/.
+touches() {
+  case "$1" in
+    apply.sh | profiles.manifest | */.githooks/*) add tools/tests/test_apply.sh ;;
+  esac
+  case "$1" in
+    */.githooks/*) add tools/tests/test_hooks.sh ;;
+    */.claude/hooks/command-guard.py) add tools/tests/test_command_guard.sh ;;
+    */.claude/hooks/prompt-guard.sh | */.claude/settings.json) add tools/tests/test_prompt_guard.sh ;;
+    */.cursor/rules/02-ledger-tracking.mdc | */.cursor/rules/09-multi-session-work.mdc | */tools/ledger-claims.sh)
+      add tools/tests/test_ledger_locks.sh
+      ;;
+    tools/check-variant-sync.sh) add tools/tests/test_variant_sync.sh ;;
+  esac
+}
+
+EXPORT="$(mktemp -d "${TMPDIR:-/tmp}/tpl-pre-commit.XXXXXX")" || {
+  say "could not make a scratch directory, so nothing could be checked" >&2
+  exit 2
+}
+trap 'rm -rf "$EXPORT"' EXIT
+
+# git commit -- <path> hands the hook a temporary index through GIT_INDEX_FILE; both commands
+# below honour it, so they see exactly what is being committed.
+if ! git checkout-index -a --prefix="$EXPORT/" 2>"$EXPORT.err"; then
+  say "could not export the index, so nothing could be checked: $(cat "$EXPORT.err")" >&2
+  rm -f "$EXPORT.err"
+  exit 2
+fi
+rm -f "$EXPORT.err"
+
+BASE=HEAD
+git rev-parse --verify -q HEAD >/dev/null || BASE="$(git hash-object -t tree /dev/null)"
+
+NL='
+'
+TESTS=''
+# add <path>: queue a test once, if the staged content has it.
+add() {
+  [ -f "$EXPORT/$1" ] || return 0
+  case "$NL$TESTS" in *"$NL$1$NL"*) return 0 ;; esac
+  TESTS="$TESTS$1$NL"
+}
+
+ONLY_TESTS=1
+while IFS= read -r -d '' p; do
+  case "$p" in
+    *.test.sh | tests/* | */tests/*) ;;
+    *) ONLY_TESTS=0 ;;
+  esac
+  case "$p" in
+    *.test.sh | tools/tests/test_*.sh) add "$p" ;;
+  esac
+  dir="$(dirname "$p")"
+  base="$(basename "$p")"
+  prefix=''
+  [ "$dir" = . ] || prefix="$dir/"
+  add "$prefix$base.test.sh"
+  case "$base" in *.sh) add "$prefix${base%.sh}.test.sh" ;; esac
+  touches "$p"
+done < <(git diff --cached --name-only -z --no-renames "$BASE")
+
+# The checks below run their own git commands in scratch repositories; git's hook environment
+# would point those at this repository instead.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY
+
+STATUS=0
+RED=''
+OUT="$EXPORT.out"
+trap 'rm -rf "$EXPORT" "$OUT"' EXIT
+
+# run <label> <path> [red-ok]: run one check from the export; record and report its verdict. With
+# red-ok, a failure is reported as red and does not refuse the commit.
+run() {
+  start=$(date +%s)
+  (cd "$EXPORT" && bash "$2") >"$OUT" 2>&1
+  rc=$?
+  secs=$(($(date +%s) - start))
+  if [ "$rc" -eq 0 ]; then
+    say "ok   $1 (${secs}s)"
+  elif [ "${3:-}" = red-ok ]; then
+    say "red  $1 (exit $rc, ${secs}s): only tests are staged, so this is the failing-test step"
+    tail -10 "$OUT" | sed 's/^/    /'
+    RED="$RED $1"
+  else
+    say "FAIL $1 (exit $rc, ${secs}s); its last lines:"
+    tail -40 "$OUT" | sed 's/^/    /'
+    STATUS=1
+  fi
+}
+
+if [ -f "$EXPORT/tools/check-variant-sync.sh" ]; then
+  run "variant sync (tools/check-variant-sync.sh)" tools/check-variant-sync.sh
+else
+  say "tools/check-variant-sync.sh is not in the index, so variant sync could not be checked" >&2
+  [ "$STATUS" -eq 0 ] && STATUS=2
+fi
+
+while IFS= read -r t; do
+  [ -n "$t" ] || continue
+  if [ "$ONLY_TESTS" -eq 1 ]; then run "$t" "$t" red-ok; else run "$t" "$t"; fi
+done <<EOF
+$TESTS
+EOF
+
+if [ "$STATUS" -eq 0 ] && [ -n "$RED" ]; then
+  say "accepted as the red step of strict TDD; still failing:$RED"
+fi
+if [ "$STATUS" -eq 1 ]; then
+  say "refused: fix the failures above and stage the fix (never --no-verify)" >&2
+fi
+exit "$STATUS"
