@@ -43,6 +43,28 @@ echo "slot.test.sh"
 }
 [ -f "$HERE/slot.conf" ] && pass "slot.conf ships beside the tool" || fail "slot.conf ships beside the tool"
 
+# usage.conf is the one home of the usage thresholds (NA-5): every key once, a whole number, and a
+# comment line directly above it saying what it means.
+U="$HERE/usage.conf"
+[ -f "$U" ] && pass "usage.conf ships beside the tool" || fail "usage.conf ships beside the tool"
+UKEYS="WRAP_UP_PCT HARD_STOP_PCT ROLLCALL_MIN BATCH_SIZE MIN_FREE_MEM_PCT HEAVY_MIN_FREE_MEM_PCT"
+for k in $UKEYS; do
+  n="$(grep -cE "^$k=[0-9]+$" "$U" 2>/dev/null)"
+  [ "${n:-0}" -eq 1 ] && pass "usage.conf sets $k once to a whole number" \
+    || fail "usage.conf sets $k once to a whole number (found ${n:-0})"
+  above="$(grep -B 1 -E "^$k=" "$U" 2>/dev/null | head -n 1)"
+  case "$above" in "# "?*) pass "usage.conf comments $k" ;; *) fail "usage.conf comments $k" ;; esac
+done
+uval() { sed -n "s/^$1=//p" "$U" 2>/dev/null | head -n 1; }
+WRAP="$(uval WRAP_UP_PCT)" STOP="$(uval HARD_STOP_PCT)"
+if [ -n "$WRAP" ] && [ -n "$STOP" ] && [ "$WRAP" -lt "$STOP" ] && [ "$STOP" -le 100 ]; then
+  pass "usage.conf wraps up before the hard stop, and the hard stop is at most 100"
+else fail "usage.conf wraps up before the hard stop, and the hard stop is at most 100"; fi
+if [ -n "$(uval MIN_FREE_MEM_PCT)" ] && [ -n "$(uval HEAVY_MIN_FREE_MEM_PCT)" ] \
+  && [ "$(uval MIN_FREE_MEM_PCT)" -le "$(uval HEAVY_MIN_FREE_MEM_PCT)" ]; then
+  pass "usage.conf: a heavy run needs at least the light floor"
+else fail "usage.conf: a heavy run needs at least the light floor"; fi
+
 run -h
 rc_is "-h exits 0" 0
 run
