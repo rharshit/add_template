@@ -49,6 +49,26 @@ expect refused "co-author trailer on a revert refused" \
 expect refused "generated-with line on a fixup refused" "$(printf 'fixup! fix: a thing\n\nGenerated with a tool')"
 expect refused "spaced co-author trailer refused" "$(printf 'fix: a thing\n\nCo-Authored-By : Someone <x@example.com>')"
 expect refused "generated-with link refused" "$(printf 'fix: a thing\n\nGenerated with[a tool](https://example.com)')"
+# Parity with the template's own hook (Phase 0 review): only git's scissors line ends the message;
+# a large body keeps its match; attribution is read before '#' lines go; Reapply and amend! are
+# exempt; CR is removed; the 90 limit counts characters.
+SCISSORS='# ------------------------ >8 ------------------------'
+expect ok "verbose: everything below git's scissors line is ignored" \
+  "$(printf 'feat: add x\n\n%s\ndiff --git a/x b/x\n+Co-Authored-By: y <y@example.com>\n' "$SCISSORS")"
+expect refused "a diff --git line in the body does not hide a trailer" \
+  "$(printf 'fix: x\n\ndiff --git a/x b/x\n\nCo-Authored-By: Bot <b@example.com>')"
+BIG="$(
+  printf 'fix: x\n\nCo-Authored-By: Bot <b@example.com>\n'
+  for _ in $(seq 1 4000); do printf '%s\n' 'filler line of fifty characters, repeated many times'; done
+)"
+expect refused "a trailer early in a 200 KB body is refused" "$BIG"
+expect refused "a commented co-author trailer is refused" "$(printf 'fix: x\n\n# Co-Authored-By: Bot <b@example.com>')"
+expect refused "generated and with apart by two spaces refused" "$(printf 'docs: a thing\n\nGenerated  with a tool')"
+expect ok "reapply subject exempt" "$(printf 'Reapply "fix: a thing"\n\nThis reverts commit 0123456789abcdef.')"
+expect ok "amend! subject exempt" "amend! fix: a thing"
+expect refused "a CRLF message still has its trailing period found" "$(printf 'fix: add a thing.\r\n')"
+expect ok "a 90-character subject of multibyte characters is accepted" \
+  "fix: $(printf '\303\251%.0s' $(seq 1 85))"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
