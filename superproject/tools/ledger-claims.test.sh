@@ -20,8 +20,10 @@ contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 W="$(mktemp -d "${TMPDIR:-/tmp}/ledger-claims-test.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 
+# The ledger root is a git repository: --release asks git whether a path has landed.
 R="$W/root"
-mkdir -p "$R/.cursor/ledger"
+mkdir -p "$R/.cursor/ledger" "$R/src"
+env -u GIT_DIR -u GIT_INDEX_FILE git init -q "$R"
 run() {
   OUT="$(bash "$TOOL" --root "$R" "$@" 2>&1)"
   RC=$?
@@ -192,6 +194,49 @@ OUT="$(cd "$WS" && bash "$TOOL" --take docs/a.md --prompt pg 2>&1)"
 RC=$?
 [ "$RC" -eq 0 ] && [ -d "$(key_dir docs/a.md)" ] && pass "a root path is not folded" \
   || fail "a root path is not folded (rc=$RC out=$OUT)"
+
+# --- release only what landed (NT-4): asked of the path's own checkout, never the commit's rc ---
+mkdir -p "$WS/docs"
+OUT="$(cd "$WS" && bash "$TOOL" --take docs/u.md --prompt ph 2>&1)"
+printf 'draft\n' >"$WS/docs/u.md"
+OUT="$(cd "$WS" && bash "$TOOL" --release docs/u.md --prompt ph 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && [ -d "$(key_dir docs/u.md)" ] && contains "$OUT" "differs from HEAD" \
+  && pass "release: an untracked, never-committed path keeps its lock" \
+  || fail "release: an untracked, never-committed path keeps its lock (rc=$RC out=$OUT)"
+g -C "$WS" add -- docs/u.md
+OUT="$(cd "$WS" && bash "$TOOL" --release docs/u.md --prompt ph 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && [ -d "$(key_dir docs/u.md)" ] && pass "release: a staged, uncommitted path keeps its lock" \
+  || fail "release: a staged, uncommitted path keeps its lock (rc=$RC out=$OUT)"
+g -C "$WS" commit -q -m u -- docs/u.md
+OUT="$(cd "$WS" && bash "$TOOL" --release docs/u.md --prompt ph 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ ! -d "$(key_dir docs/u.md)" ] && pass "release: a committed path is released" \
+  || fail "release: a committed path is released (rc=$RC out=$OUT)"
+OUT="$(cd "$WS" && bash "$TOOL" --take docs/u.md --prompt ph 2>&1)"
+printf 'edit\n' >>"$WS/docs/u.md"
+OUT="$(cd "$WS" && bash "$TOOL" --release docs/u.md --prompt ph 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && pass "release: a modified path keeps its lock" || fail "release: a modified path keeps its lock (rc=$RC)"
+g -C "$WS" checkout -q -- docs/u.md
+OUT="$(cd "$WS" && bash "$TOOL" --release docs/u.md --prompt ph 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && pass "release: a discarded edit is released" || fail "release: a discarded edit is released (rc=$RC out=$OUT)"
+OUT="$(cd "$WS" && bash "$TOOL" --take product/m.ts --prompt ph 2>&1)"
+printf 'x\n' >"$WS/product/m.ts"
+OUT="$(cd "$WS" && bash "$TOOL" --release product/m.ts --prompt ph 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && [ -d "$(key_dir product/m.ts)" ] \
+  && pass "release: a dirty path inside a product is asked of the product and kept" \
+  || fail "release: a dirty path inside a product is asked of the product and kept (rc=$RC out=$OUT)"
+mkdir -p "$W/plain/.cursor/ledger"
+bash "$TOOL" --root "$W/plain" --take a.txt --prompt pi >/dev/null 2>&1
+OUT="$(GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" --root "$W/plain" --release a.txt --prompt pi 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && [ -n "$(ls "$W/plain/.cursor/ledger/locks")" ] \
+  && pass "release: outside git it cannot check, exit 2, the lock is kept" \
+  || fail "release: outside git it cannot check, exit 2, the lock is kept (rc=$RC out=$OUT)"
 
 g init -q "$W/bare-ws"
 OUT="$(cd "$W/bare-ws" && bash "$TOOL" --take src/z.ts --prompt pd 2>&1)"
