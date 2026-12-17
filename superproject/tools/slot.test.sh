@@ -25,8 +25,11 @@ export TOOL_STATE_DIR="$W/state"
 export SLOT_FREE_MEM_PCT=99
 export SLOT_FREE_MEM_PCT=90 # plenty of memory unless a test lowers it
 
-printf 'SLOTS=2\nMIN_FREE_MEM_PCT=30\nHEAVY_MIN_FREE_MEM_PCT=50\n' >"$W/slot.conf"
+printf 'SLOTS=2\n' >"$W/slot.conf"
 CONF="$W/slot.conf"
+# The memory floors live in usage.conf (NA-5); the cases below name this one with --usage.
+printf 'WRAP_UP_PCT=90\nMIN_FREE_MEM_PCT=30\nHEAVY_MIN_FREE_MEM_PCT=50\n' >"$W/usage.conf"
+USAGE="$W/usage.conf"
 
 run() {
   OUT="$(bash "$TOOL" "$@" 2>&1)"
@@ -155,18 +158,56 @@ run run --conf "$CONF" --wait 0 -- true
 rc_is "normal run refused while heavy runs: exit 3" 3
 wait
 
-# Memory gate.
-SLOT_FREE_MEM_PCT=10 run run --conf "$CONF" --wait 1 -- true
+# Memory gate, its floors read from usage.conf.
+SLOT_FREE_MEM_PCT=10 run run --conf "$CONF" --usage "$USAGE" --wait 1 -- true
 rc_is "low memory blocks a normal run: exit 3" 3
-SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --wait 1 -- true
+SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --usage "$USAGE" --wait 1 -- true
 rc_is "40 percent free passes the normal threshold" 0
-SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --heavy --wait 1 -- true
+SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --usage "$USAGE" --heavy --wait 1 -- true
 rc_is "40 percent free blocks heavy (needs 50): exit 3" 3
-SLOT_FREE_MEM_PCT=60 run run --conf "$CONF" --heavy --wait 1 -- true
+SLOT_FREE_MEM_PCT=60 run run --conf "$CONF" --usage "$USAGE" --heavy --wait 1 -- true
 rc_is "60 percent free passes heavy" 0
+printf 'MIN_FREE_MEM_PCT=95\n' >"$W/hi-usage.conf"
+run run --conf "$CONF" --usage "$W/hi-usage.conf" --wait 1 -- true
+rc_is "usage.conf floor is honoured: exit 3" 3
+contains "$OUT" "need 95%" && pass "the refusal names the usage.conf floor" \
+  || fail "the refusal names the usage.conf floor ($OUT)"
+run run --conf "$CONF" --usage "$W/missing-usage.conf" -- true
+rc_is "a named usage file that is missing: exit 2" 2
+printf 'MIN_FREE_MEM_PCT=lots\n' >"$W/bad-usage.conf"
+run run --conf "$CONF" --usage "$W/bad-usage.conf" -- true
+rc_is "non-numeric usage.conf floor: exit 2" 2
+# A usage.conf without the floor keys falls back to today's defaults (30 light, 50 heavy).
+printf 'WRAP_UP_PCT=90\n' >"$W/nokey-usage.conf"
+SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --usage "$W/nokey-usage.conf" --wait 1 -- true
+rc_is "key absent: light floor defaults to 30" 0
+SLOT_FREE_MEM_PCT=40 run run --conf "$CONF" --usage "$W/nokey-usage.conf" --heavy --wait 1 -- true
+rc_is "key absent: heavy floor defaults to 50" 3
+# No usage.conf beside the tool at all: the same defaults, and no error.
+mkdir "$W/bare"
+cp "$TOOL" "$HERE/workspace-root.sh" "$W/bare/"
+printf 'SLOTS=1\n' >"$W/bare/slot.conf"
+OUT="$(SLOT_FREE_MEM_PCT=40 bash "$W/bare/slot.sh" run --wait 1 -- true 2>&1)"
+RC=$?
+rc_is "file absent: light floor defaults to 30" 0
+OUT="$(SLOT_FREE_MEM_PCT=40 bash "$W/bare/slot.sh" run --heavy --wait 1 -- true 2>&1)"
+RC=$?
+rc_is "file absent: heavy floor defaults to 50" 3
+# The shipped slot.conf keeps only what is not a usage threshold.
+if grep -qE '^[[:space:]]*(HEAVY_)?MIN_FREE_MEM_PCT[[:space:]]*=' "$HERE/slot.conf"; then
+  fail "the shipped slot.conf sets no memory floor"
+else pass "the shipped slot.conf sets no memory floor"; fi
+# Backward compatible: an old slot.conf that still sets a floor wins over usage.conf, with a warning
+# that names the move, so an upgrade never lowers a floor a project raised.
 printf 'SLOTS=1\nMIN_FREE_MEM_PCT=95\n' >"$W/hi.conf"
-run run --conf "$W/hi.conf" --wait 1 -- true
-rc_is "conf threshold is honoured: exit 3" 3
+run run --conf "$W/hi.conf" --usage "$USAGE" --wait 1 -- true
+rc_is "an old slot.conf floor still wins: exit 3" 3
+contains "$OUT" "MIN_FREE_MEM_PCT" && contains "$OUT" "usage.conf" \
+  && pass "an old slot.conf floor warns to move it to usage.conf" \
+  || fail "an old slot.conf floor warns to move it to usage.conf ($OUT)"
+run run --conf "$CONF" --usage "$USAGE" --wait 1 -- true
+contains "$OUT" "warning" && fail "no warning when slot.conf sets no floor ($OUT)" \
+  || pass "no warning when slot.conf sets no floor"
 printf 'SLOTS=abc\n' >"$W/bad.conf"
 run run --conf "$W/bad.conf" -- true
 rc_is "non-numeric conf value: exit 2" 2
