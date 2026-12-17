@@ -45,8 +45,17 @@ esac
 
 git rev-parse --show-toplevel >/dev/null 2>&1 || die_usage "not in a git repository"
 
-# The main checkout is the first entry of the worktree list.
-MAIN="$(git worktree list --porcelain | awk '/^worktree /{ sub(/^worktree /, ""); print; exit }')"
+# The main checkout, from the git common directory: <main>/.git for an ordinary repository, and
+# for a submodule <root>/.git/modules/<name>, whose core.worktree names the product's checkout. The
+# first entry of `git worktree list` is that directory itself inside a submodule, not a checkout.
+COMMON="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" \
+  || die_usage "cannot read the git directory"
+WT="$(git --git-dir="$COMMON" config core.worktree 2>/dev/null)"
+if [ -n "$WT" ]; then
+  MAIN="$(cd "$COMMON" && cd "$WT" 2>/dev/null && pwd -P)"
+else
+  case "$COMMON" in */.git) MAIN="${COMMON%/.git}" ;; *) MAIN="" ;; esac
+fi
 [ -n "$MAIN" ] || die_usage "cannot find the main checkout"
 
 if [ "$CMD" = "list" ]; then
