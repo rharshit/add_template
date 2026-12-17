@@ -14,7 +14,8 @@
 #                immediately before pushing the root, because a root pointing at a commit that
 #                exists on no remote breaks every fresh clone
 #
-# Exit status (the checker contract): 0 verified, 1 a finding, 2 could not check.
+# Exit status (the checker contract): 0 verified, 1 a finding, 2 could not check (also when no
+# gitlink is recorded: nothing was compared).
 # The verdict is printed last.
 
 set -uo pipefail
@@ -26,7 +27,7 @@ for a in "$@"; do
     --index) MODE="index" ;;
     --published) PUBLISHED=1 ;;
     -h | --help)
-      sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,/^# The verdict is printed last/p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -49,9 +50,10 @@ else
   LINKS="$(git ls-tree -r HEAD 2>/dev/null | awk '$1 == "160000" { print $3, $4 }')"
 fi
 
+# Nothing to compare is not a pass: a checker that looked at nothing cannot say "verified".
 if [ -z "$LINKS" ]; then
-  printf 'no gitlinks recorded (%s)\nVERDICT: verified\n' "$MODE"
-  exit 0
+  printf 'no gitlinks recorded (%s)\nVERDICT: could not check\n' "$MODE"
+  exit 2
 fi
 
 STATUS=0

@@ -14,8 +14,9 @@
 #   --write  regenerate every wrapper and remove stale generated ones; a hand-written file (no
 #            marker) is never touched
 #
-# Exit status: 0 verified, 1 drift found (--check), 2 could not check (a brief without its
-# header lines, bad usage, not a git repository). The verdict is printed last.
+# Exit status: 0 verified, 1 drift found (--check), 2 could not check (no briefs and no wrappers
+# to compare, a brief without its header lines, bad usage, not a git repository). The verdict is
+# printed last.
 
 set -uo pipefail
 
@@ -53,7 +54,12 @@ if [ -d "$SRC" ]; then
   BRIEFS="$(find "$SRC" -maxdepth 1 -type f -name '*.md' ! -name README.md ! -name models.md | sort)"
 fi
 if [ -z "$BRIEFS" ] && [ ! -d "$OUT_DIR" ]; then
-  printf 'no agent briefs in %s\nVERDICT: verified\n' "$SRC"
+  # --check looked at nothing, so it cannot say "verified"; --write has nothing to write.
+  if [ "$MODE" = check ]; then
+    printf 'no agent briefs in %s\nVERDICT: could not check\n' "$SRC"
+    exit 2
+  fi
+  printf 'no agent briefs in %s; nothing written\n' "$SRC"
   exit 0
 fi
 

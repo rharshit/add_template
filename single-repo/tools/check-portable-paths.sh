@@ -16,9 +16,9 @@
 #   A line containing the marker  portable-paths: allow  is exempt.
 #   Findings print as  file:line: <line>.
 #
-# Exit codes: 0 verified (also when no default file exists), 1 a finding,
-#             2 bad usage, a file argument that does not exist, or no file arguments outside a git
-#             repository.
+# Exit codes: 0 verified, 1 a finding, 2 could not check: no default file exists (nothing was
+#             scanned), bad usage, a file argument that does not exist, or no file arguments
+#             outside a git repository.
 # The last line is VERDICT: verified | finding | could not check.
 
 set -uo pipefail
@@ -73,8 +73,8 @@ if [ "${#FILES[@]}" -eq 0 ]; then
   done
   if [ "${#FILES[@]}" -eq 0 ]; then
     echo "no executed config found"
-    echo "VERDICT: verified"
-    exit 0
+    echo "VERDICT: could not check"
+    exit 2
   fi
 else
   for f in "${FILES[@]}"; do
