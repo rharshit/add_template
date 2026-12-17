@@ -11,6 +11,13 @@ Present when the project was applied with the **spec** profile. The specificatio
 capability, each rule - so that two implementations (a client and a server, two platforms, a
 rewrite) can be checked against one statement of behaviour.
 
+## When the spec changes
+
+A change needs a spec update when a user could notice it: a screen, field or control added,
+removed or moved; a capability gained or lost; a rule, a limit or a permission changed; a message
+a user reads; and every state a screen can be in - **loading, empty, error, offline and stale** -
+not only the state with data in it.
+
 ## Rules
 
 1. **The spec is canonical for behaviour, never for structure.** It says what happens; the code
@@ -27,10 +34,12 @@ rewrite) can be checked against one statement of behaviour.
    [`docs/spec/registry.md`](../../docs/spec/registry.md); an id is never reused or renumbered, and a
    removed entry keeps its registry row marked `removed`.
 7. **Bindings are checked.** Each entry ends with a `## Bindings` table naming the client path, the
-   server path and the test that proves it. A binding to a path that does not exist fails the
-   commit or CI check that reads the table.
+   server path and the test that proves it. A `-` in a binding is an honest "not implemented yet",
+   never a blank. A reviewer checks that every named path exists, and a project that adds a
+   bindings checker runs it from the gate.
 8. **Status is earned**: `draft` (written), `agreed` (reviewed and accepted by the owner),
-   `implemented` (every binding exists and its test passes). Nothing skips a step.
+   `implemented` (every binding exists and its test passes). Nothing skips a step, and **nothing
+   is built against a draft**: a builder starts from an `agreed` entry.
 9. **A breaking behaviour change** bumps the spec's contract version
    ([`docs/spec/README.md`](../../docs/spec/README.md), "Versioning") and ships expand, then
    migrate, then contract, like any contract change.
@@ -51,6 +60,8 @@ rewrite) can be checked against one statement of behaviour.
 
 - [ ] The spec entry, both sides of the code, and their tests changed in one change set
 - [ ] The entry was copied from a template and keeps every section (`None.` where empty)
-- [ ] Its id is in the registry; its bindings name existing paths and a passing test
+- [ ] Its id is in the registry; its bindings name existing paths and a passing test, or `-` where not implemented
+- [ ] The loading, empty, error, offline and stale states are specified where the screen has them
+- [ ] The work was built against an `agreed` entry, never a draft
 - [ ] Each criterion states its sufficient condition and observable
 - [ ] Status reflects what is true (`draft`, `agreed`, `implemented`)
