@@ -1,7 +1,8 @@
 # Agent briefs
 
 Harness-neutral role briefs for the steps in rule 07: plan, build, fix the gate, review, sync
-docs, verify and explore. Each brief is a short, self-contained instruction set for one role.
+docs, verify, integrate and explore. Each brief is a short, self-contained instruction set for one
+role.
 
 | Brief | Kind | Tools | Use for |
 |-------|------|-------|---------|
@@ -15,6 +16,7 @@ docs, verify and explore. Each brief is a short, self-contained instruction set 
 | [doc-sync](doc-sync.md) | builder | edit | Docs a phase invalidated, in the same change set |
 | [commit-reviewer](commit-reviewer.md) | reviewer | read-only | One task per commit, matching paths, clean messages |
 | [verifier](verifier.md) | verifier | read-only | Running the merged sha and reporting the mode actually achieved |
+| [integrator](integrator.md) | integrator | read-only | Building and proving a batch's merge on a throwaway branch; the owning session moves the target |
 | [explorer](explorer.md) | explorer | read-only | Optional read-only orientation in unfamiliar code |
 
 ## How briefs are used

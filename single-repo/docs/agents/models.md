@@ -21,4 +21,5 @@ the `Model` column.
 | doc-sync | inherit | default | small: keeps named documents in step with a diff |
 | commit-reviewer | inherit | default | small: one task per commit, paths match the task |
 | verifier | inherit | default | medium: runs scenarios and reports what it saw |
+| integrator | inherit | default | large: a wrong merge or a missed red reaches the shared branch |
 | explorer | inherit | default | small: read-only orientation |

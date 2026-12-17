@@ -241,7 +241,7 @@ Install them per clone, and **per submodule** - git hooks are not inherited:
 
 [`docs/agents/`](single-repo/docs/agents/README.md) holds one **harness-neutral brief** per role -
 planner, tdd-builder, gate-fixer, code-reviewer, test-reviewer, error-handling-reviewer,
-security-reviewer, doc-sync, commit-reviewer, verifier, and an optional explorer - and the stack
+security-reviewer, doc-sync, commit-reviewer, verifier, integrator, and an optional explorer - and the stack
 **packs** (java, go, typescript, react, rust, python, postgres, interface, spec, publish) the
 generic reviewer and gate-fixer read when a project names them in `CODE_STYLE.md`. Rule 07 names
 the brief for each step. `tools/gen-agents.sh --write` generates each harness's wrapper files
