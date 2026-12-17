@@ -144,6 +144,38 @@ for round in 1 2 3; do
 done
 [ "$WINS" -eq 3 ] && pass "race: exactly one concurrent take wins (3 rounds)" || fail "race: exactly one winner ($WINS/3)"
 
+# --- the workspace root: no --root, from a linked worktree and from a product submodule ---
+# Every checkout of one workspace must meet in one ledger, at the primary checkout (NT-1).
+g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
+WS="$W/ws"
+g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
+g init -q "$WS" && g -C "$WS" commit -q --allow-empty -m root
+g -C "$WS" submodule add -q "$W/product-origin" product >/dev/null 2>&1 && g -C "$WS" commit -q -m sub
+g -C "$WS" worktree add -q -b seat/a "$W/ws-seat" >/dev/null 2>&1
+mkdir -p "$WS/.cursor/ledger"
+key_dir() { printf '%s/.cursor/ledger/locks/file-%s' "$WS" "$(printf '%s' "$1" | sha | cut -c1-16)"; }
+OUT="$(cd "$W/ws-seat" && bash "$TOOL" --take src/x.ts --prompt pa 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ -d "$(key_dir src/x.ts)" ] && pass "worktree: the lock lands in the primary's ledger" \
+  || fail "worktree: the lock lands in the primary's ledger (rc=$RC out=$OUT)"
+[ ! -e "$W/ws-seat/.cursor/ledger" ] && pass "worktree: no private ledger grows in the worktree" \
+  || fail "worktree: no private ledger grows in the worktree"
+OUT="$(cd "$WS" && bash "$TOOL" --take src/x.ts --prompt pb 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && contains "$OUT" "pa" && pass "primary: the worktree's lock is seen as held" \
+  || fail "primary: the worktree's lock is seen as held (rc=$RC out=$OUT)"
+OUT="$(cd "$WS/product" && bash "$TOOL" --take product/src/y.ts --prompt pc 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ -d "$(key_dir product/src/y.ts)" ] && pass "product: the lock lands in the workspace's ledger" \
+  || fail "product: the lock lands in the workspace's ledger (rc=$RC out=$OUT)"
+[ ! -e "$WS/product/.cursor/ledger" ] && pass "product: no private ledger grows in the product" \
+  || fail "product: no private ledger grows in the product"
+g init -q "$W/bare-ws"
+OUT="$(cd "$W/bare-ws" && bash "$TOOL" --take src/z.ts --prompt pd 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && [ ! -e "$W/bare-ws/.cursor" ] && pass "no ledger at the root: exit 2, nothing created" \
+  || fail "no ledger at the root: exit 2, nothing created (rc=$RC out=$OUT)"
+
 # --- usage errors ---
 run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
