@@ -87,8 +87,12 @@ for them **this file is the enforcement**.
 8. **Ask before non-obvious design decisions**, and always before creating a new top-level
    directory or making a structural shift.
 9. **Evidence before completion claims.** Never assert that tests pass, the build works, or a bug
-   is fixed without having run the verification and read its output in this session.
+   is fixed without having run the verification and read its output in this session. Read the
+   artefact - the commit in `git log`, the test totals, the file on disk - never the exit path.
 10. **Never weaken a test, disable a check, or add a suppression** to make a failure go away.
+    **Statically typed, linted and gated** (rule 17): after every change, run the gate in order -
+    format check, lint, type check, tests - and read it; fix a finding the moment it appears; never
+    bypass a hook with `--no-verify`.
 11. **Never commit a secret.** Configuration comes from the environment;
     [`.env.example`](.env.example) is updated in the same change set as any new variable.
 12. **Design so races and deadlocks cannot occur.** If a risk looks unavoidable, stop, warn the
