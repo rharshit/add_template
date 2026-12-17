@@ -55,7 +55,7 @@ fresh() {
   # The checker stub's verdict is set per case through STUB_SYNC_RC.
   sed -i.bak 's/^exit 0$/exit "${STUB_SYNC_RC:-0}"/' "$R/tools/check-variant-sync.sh"
   rm -f "$R/tools/check-variant-sync.sh.bak"
-  for t in apply hooks command_guard prompt_guard ledger_locks variant_sync; do
+  for t in apply hooks command_guard prompt_guard ledger_locks variant_sync workflow_examples; do
     stub "tools/tests/test_$t.sh"
   done
   stub .githooks/commit-msg
@@ -74,6 +74,8 @@ fresh() {
     printf 'x\n' >"$R/$v/.cursor/rules/02-ledger-tracking.mdc"
     printf 'x\n' >"$R/$v/.cursor/rules/09-multi-session-work.mdc"
     printf 'x\n' >"$R/$v/.cursor/rules/03-doc-style.mdc"
+    mkdir -p "$R/$v/.github/workflows"
+    printf 'x\n' >"$R/$v/.github/workflows/ci.yml.example"
   done
   stub apply.sh
   printf 'core: x\n' >"$R/profiles.manifest"
@@ -170,6 +172,11 @@ fresh
 touch_and_stage single-repo/.cursor/rules/03-doc-style.mdc
 run_hook
 expect_ran "a rule no test reads runs the sync check only" "$SYNC"
+
+fresh
+touch_and_stage superproject/.github/workflows/ci.yml.example
+run_hook
+expect_ran "a workflow example runs test_workflow_examples" "$SYNC tools/tests/test_workflow_examples.sh"
 
 fresh
 touch_and_stage "$SYNC"
