@@ -26,7 +26,7 @@
 # Exit status (the checker contract): 0 every step that ran passed, 1 a step failed, 2 could not
 # run (bad usage, not a git repository), 3 incomplete - no step failed, but one was skipped for a
 # missing tool. A finding outranks incomplete. The verdict is printed last; the pre-commit hook
-# warns on 3 and CI fails on it.
+# refuses on 3 and CI fails on it.
 
 set -uo pipefail
 
@@ -38,7 +38,7 @@ for a in "$@"; do
     --full) LEVEL=full ;;
     --staged) STAGED=1 ;;
     -h | --help)
-      sed -n '2,/^# warns on 3/p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,/^# refuses on 3/p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)

@@ -13,11 +13,12 @@ Every checker follows one contract, so a script, a hook or CI can read any of th
 | `0` | verified - the property holds |
 | `1` | a finding - the property does not hold; the lines above the verdict say where |
 | `2` | could not check - bad usage, missing input, not a git repository, or nothing to check |
-| `3` | incomplete - nothing failed, but a step was skipped for a missing tool (`gate.sh`, `check-gate.sh`) |
+| `3` | incomplete: refused by the hook, failed by CI - nothing failed, but a step was skipped for a missing tool (`gate.sh`, `check-gate.sh`) |
 
 The last line printed is the verdict: `VERDICT: verified`, `VERDICT: finding`,
 `VERDICT: could not check` or `VERDICT: incomplete`. A checker that looked at nothing says
-`could not check`, never `verified`. The pre-commit hook warns on 3; CI fails on it. A tool that acts (takes a lock, runs a command) documents its own
+`could not check`, never `verified`. The pre-commit hook warns on 2 and refuses on 3; CI fails on
+both. A tool that acts (takes a lock, runs a command) documents its own
 exit codes in its header. `-h` prints the usage of any tool.
 
 ## Index
