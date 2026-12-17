@@ -333,11 +333,12 @@ slows, then something is killed.
   measured to need most of the memory.
 - **A brief handed to another worker carries the literal command**, slot included, so the limit
   is not lost in translation.
-- **Usage thresholds live in one file**, `tools/usage.conf` (multi-session profile): when to stop
-  starting new tasks, when to stop at once, the rollcall cadence, the batch size. A rule or a brief
-  names the key, never a copy of its number.
-- **Thresholds are parameters, not prose**: memory floors, slot counts and usage limits live in
-  one configuration file the tools read, so changing one is an edit, not a hunt.
+- **Thresholds are parameters, not prose**, each in one configuration file the tools read, so
+  changing one is an edit, not a hunt. Two files hold them (multi-session profile):
+  `tools/slot.conf` holds the machine's limits - the slot count and the free-memory floors -
+  that `tools/slot.sh` enforces; `tools/usage.conf` holds the session's usage thresholds - when to
+  stop starting new tasks, when to stop at once, the rollcall cadence, the batch size. A rule or a
+  brief names the key, never a copy of its number.
 
 ## Escalation - when a race looks unavoidable
 
