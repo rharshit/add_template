@@ -26,12 +26,22 @@
 #
 # DETECTS + INSTRUCTS only; it never creates or mutates the ledger itself (an unpopulated stub would
 # make the next prompt mis-detect state). Fast, read-only, no dependencies beyond coreutils and a
-# shell. Resolves the ledger root from its own location so it works regardless of cwd or environment.
-# Always exits 0: a hook failure must never block a prompt.
+# shell. Resolves the ledger at the WORKSPACE root (tools/workspace-root.sh, from its own location,
+# so it works regardless of cwd): a linked worktree, a product submodule and a product's worktree all
+# share the one ledger at the primary checkout, and the directive names that path whenever it is not
+# this checkout. Without git or the resolver it falls back to its own checkout (a product cloned
+# alone is its own root). Always exits 0: a hook failure must never block a prompt.
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+HERE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+ROOT="$HERE_ROOT"
+if [ -f "$HERE_ROOT/tools/workspace-root.sh" ]; then
+  # shellcheck source=/dev/null
+  if . "$HERE_ROOT/tools/workspace-root.sh" 2>/dev/null; then
+    ROOT="$(workspace_root "$HERE_ROOT" 2>/dev/null)" || ROOT="$HERE_ROOT"
+  fi
+fi
 LEDGER_DIR="$ROOT/.cursor/ledger"
 PROMPTS_FILE="$LEDGER_DIR/prompts.md"
 MULTI=0
@@ -59,6 +69,12 @@ fi
 # Part 1 - LEDGER directive
 # ===========================================================================================
 printf '=== MANDATORY: PER-PROMPT LEDGER RULE (enforced by the UserPromptSubmit hook) ===\n'
+if [ "$ROOT" != "$HERE_ROOT" ]; then
+  printf 'Ledger root: %s/.cursor/ledger - the workspace primary checkout. This checkout shares it:
+' "$ROOT"
+  printf 'every .cursor/ledger/ path below means that folder, never one inside this checkout.
+'
+fi
 
 # A session that already owns a ledger: one line.
 owned=""
