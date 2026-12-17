@@ -148,13 +148,14 @@ Any change to a persisted schema or stored data:
 5. **Never assumes an empty or small table.** A migration that locks a large table is an outage;
    batch it. **Bound its wait for a lock** (the database's lock-timeout setting), so a migration
    queued behind a long transaction fails fast instead of blocking every query queued behind it.
-   **Build an index concurrently, and outside the migration's transaction**, where the database
-   supports it - a concurrent build cannot run inside a transaction, and a plain one blocks writes
-   for its whole duration. **First check the migration tool's own lock:** a tool that holds its
-   lock inside an open transaction (Flyway on PostgreSQL does, by default) makes a concurrent build
-   wait on that transaction until its bound passes. Prove the shape with an integration test before
-   the first such migration ships; where the tool cannot release it, build indexes in the
-   migration's transaction after the lock bound, and batch or schedule a table too large for that.
+   **Index work runs in the migration's transaction, after the same lock bound, by default** -
+   building and dropping alike, like any other DDL. A table large enough that a plain build blocks
+   writes too long is batched or scheduled. **A concurrent build or drop is the exception**, allowed
+   only where an integration test on the real migration path proves the tool runs that migration
+   outside any transaction and holds no lock in an open one; a fresh database does not prove it. A
+   concurrent build cannot run in a transaction, and it waits on any transaction the tool keeps
+   open until its lock bound passes: Flyway on PostgreSQL at its default holds its lock that way,
+   and is the measured case that fails. Record the proof and the choice in `docs/decisions.md`.
 6. **Has a verified backup** before anything destructive, and a tested restore path.
 
 ## Deprecation
@@ -175,7 +176,7 @@ Never remove a public capability without a deprecation cycle:
 - [ ] Every item in the Definition of Done is satisfied
 - [ ] `CHANGELOG.md` updated under `## [Unreleased]`, written for the user
 - [ ] Version impact classified as MAJOR, MINOR, or PATCH
-- [ ] Any migration takes a reserved version number, bounds its lock wait, builds indexes concurrently outside its transaction, and is versioned, forward-only, independently deployable, and batched for size; its reverse is tested (or the irreversibility stated and confirmed), with a verified backup and a tested restore path before anything destructive
+- [ ] Any migration takes a reserved version number, bounds its lock wait, runs index work in its transaction (concurrently only where an integration test proves the tool's lock path), and is versioned, forward-only, independently deployable, and batched for size; its reverse is tested (or the irreversibility stated and confirmed), with a verified backup and a tested restore path before anything destructive
 - [ ] Rollback is possible, or the irreversibility was raised explicitly
 - [ ] Any new feature flag is typed, default-safe, tested in both states, and tracked for removal
 - [ ] Release tags and artifacts are signed with recorded build provenance where the ecosystem supports it

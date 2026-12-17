@@ -32,8 +32,11 @@ Run these against a disposable or read-only copy only. The project's real comman
 - Query built by string concatenation or interpolation: use bind parameters (rule 14).
 - Foreign key with no index on the referencing column: index every foreign key, no exceptions.
 - Migration that takes a long lock: no `lock_timeout` and `statement_timeout` set at its start.
-- `CREATE INDEX` on a live table without `CONCURRENTLY`, or `CONCURRENTLY` inside a transaction
-  block (it must run outside one).
+- Index built or dropped in a migration with no `lock_timeout` set before it, or on a table too
+  large for a plain build with no batching or scheduled window (rule 16).
+- `CREATE INDEX CONCURRENTLY` or `DROP INDEX CONCURRENTLY` in a migration with no integration test
+  proving the tool runs it outside any transaction and holds no lock in an open one (rule 16;
+  Flyway on PostgreSQL at its default fails this), or `CONCURRENTLY` inside a transaction block.
 - Migration that drops or rewrites a column in the same release that still reads it: expand,
   migrate, contract (rule 16).
 - Application connects as the owner or a superuser; `GRANT ALL` to an application role; the public
