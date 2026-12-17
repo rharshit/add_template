@@ -47,6 +47,7 @@ touches() {
       add tools/tests/test_ledger_locks.sh
       ;;
     tools/check-variant-sync.sh) add tools/tests/test_variant_sync.sh ;;
+    */.github/workflows/*) add tools/tests/test_workflow_examples.sh ;;
   esac
 }
 
