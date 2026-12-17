@@ -74,13 +74,42 @@ run
 contains "$OUT" "FAIL lint" && pass "failing step: named" || fail "failing step: named ($OUT)"
 grep -q 'ran types' "$W/log" && pass "failing step: later steps still run" || fail "failing step: later steps still run"
 
-# A step whose command is not installed is skipped and reported, never passed silently.
+# A step whose command is not installed is skipped and reported, never passed: the gate is
+# incomplete, exit 3, so a runner with no toolchain cannot read as green (NT-8, NQ-4).
 repo "format: no-such-tool-xyz --check
 lint: okcmd lint"
 run
-[ "$RC" -eq 0 ] && pass "missing toolchain: not a failure" || fail "missing toolchain: not a failure (rc=$RC)"
+[ "$RC" -eq 3 ] && pass "missing toolchain: incomplete, exit 3" || fail "missing toolchain: incomplete, exit 3 (rc=$RC)"
+contains "$OUT" "VERDICT: incomplete" && pass "missing toolchain: verdict incomplete" \
+  || fail "missing toolchain: verdict incomplete ($OUT)"
 contains "$OUT" "SKIPPED format (no-such-tool-xyz not installed)" && pass "missing toolchain: reported" || fail "missing toolchain: reported ($OUT)"
 contains "$OUT" "SKIPPED types (not configured)" && pass "unconfigured step: reported" || fail "unconfigured step: reported"
+
+# A step that is not configured is a reported skip, not a missing tool: the gate can still pass.
+repo "lint: okcmd lint"
+run
+[ "$RC" -eq 0 ] && contains "$OUT" "VERDICT: verified" && pass "unconfigured steps only: verified, exit 0" \
+  || fail "unconfigured steps only: verified, exit 0 (rc=$RC out=$OUT)"
+
+# A finding outranks an incomplete run.
+repo "format: no-such-tool-xyz --check
+lint: badcmd lint"
+run
+[ "$RC" -eq 1 ] && contains "$OUT" "VERDICT: finding" && pass "finding and a skip: exit 1" \
+  || fail "finding and a skip: exit 1 (rc=$RC out=$OUT)"
+
+# The shell step's own linters count too: tracked scripts, shellcheck and shfmt absent -> exit 3.
+mkdir -p "$W/min"
+for t in git bash sh sed grep head cat tr dirname; do
+  p="$(command -v "$t" 2>/dev/null)" && ln -sf "$p" "$W/min/$t"
+done
+repo "lint: okcmd lint"
+printf '#!/usr/bin/env bash\necho ok\n' >"$W/r/tools/fine.sh"
+git -C "$W/r" add tools/fine.sh
+OUT="$(cd "$W/r" && PATH="$W/bin:$W/min" bash tools/gate.sh 2>&1)"
+RC=$?
+[ "$RC" -eq 3 ] && contains "$OUT" "SKIPPED shell: shellcheck (not installed)" \
+  && pass "shell linters absent: incomplete, exit 3" || fail "shell linters absent: incomplete, exit 3 (rc=$RC out=$OUT)"
 
 # The repository's own shell scripts are syntax-checked.
 repo "lint: okcmd lint"
