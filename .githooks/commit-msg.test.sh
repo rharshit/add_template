@@ -94,9 +94,37 @@ case "$ERR" in
   *) fail "refusal names the attribution rule (err=$ERR)" ;;
 esac
 
-# Comment lines and the diff git appends under --verbose are not part of the message.
-expect ok "verbose diff ignored" \
-  "$(printf 'feat: add x\n# Co-Authored-By: commented out\ndiff --git a/x b/x\nGenerated with y')"
+# git commit --verbose appends a scissors line and the diff; only what is above it is the message.
+SCISSORS='# ------------------------ >8 ------------------------'
+expect ok "verbose: everything below git's scissors line is ignored" \
+  "$(printf 'feat: add x\n\n# Please enter the commit message for your changes.\n%s\n# Do not modify or remove the line above.\ndiff --git a/x b/x\n+Co-Authored-By: y <y@example.com>\n+Generated with z\n' "$SCISSORS")"
+
+# Review of Phase 0 (each reproduced through a real git commit).
+# A body line starting "diff --git " is not git's cut, so a trailer after it is still refused.
+expect refused "a diff --git line in the body does not hide a trailer" \
+  "$(printf 'fix: x\n\ndiff --git a/x b/x\n\nCo-Authored-By: Bot <b@example.com>')"
+# A trailer early in a large body is found: no early-exit pipe under pipefail (SIGPIPE).
+BIG="$(
+  printf 'fix: x\n\nCo-Authored-By: Bot <b@example.com>\n'
+  for _ in $(seq 1 4000); do printf '%s\n' 'filler line of fifty characters, repeated many times'; done
+)"
+expect refused "a trailer early in a 200 KB body is refused" "$BIG"
+# -m, -F and --cleanup=verbatim keep '#' lines in history, so attribution is read before they go.
+expect refused "a commented co-author trailer is refused" "$(printf 'fix: x\n\n# Co-Authored-By: Bot <b@example.com>')"
+expect refused "a commented generated-with line is refused" "$(printf 'fix: x\n\n# Generated with a tool')"
+expect ok "a comment line naming the agent tool is stripped before the name check" \
+  "$(printf 'fix: x\n\n# the claude hook ran')"
+expect refused "generated and with apart by two spaces refused" "$(printf 'docs: a thing\n\nGenerated  with a tool')"
+expect refused "generated and with apart by a tab refused" "$(printf 'docs: a thing\n\nGenerated\twith a tool')"
+expect ok "reapply subject exempt" "$(printf 'Reapply "feat: add a hook"\n\nThis reverts commit 0123456789abcdef.')"
+expect ok "amend! subject exempt" "amend! feat: add a hook"
+expect refused "a co-author trailer on a reapply refused" \
+  "$(printf 'Reapply "feat: x"\n\nCo-Authored-By: Bot <b@example.com>')"
+expect refused "a CRLF message still has its trailing period found" "$(printf 'feat: add a hook.\r\n')"
+expect ok "a 90-character subject of multibyte characters is accepted" \
+  "feat: $(printf '\303\251%.0s' $(seq 1 84))"
+expect refused "a 91-character subject of multibyte characters is refused" \
+  "feat: $(printf '\303\251%.0s' $(seq 1 85))"
 
 printf '\n%s failure(s)\n' "$FAILS"
 [ "$FAILS" -eq 0 ]
