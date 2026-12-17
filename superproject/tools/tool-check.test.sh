@@ -99,6 +99,19 @@ DEF_OUT="$(bash "$TOOL" 2>&1)"
 DEF_RC=$?
 case "$DEF_RC" in 0 | 1) pass "default conf is readable (rc=$DEF_RC)" ;; *) fail "default conf readable (rc=$DEF_RC out=$DEF_OUT)" ;; esac
 
+# --- the shipped conf is the one dependency list, and python3 is mandatory in it: the command
+#     guard and the settings checker run through python3 wherever .claude/ ships
+CONF_FILE="$HERE/tool-check.conf"
+grep -Eq '^mandatory[[:space:]]+python3([[:space:]|]|$)' "$CONF_FILE" \
+  && pass "python3 is mandatory in the shipped conf" \
+  || fail "python3 is mandatory in the shipped conf"
+grep -Eq '^optional[[:space:]]+python3([[:space:]|]|$)' "$CONF_FILE" \
+  && fail "python3 is listed only once, as mandatory" \
+  || pass "python3 is listed only once, as mandatory"
+grep -q '^#.*the one list of the tools this project needs' "$CONF_FILE" \
+  && pass "the conf names itself the one dependency list" \
+  || fail "the conf names itself the one dependency list"
+
 # --- error paths
 run --conf "$W/nonexistent.conf"
 [ "$RC" -eq 2 ] && pass "missing conf: exit 2" || fail "missing conf: exit 2 (rc=$RC)"
