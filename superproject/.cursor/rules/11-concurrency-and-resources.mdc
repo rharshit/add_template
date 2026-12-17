@@ -333,6 +333,9 @@ slows, then something is killed.
   measured to need most of the memory.
 - **A brief handed to another worker carries the literal command**, slot included, so the limit
   is not lost in translation.
+- **Usage thresholds live in one file**, `tools/usage.conf` (multi-session profile): when to stop
+  starting new tasks, when to stop at once, the rollcall cadence, the batch size. A rule or a brief
+  names the key, never a copy of its number.
 - **Thresholds are parameters, not prose**: memory floors, slot counts and usage limits live in
   one configuration file the tools read, so changing one is an edit, not a hunt.
 
