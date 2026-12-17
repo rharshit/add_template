@@ -71,7 +71,13 @@ constant lives as a **named token in one module**.
 - **One primitive base per product.** Interactive primitives (buttons, dialogs, menus, inputs) come
   from **one** component base, pinned in the manifest and recorded in `DESIGN.md`, and a test
   fails if a second base is imported. Two bases mean two focus models, two keyboard models and two
-  sets of accessibility bugs. Changing the base is an ADR.
+  sets of accessibility bugs. Changing the base is an ADR. The base is reached through **one**
+  package, never a second per-primitive package beside it, and a component generator never
+  rewrites the token stylesheet.
+- **A design-language change is approved first, then applied everywhere it reaches.** A new
+  visual language (a palette, a radius scale, a type scale) is agreed before any component moves,
+  then applied to every component it touches in the same phase. Half-applied, it is two design
+  languages, and the product looks broken in exactly the places the change missed.
 
 ## Boundary with layout
 
