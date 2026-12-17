@@ -57,6 +57,13 @@ unawaited promise, a shadowed variable, an unsafe call).
 3. **Enable the rule families that find defects**, not only style: unhandled errors and
    unawaited asynchronous calls, unchecked indexing, unsafe casts, and the language's security
    rules ([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
+4. **The configuration is a committed file**, not a set of invocation flags: one config at the
+   project root, applying to source and tests alike, so the hook, the gate and every machine lint
+   identically.
+5. **Start at the ecosystem's recommended set and only go up.** A project adds rules on top of the
+   set the tool ships; removing one from it is a §1 decision recorded in `CODE_STYLE.md`.
+6. **The formatter is separate and also runs.** The formatter settles layout; the linter finds
+   defects and is configured to defer to the formatter rather than fight it.
 
 ## The verification gate
 
@@ -71,7 +78,8 @@ One gate, run identically **in the pre-commit hook, locally, and in CI**, in thi
 `tools/gate.sh` runs it; `CODE_STYLE.md` names each step's command. Read the output of each step.
 **A missing toolchain is skipped and reported**, never treated as a pass - the gate prints which
 steps it could not run. **A gate failure the change caused is fixed in the same task**, never
-recorded in `issues.md` and deferred. Do not hand-run a checker right before a commit whose hook
+recorded in `issues.md` and deferred. A **pre-existing** failure the change did not cause is the
+one exception: record it in `issues.md`, and say so plainly rather than claiming green. Do not hand-run a checker right before a commit whose hook
 runs it - that is the same check twice.
 
 **Never bypass the gate with `--no-verify`** ([`06-git-and-version-control.mdc`](06-git-and-version-control.mdc));
