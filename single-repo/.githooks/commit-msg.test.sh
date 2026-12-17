@@ -40,6 +40,15 @@ expect refused "co-author trailer refused" "$(printf 'fix: a thing\n\nCo-Authore
 expect refused "generated-with line refused" "$(printf 'fix: a thing\n\nGenerated with a tool')"
 expect ok "prose about attribution accepted" "$(printf 'docs: explain the policy\n\nThe body may discuss attribution trailers.')"
 expect ok "merge subject exempt" "Merge branch 'x'"
+expect ok "revert subject exempt" "$(printf 'Revert "fix: a thing"\n\nThis reverts commit 0123456789abcdef.')"
+# Attribution is refused on every subject: the format exemption never carries it through (NT-5).
+expect refused "co-author trailer on a merge refused" \
+  "$(printf "Merge branch 'x'\n\nCo-Authored-By: Someone <x@example.com>")"
+expect refused "co-author trailer on a revert refused" \
+  "$(printf 'Revert "fix: a thing"\n\nCo-Authored-By: Someone <x@example.com>')"
+expect refused "generated-with line on a fixup refused" "$(printf 'fixup! fix: a thing\n\nGenerated with a tool')"
+expect refused "spaced co-author trailer refused" "$(printf 'fix: a thing\n\nCo-Authored-By : Someone <x@example.com>')"
+expect refused "generated-with link refused" "$(printf 'fix: a thing\n\nGenerated with[a tool](https://example.com)')"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
