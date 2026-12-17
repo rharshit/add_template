@@ -71,7 +71,9 @@ way until it is fixed. When a change fixes an issue, do **not** remove the entry
 - **Confirm removal once, at the end of the run** - never per fix. After all the work is done,
   review every `fixed` entry here (and every completed task in `TODO.md`, §12) and **ask the user
   which to remove**. Remove only the ones the user confirms, in that same change; leave the rest
-  marked `fixed`.
+  marked `fixed`. Where a standing grant covers removing an entry verified fixed on the default
+  branch ([`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc#standing-grants)), no ask
+  is needed; the removal record still names the commit.
 - **Never silently delete an entry.** A `fixed` entry the user has not yet confirmed stays put, so
   the record of what was resolved this session is visible in review.
 - **Before removing a fixed entry, carry out any fact only it holds** (a limit that still applies,
@@ -90,18 +92,22 @@ lead-ins**, not `###` headings, in this order:
 
 - **ID and title** - the section heading: a short stable identifier plus a one-line title.
 - **Severity:** - exactly one of `critical`, `high`, `medium`, `low`. No qualifiers in this
-  value; reachability and latency nuance go in `Status:`.
+  value; reachability and latency nuance go in `Status:`. Tools read its first word, which ends at
+  the first character that is not a letter.
 - **Status:** - for example `confirmed`, `confirmed-with-adjustment`, plus the reachability
   nuance (`latent`, `not-yet-reachable`) where relevant.
 - **State:** - the fix lifecycle, distinct from `Severity:` and `Status:`: `open` (exists, not yet
   fixed - the default when the entry is added) or `fixed` (resolved this session, kept pending the
   user's end-of-run confirmation to remove). **The first word of this line is the only
   machine-read lifecycle**: tools and reviewers read `open` or `fixed` from it, so any nuance goes
-  after it (`fixed - pending the migration on the next release`), never before.
+  after it (`fixed - pending the migration on the next release`), never before. The word ends at
+  the first character that is not a letter, so `fixed,` and `open;` read as `fixed` and `open`.
 - **What it is.** - a precise, self-contained description of the defect or risk. A reader who
   has never seen the code should understand the failure mode.
-- **Evidence.** - `file:line` references that ground the claim, plus the contract, log, or
-  reproduction that demonstrates it.
+- **Evidence.** - the symbol plus its line (`Registry.load`, `src/config/registry.ts:44`), never
+  a bare line number, plus the contract, log, or reproduction that demonstrates it. A reader who
+  lands on a moved line can still grep the symbol; a count ("five call sites") lets the whole set
+  be re-derived.
 - **Solution options.** - all viable fixes, best first, each with its trade-offs; or the explicit
   `none yet - needs investigation` marker from rule 4.
 
@@ -119,24 +125,27 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
 
 ### Conventions
 
-- **ID scheme.** Pick one prefix for this repository, declared at the top of `issues.md`, and use
-  it consistently - for example `R-01`, `R-02`. When an issue migrates from another register,
-  preserve traceability as `X-NN (was <old-id>)`.
+- **ID scheme.** Pick one prefix for this repository - capitals and digits, starting with a
+  capital - declared at the top of `issues.md`, and use it consistently: for example `R-01`,
+  `R-02`. When an issue migrates from another register, preserve traceability as
+  `R-NN (was <old-id>)`.
 - **Entry order.** Order entries by **severity descending** - `critical`, `high`, `medium`,
   `low` - and by **ID ascending** within the same severity. Re-sort on every change that adds an
   entry or changes a severity, in the same change set.
 - **Navigation.** Above roughly 8 open entries, group them under `## Critical`, `## High`,
   `## Medium`, and `## Low` severity bands, demote entries to `###`, and add a top-of-file `Contents:` anchor
   list. Smaller registers stay flat with one `##` per entry. Bands carry the primary severity
-  sort; the ID-ascending tie-break still applies within a band.
+  sort; the ID-ascending tie-break still applies within a band. An entry sits in the band its
+  `Severity:` names; one filed under another band is a finding.
 - **Summary table.** Keep a short summary table at the end, in the **same row order** as the
   entries, with columns `ID | Title | Severity`. Code tokens in it are backticked as anywhere
   else.
-- **Ids are never reused.** The register's footer records the highest id ever issued ("ids at or
-  below N have been used"), raised in the same change that adds an entry. "Highest visible id + 1"
-  hands out a removed id again, and a stale reference to it then resolves to the wrong issue. When
-  several sessions or branches add entries at once, reserve the id first (`tools/allocate-name.sh`,
-  multi-session profile) instead of picking it.
+- **Ids are never reused.** The register's footer records the highest id ever issued, with its
+  prefix ("ids at or below `R-42` have been used"), raised in the same change that adds an entry.
+  "Highest visible id + 1" hands out a removed id again, and a stale reference to it then resolves
+  to the wrong issue. When several sessions or branches add entries at once, reserve the id first
+  (`tools/allocate-name.sh issues --prefix R- --floor 42`, the footer's number, multi-session
+  profile) instead of picking it.
 - **Derived summaries are generated, never hand-maintained.** The `Contents:` list, any counts, and
   the summary table are derived from the entries; `tools/issue-register.sh --check` reports drift
   and `--write` regenerates them. A summary edited by hand disagrees with its entries the first time
@@ -145,7 +154,7 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
   kept as the generated index. It is an escalation for a register that several sessions edit every
   day, not the default.
 - **Empty register.** A register with no open issues keeps an `## Open issues` section with an
-  explicit line stating that none are tracked, plus a placeholder summary row with em-dash cells.
+  explicit line stating that none are tracked, plus a placeholder summary row with `-` cells.
   Never delete the structure.
 
 ## Example entry
