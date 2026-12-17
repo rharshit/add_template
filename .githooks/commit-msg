@@ -11,6 +11,8 @@
 #      -m, -F and --cleanup=verbatim keep '#' lines in history. Any mention of the agent tool by
 #      name is refused too, read after the strip. This runs BEFORE the exemption in step 2, so an
 #      exempt subject cannot carry an attribution line past it (NT-5).
+#   The red step: when pre-commit recorded that the staged tree carries only failing tests (the
+#      TDD red step), the subject's type must be test; the verdict is consumed here.
 #   2. Subjects git writes itself (Merge, Revert, Reapply, fixup!, squash!, amend!) are exempt
 #      from step 3 only.
 #   3. Conventional Commits: <type>(<optional scope>)!: <summary>, an allowed type, a lower-case
@@ -57,6 +59,21 @@ if grep -qi 'claude' <<<"$MSG"; then
   ATTRIBUTION=1
 fi
 [ "$ATTRIBUTION" -eq 1 ] && exit 1
+
+# The red step: pre-commit recorded that the staged tree carries only failing tests. Only a test:
+# commit may carry that, which catches a feat: commit staging only tests and an --amend. The
+# verdict is consumed here, and one for another tree is stale and ignored.
+VERDICT="$(git rev-parse --absolute-git-dir 2>/dev/null)/template-red-step"
+if [ -f "$VERDICT" ]; then
+  RED_TREE="$(sed -n 's/^tree: //p' "$VERDICT")"
+  RED_TESTS="$(sed -n 's/^tests://p' "$VERDICT")"
+  rm -f "$VERDICT"
+  if [ -n "$RED_TREE" ] && [ "$RED_TREE" = "$(git write-tree 2>/dev/null)" ] \
+    && ! grep -qE '^test(\([a-z0-9._/-]+\))?!?: ' <<<"$SUBJECT"; then
+    fail "red step: the staged change is failing tests only ($RED_TESTS ), so its type must be test"
+    exit 1
+  fi
+fi
 
 # 2. Subjects git writes itself are exempt from the format rules below.
 case "$SUBJECT" in

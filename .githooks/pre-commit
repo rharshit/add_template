@@ -17,7 +17,10 @@
 #      path is a test (*.test.sh, or under a tests/ directory), failing tests are reported as red
 #      and do not refuse the commit; the sync check still does. A red test runs again only when a
 #      later commit stages a path mapped to it, so it is not guaranteed to be rerun by the commit
-#      that makes it pass: the batch run of every test is the backstop.
+#      that makes it pass: the batch run of every test is the backstop. A red run records its
+#      verdict, the staged tree, in <git dir>/template-red-step, and commit-msg refuses that verdict
+#      unless the subject's type is test - so neither a feat: commit staging only tests nor an
+#      --amend (whose index is compared with the commit being amended) can take the exemption.
 #
 # Exit status (the gate exit contract): 0 passed; 1 a check failed; 2 could not check (not in a
 # repository, the index could not be exported, or the sync checker is missing).
@@ -66,6 +69,12 @@ if ! git checkout-index -a --prefix="$EXPORT/" 2>"$EXPORT.err"; then
   exit 2
 fi
 rm -f "$EXPORT.err"
+
+# The red verdict, per worktree. Every run starts by removing a stale one; the staged tree is read
+# now, while git's hook environment still names the index being committed.
+VERDICT="$(git rev-parse --absolute-git-dir)/template-red-step"
+rm -f "$VERDICT"
+STAGED_TREE="$(git write-tree 2>/dev/null)"
 
 BASE=HEAD
 git rev-parse --verify -q HEAD >/dev/null || BASE="$(git hash-object -t tree /dev/null)"
@@ -144,6 +153,8 @@ EOF
 
 if [ "$STATUS" -eq 0 ] && [ -n "$RED" ]; then
   say "accepted as the red step of strict TDD; still failing:$RED"
+  say "only a test: commit may carry it (commit-msg checks)"
+  printf 'tree: %s\ntests:%s\n' "$STAGED_TREE" "$RED" >"$VERDICT"
 fi
 if [ "$STATUS" -eq 1 ]; then
   say "refused: fix the failures above and stage the fix (never --no-verify)" >&2
