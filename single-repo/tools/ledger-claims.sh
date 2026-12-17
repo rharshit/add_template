@@ -24,7 +24,8 @@
 #                     the primary checkout, shared by its worktrees and products; workspace-root.sh).
 #   -h, --help        this text.
 #
-# The key is the first 16 hex characters of the SHA-1 of the ledger-root-relative path.
+# The key is the first 16 hex characters of the SHA-1 of the ledger-root-relative path, with a path
+# spelled through a product's linked worktree folded onto the product's own path first.
 # Rows carry no age: a relative "since" would make --check drift with the clock.
 #
 # Exit codes: 0 done / equal, 1 held, not owner, or claims.md differs, 2 bad usage or no ledger,
@@ -133,6 +134,39 @@ sha1() { if command -v shasum >/dev/null 2>&1; then shasum; else sha1sum; fi; }
 key_of() { printf '%s' "$1" | sha1 | cut -c1-16; }
 meta_field() { awk -v k="$1:" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$2" 2>/dev/null; }
 
+# canon_path <ledger-root-relative path>: the CANONICAL path a lock is keyed on. A path spelled
+# through a product's linked worktree (product-seat/src/x) is folded onto the product's own
+# checkout (product/src/x), so two sessions editing one logical file collide at the claim and not at
+# the merge. The submodule names itself through its git common directory, never by a name prefix.
+# The file need not exist (a key is an identity); any other path, or one git cannot place, is kept.
+canon_path() {
+  local rel="${1#./}" abs dir dirp absp top common wt primary rootp rest
+  abs="$ROOT/$rel"
+  dir="$(dirname "$abs")"
+  while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do dir="$(dirname "$dir")"; done
+  dirp="$(cd "$dir" 2>/dev/null && pwd -P)" || {
+    printf '%s\n' "$rel"
+    return
+  }
+  absp="$dirp${abs#"$dir"}"
+  top="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$dirp" rev-parse --show-toplevel 2>/dev/null)"
+  common="$(env -u GIT_DIR -u GIT_WORK_TREE \
+    git -C "$dirp" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  case "$common" in */.git/modules/*) ;; *) common='' ;; esac
+  wt="$([ -n "$common" ] && git --git-dir="$common" config core.worktree 2>/dev/null)"
+  primary="$([ -n "$wt" ] && cd "$common" && cd "$wt" 2>/dev/null && pwd -P)"
+  rootp="$(cd "$ROOT" && pwd -P)"
+  rest="${absp#"$top"/}"
+  if [ -z "$top" ] || [ -z "$primary" ] || [ "$top" = "$primary" ] || [ "$rest" = "$absp" ]; then
+    printf '%s\n' "$rel"
+    return
+  fi
+  case "$primary/" in
+    "$rootp"/*) printf '%s/%s\n' "${primary#"$rootp"/}" "$rest" ;;
+    *) printf '%s\n' "$rel" ;;
+  esac
+}
+
 # Rewrite (or append) the heartbeat line of one meta file, keeping every other field.
 set_heartbeat() {
   local meta="$1" t
@@ -145,7 +179,8 @@ set_heartbeat() {
 }
 
 do_take() {
-  local path="${TAKE#./}" dir holder
+  local path dir holder
+  path="$(canon_path "$TAKE")"
   dir="$LOCKS/file-$(key_of "$path")"
   if mkdir "$dir" 2>/dev/null; then
     printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' "$path" "$PROMPT" "$(now)" >"$dir/meta"
@@ -163,7 +198,8 @@ do_take() {
 }
 
 do_release() {
-  local path="${RELEASE#./}" dir holder
+  local path dir holder
+  path="$(canon_path "$RELEASE")"
   dir="$LOCKS/file-$(key_of "$path")"
   [ -d "$dir" ] || {
     echo "not held: $path" >&2
