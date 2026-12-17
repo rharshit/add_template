@@ -12,6 +12,9 @@ application, a mobile app, a frontend, a command-line tool, or a library.
 They are also **agent-agnostic**. The canonical rules live once in `.cursor/rules/*.mdc`, which
 Cursor loads natively; `CLAUDE.md` and `AGENTS.md` are thin indexes that point Claude Code, Codex,
 Copilot, Gemini, Aider, and anything else at the same files. There is one copy of every rule.
+The git hooks are agent-agnostic too. The two guards under `.claude/` (the prompt guard and the
+command guard) are Claude Code hooks: another agent gets the rules and the git hooks, but not those
+two guards.
 
 ## Choose a variant
 
@@ -94,10 +97,11 @@ silently omit `.cursor/`, `.claude/`, `.githooks/`, and `.gitignore` - the parts
 
 Every placeholder is written as `<<FILL: NAME>>` or `<<FILL: descriptive phrase>>`, a marker no
 real prose uses (an older `<UPPER_SNAKE>` form also matched ordinary text such as `<PEM>` or
-`<METHOD>`). Find them all:
+`<METHOD>`). Find them all with the checker, which reads every tracked file, `.example` and `.conf`
+files included:
 
 ```bash
-grep -rn '<<FILL:' . --include='*.md' --include='*.mdc' --include='*.json' --include='*.yml'
+./tools/check-placeholders.sh
 ```
 
 A few short examples in tables (`<path>`, `<shape>`) are left as plain angle brackets; replace them
@@ -117,8 +121,8 @@ Work through them in this order:
 7. **`.gitignore`** - the dependency directory and build output for your ecosystem.
 8. **`.github/workflows/ci.yml.example`** - fill in and rename to `ci.yml`.
 9. **`SECURITY.md`** - the reporting contact and supported versions.
-10. Delete what does not apply: the interface rules (`20-`, `21-`, `22-`) and `LAYOUT.md` /
-    `DESIGN.md` for a project with no user interface.
+10. Nothing to delete: a profile you did not choose was never copied (`apply.sh --with`). To add
+    one later, re-run `apply.sh` with it; never copy a rule file in by hand.
 
 ## What is in a variant
 
@@ -221,7 +225,9 @@ Three layers, deliberately, because a rule nobody reads is not a rule.
 | Every merge | `.github/workflows/ci.yml` | Format, lint, types, tests, coverage, security scan, build |
 
 The hooks are portable bash with no dependencies beyond `git`, `awk`, and `perl` - all present on
-macOS and typical Linux. They degrade with a warning rather than failing when `perl` is missing,
+macOS and typical Linux. [`tools/tool-check.conf`](single-repo/tools/tool-check.conf) is the one
+list of what a machine needs, and `./tools/tool-check.sh` reads it; `python3` is mandatory
+wherever `.claude/` ships, because the command guard runs on it. They degrade with a warning rather than failing when `perl` is missing,
 and always exit 0 from the prompt hook so a hook problem can never block work.
 
 Install them per clone, and **per submodule** - git hooks are not inherited:
@@ -266,7 +272,7 @@ one variant carries is allowed.
 **Run it after editing any rule.** When you change a shared rule, change it in both variants in
 the same edit.
 
-These six differ by design:
+These differ by design:
 
 | File | Why |
 |------|-----|
@@ -297,15 +303,16 @@ Commits. `pre-commit` runs `tools/check-variant-sync.sh`, where drift between th
 blocks, and the self-tests the staged paths touch. A commit that stages only tests is treated as
 the failing-test step of strict TDD: its red tests are reported, not refused.
 
-Three self-tests guard the enforcement machinery. Run them after editing `apply.sh`, either
-variant's `.claude/hooks/prompt-guard.sh` or `.claude/settings.json`, or the lock protocol in
-`.cursor/rules/02-ledger-tracking.mdc`:
+The self-tests in `tools/tests/` guard the enforcement machinery, beside each shipped tool's own
+`<tool>.test.sh`. Run them all after editing `apply.sh`, a hook, `.claude/settings.json`, or the
+lock protocol in the multi-session rules:
 
 ```bash
 for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
 ```
 
-`test_hooks.sh` drives each copy of the git hooks and installers; `test_variant_sync.sh` plants
+`test_command_guard.sh` drives the command guard with commands it must block and commands it
+must allow. `test_hooks.sh` drives each copy of the git hooks and installers; `test_variant_sync.sh` plants
 drift and checks the sync check catches it; each shipped tool has a sibling `<tool>.test.sh`.
 
 `test_prompt_guard.sh` asserts the single consolidated guard emits both the ledger and

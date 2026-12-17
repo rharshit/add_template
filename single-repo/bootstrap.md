@@ -12,8 +12,8 @@ state**. Choosing the stack is a `§1` decision - it is architectural and expens
 
 1. **Confirm the stack.** Ask the user for the language(s), framework(s), and versions; the
    application kind (backend, frontend, desktop, mobile, CLI, library, service); and whether it has
-   a user interface - that gates the `20`/`21`/`22` interface rules and `LAYOUT.md` / `DESIGN.md`.
-   Do not guess.
+   a user interface. `apply.sh` already chose the profile rules (`.template-version` names them);
+   if an answer here contradicts that choice, stop and ask before re-applying. Do not guess.
 2. **Confirm the project identity.** Name, one-line purpose and who it serves, remote URL, and
    default branch.
 
