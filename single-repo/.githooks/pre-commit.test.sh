@@ -66,6 +66,48 @@ stage dh.txt 'x\n'
 check refused "detached HEAD refused"
 git -C "$R" checkout -q main
 
+# The gate's verdict (NT-8): exit 1 refuses the commit; 3, incomplete (a step skipped for a missing
+# tool), and 2, could not run, warn and let it through - each saying which.
+mkdir -p "$R/tools"
+for grc in 1 3 2; do
+  printf '#!/usr/bin/env bash\necho "SKIPPED lint (x not installed)"\nexit %s\n' "$grc" >"$R/tools/gate.sh"
+  git -C "$R" add tools/gate.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: gate $grc"
+  stage "g$grc.txt" 'fine\n'
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+  RC=$?
+  git -C "$R" reset -q
+  git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+  case "$grc:$RC:$OUT" in
+    1:0:*) fail "gate exit 1: commit refused" ;;
+    1:*) pass "gate exit 1: commit refused" ;;
+    3:0:*incomplete*) pass "gate exit 3: warns incomplete, commit goes through" ;;
+    2:0:*"could not run"*) pass "gate exit 2: warns could not run, commit goes through" ;;
+    *) fail "gate exit $grc: warns and goes through (rc=$RC out=$OUT)" ;;
+  esac
+done
+git -C "$R" rm -q tools/gate.sh
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the gate stub"
+mkdir -p "$R/tools"
+for grc in 1 3; do
+  printf '#!/usr/bin/env bash\necho "prod gate INCOMPLETE"\nexit %s\n' "$grc" >"$R/tools/check-gate.sh"
+  git -C "$R" add tools/check-gate.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: check-gate $grc"
+  stage "c$grc.txt" 'fine\n'
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+  RC=$?
+  git -C "$R" reset -q
+  git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+  case "$grc:$RC:$OUT" in
+    1:0:*) fail "check-gate exit 1: commit refused" ;;
+    1:*) pass "check-gate exit 1: commit refused" ;;
+    3:0:*incomplete*) pass "check-gate exit 3: warns incomplete, commit goes through" ;;
+    *) fail "check-gate exit $grc: warns and goes through (rc=$RC out=$OUT)" ;;
+  esac
+done
+git -C "$R" rm -q tools/check-gate.sh
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the check-gate stub"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (pre-commit.test.sh)"
