@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+#
+# pre-commit.test.sh - behavioural tests for the template repository's own pre-commit hook.
+#
+# The hook gates commits to the template itself. It always runs tools/check-variant-sync.sh, and
+# runs only the self-tests the staged paths touch, on the STAGED content (an export of the index),
+# never the working tree. Each case builds a scratch repository shaped like the template, whose
+# checker and tests are stubs that log their name when they run, stages some paths, and reads which
+# stubs ran and the hook's exit status.
+#
+# Run:  bash .githooks/pre-commit.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+
+# Run from inside a git hook, git exports GIT_DIR and GIT_INDEX_FILE; they would point every git
+# command below at the outer repository instead of the scratch one.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOK="$HERE/pre-commit"
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+W="$(mktemp -d "${TMPDIR:-/tmp}/tpl-pre-commit-test.XXXXXX")"
+trap 'rm -rf "$W"' EXIT
+
+echo "pre-commit.test.sh (template repository)"
+
+if [ ! -f "$HOOK" ]; then
+  fail "the hook exists at .githooks/pre-commit"
+  printf '\n%s failure(s)\n' "$FAILS"
+  exit 1
+fi
+
+export STUB_LOG="$W/ran.log"
+G() { git -c user.name=t -c user.email=t@example.com -c core.hooksPath=/dev/null "$@"; }
+
+# stub <path> [rc]: a script that logs its own repository-relative path when run, then exits rc.
+stub() {
+  mkdir -p "$(dirname "$R/$1")"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s" >>"$STUB_LOG"\nprintf "%%s|%%s\\n" "${GIT_DIR-}" "${GIT_INDEX_FILE-}" >>"$STUB_LOG.env"\necho "stub output of %s"\nexit %s\n' \
+    "$1" "$1" "${2:-0}" >"$R/$1"
+  chmod +x "$R/$1"
+}
+
+# fresh: a new scratch repository shaped like the template, everything committed.
+fresh() {
+  R="$W/repo.$RANDOM$RANDOM"
+  mkdir -p "$R/.githooks"
+  cp "$HOOK" "$R/.githooks/pre-commit"
+  stub tools/check-variant-sync.sh
+  # The checker stub's verdict is set per case through STUB_SYNC_RC.
+  sed -i.bak 's/^exit 0$/exit "${STUB_SYNC_RC:-0}"/' "$R/tools/check-variant-sync.sh"
+  rm -f "$R/tools/check-variant-sync.sh.bak"
+  for t in apply hooks command_guard prompt_guard ledger_locks variant_sync; do
+    stub "tools/tests/test_$t.sh"
+  done
+  stub .githooks/commit-msg
+  stub .githooks/commit-msg.test.sh
+  for v in single-repo superproject; do
+    stub "$v/tools/gate.sh"
+    stub "$v/tools/gate.test.sh"
+    stub "$v/tools/ledger-claims.sh"
+    stub "$v/tools/ledger-claims.test.sh"
+    stub "$v/.githooks/commit-msg"
+    stub "$v/.githooks/commit-msg.test.sh"
+    mkdir -p "$R/$v/.claude/hooks" "$R/$v/.cursor/rules"
+    printf 'x\n' >"$R/$v/.claude/hooks/command-guard.py"
+    printf 'x\n' >"$R/$v/.claude/hooks/prompt-guard.sh"
+    printf '{}\n' >"$R/$v/.claude/settings.json"
+    printf 'x\n' >"$R/$v/.cursor/rules/02-ledger-tracking.mdc"
+    printf 'x\n' >"$R/$v/.cursor/rules/09-multi-session-work.mdc"
+    printf 'x\n' >"$R/$v/.cursor/rules/03-doc-style.mdc"
+  done
+  stub apply.sh
+  printf 'core: x\n' >"$R/profiles.manifest"
+  printf '# readme\n' >"$R/README.md"
+  (cd "$R" && G init -q && G add -A && G commit -q -m "chore: seed")
+  : >"$STUB_LOG"
+  : >"$STUB_LOG.env"
+}
+
+# touch_and_stage <path>...: change each path and stage it.
+touch_and_stage() {
+  for p in "$@"; do
+    printf '\n' >>"$R/$p"
+    (cd "$R" && G add -- "$p")
+  done
+}
+
+# run_hook: run the hook in the scratch repository; sets RC and OUT.
+run_hook() {
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+  RC=$?
+}
+
+# ran: the stubs that ran, sorted, one per line, the sync checker included.
+ran() { LC_ALL=C sort "$STUB_LOG" | tr '\n' ' ' | sed 's/ $//'; }
+
+# expect_ran <label> <expected sorted list>
+expect_ran() {
+  got="$(ran)"
+  if [ "$RC" -eq 0 ] && [ "$got" = "$2" ]; then pass "$1"; else fail "$1 (rc=$RC ran='$got' want='$2' out=$OUT)"; fi
+}
+
+SYNC=tools/check-variant-sync.sh
+
+fresh
+touch_and_stage README.md
+run_hook
+expect_ran "a path no test covers runs the sync check only" "$SYNC"
+
+fresh
+touch_and_stage README.md
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" tools/check-variant-sync.sh >>"$STUB_LOG"\necho DRIFT-FOUND\nexit 1\n' >"$R/$SYNC"
+(cd "$R" && G add -- "$SYNC")
+run_hook
+case "$RC:$OUT" in
+  1:*DRIFT-FOUND*) pass "variant drift refuses the commit and shows the checker's output" ;;
+  *) fail "variant drift refuses the commit and shows the checker's output (rc=$RC out=$OUT)" ;;
+esac
+
+fresh
+touch_and_stage apply.sh
+run_hook
+expect_ran "apply.sh runs test_apply only" "$SYNC tools/tests/test_apply.sh"
+
+fresh
+touch_and_stage apply.sh profiles.manifest
+run_hook
+expect_ran "a test two paths touch runs once" "$SYNC tools/tests/test_apply.sh"
+
+fresh
+touch_and_stage single-repo/tools/gate.sh
+run_hook
+expect_ran "a tool runs the self-test beside it, and not the other variant's" \
+  "single-repo/tools/gate.test.sh $SYNC"
+
+fresh
+touch_and_stage single-repo/.githooks/commit-msg
+run_hook
+expect_ran "a variant hook runs its own test, test_hooks and test_apply" \
+  "single-repo/.githooks/commit-msg.test.sh $SYNC tools/tests/test_apply.sh tools/tests/test_hooks.sh"
+
+fresh
+touch_and_stage superproject/.claude/hooks/command-guard.py
+run_hook
+expect_ran "the command guard runs test_command_guard" "$SYNC tools/tests/test_command_guard.sh"
+
+fresh
+touch_and_stage single-repo/.claude/hooks/prompt-guard.sh superproject/.claude/settings.json
+run_hook
+expect_ran "the prompt guard and agent settings run test_prompt_guard" "$SYNC tools/tests/test_prompt_guard.sh"
+
+fresh
+touch_and_stage superproject/.cursor/rules/09-multi-session-work.mdc
+run_hook
+expect_ran "rule 09 runs test_ledger_locks" "$SYNC tools/tests/test_ledger_locks.sh"
+
+fresh
+touch_and_stage single-repo/tools/ledger-claims.sh
+run_hook
+expect_ran "the lock tool runs its own test and test_ledger_locks" \
+  "single-repo/tools/ledger-claims.test.sh $SYNC tools/tests/test_ledger_locks.sh"
+
+fresh
+touch_and_stage single-repo/.cursor/rules/03-doc-style.mdc
+run_hook
+expect_ran "a rule no test reads runs the sync check only" "$SYNC"
+
+fresh
+touch_and_stage "$SYNC"
+run_hook
+expect_ran "the sync checker runs test_variant_sync" "$SYNC tools/tests/test_variant_sync.sh"
+
+fresh
+touch_and_stage tools/tests/test_hooks.sh
+run_hook
+expect_ran "a staged test runs itself" "$SYNC tools/tests/test_hooks.sh"
+
+fresh
+touch_and_stage .githooks/commit-msg
+run_hook
+expect_ran "the template's own hook runs its own test" ".githooks/commit-msg.test.sh $SYNC"
+
+fresh
+touch_and_stage single-repo/tools/gate.sh
+stub single-repo/tools/gate.test.sh 1
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+run_hook
+case "$RC:$OUT" in
+  1:*single-repo/tools/gate.test.sh*"stub output of single-repo/tools/gate.test.sh"*) pass "a failing test refuses the commit, named, with its output" ;;
+  *) fail "a failing test refuses the commit, named, with its output (rc=$RC out=$OUT)" ;;
+esac
+
+# The staged content is what is checked, never the working tree.
+fresh
+touch_and_stage single-repo/tools/gate.sh
+stub single-repo/tools/gate.test.sh 1
+run_hook
+[ "$RC" -eq 0 ] && pass "an unstaged failing test does not refuse a commit" \
+  || fail "an unstaged failing test does not refuse a commit (rc=$RC out=$OUT)"
+
+fresh
+touch_and_stage single-repo/tools/gate.sh
+stub single-repo/tools/gate.test.sh 1
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+stub single-repo/tools/gate.test.sh 0
+run_hook
+[ "$RC" -eq 1 ] && pass "a staged failing test refuses even when the working tree is fixed" \
+  || fail "a staged failing test refuses even when the working tree is fixed (rc=$RC out=$OUT)"
+
+fresh
+stub "single-repo/tools/my tool.sh"
+stub "single-repo/tools/my tool.test.sh"
+(cd "$R" && G add -- "single-repo/tools/my tool.sh" "single-repo/tools/my tool.test.sh")
+run_hook
+expect_ran "a path with a space is mapped" "single-repo/tools/my tool.test.sh $SYNC"
+
+fresh
+(cd "$R" && G rm -q -- single-repo/tools/gate.sh single-repo/tools/gate.test.sh)
+run_hook
+expect_ran "a deleted tool and its deleted test run nothing" "$SYNC"
+
+fresh
+(cd "$R" && G rm -q -- single-repo/tools/gate.sh)
+run_hook
+expect_ran "a deleted tool still runs the test beside it" "single-repo/tools/gate.test.sh $SYNC"
+
+# Strict TDD commits the failing test first, alone. A commit that stages only tests is that red
+# step: its failures are reported as expected and do not refuse it; drift still does.
+fresh
+stub single-repo/tools/gate.test.sh 1
+(cd "$R" && G add -- single-repo/tools/gate.test.sh)
+run_hook
+case "$RC:$OUT" in
+  0:*single-repo/tools/gate.test.sh*red*) pass "a commit staging only a failing test passes, reported as red" ;;
+  *) fail "a commit staging only a failing test passes, reported as red (rc=$RC out=$OUT)" ;;
+esac
+
+fresh
+stub tools/tests/test_hooks.sh 1
+(cd "$R" && G add -- tools/tests/test_hooks.sh)
+OUT="$(cd "$R" && STUB_SYNC_RC=1 bash .githooks/pre-commit 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && pass "variant drift still refuses a commit staging only tests" \
+  || fail "variant drift still refuses a commit staging only tests (rc=$RC out=$OUT)"
+
+# Through a real `git commit -- <path>`: git hands the hook a temporary index, and the hook must
+# not leak git's environment into the tests it runs.
+fresh
+printf '\n' >>"$R/apply.sh"
+printf '\n' >>"$R/README.md"
+(cd "$R" && git config core.hooksPath .githooks)
+# The scratch repository's commit-msg is a logging stub; git would run it too.
+rm -f "$R/.githooks/commit-msg"
+OUT="$(cd "$R" && git -c user.name=t -c user.email=t@example.com commit -q -m "fix: x" -- apply.sh 2>&1)"
+RC=$?
+expect_ran "git commit -- <path> checks that path" "$SYNC tools/tests/test_apply.sh"
+if grep -qv '^|$' "$STUB_LOG.env"; then
+  fail "tests run without git's hook environment (env: $(tr '\n' ' ' <"$STUB_LOG.env"))"
+else
+  pass "tests run without git's hook environment"
+fi
+
+# Outside a git repository the hook cannot check anything: usage error, never a pass.
+mkdir -p "$W/nogit/.githooks"
+cp "$HOOK" "$W/nogit/.githooks/pre-commit"
+OUT="$(cd "$W/nogit" && GIT_CEILING_DIRECTORIES="$W" bash .githooks/pre-commit 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && pass "outside a repository: exit 2, could not check" \
+  || fail "outside a repository: exit 2, could not check (rc=$RC out=$OUT)"
+
+printf '\n%s failure(s)\n' "$FAILS"
+[ "$FAILS" -eq 0 ]
