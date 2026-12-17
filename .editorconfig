@@ -1,0 +1,41 @@
+# EditorConfig for the template repository itself (not shipped: each variant carries its own).
+# https://editorconfig.org
+#
+# Without this file, an editor or shfmt run here climbs to whatever .editorconfig sits above the
+# template, so the template's own scripts would be formatted by another project's settings. The
+# shell keys match the variants', so a script reads the same at the root and inside a variant.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 100
+
+[*.md]
+indent_size = 2
+# Markdown uses two trailing spaces for a hard line break; trimming would silently change rendering.
+trim_trailing_whitespace = false
+
+[*.{yml,yaml,json,jsonc,toml}]
+indent_size = 2
+
+# Shell: the keys after indent_size are read by shfmt (`shfmt -d`).
+[*.{sh,bash,zsh}]
+indent_size = 2
+shell_variant = bash
+binary_next_line = true
+switch_case_indent = true
+space_redirects = false
+
+# The git hooks have no extension; format them like the scripts.
+[.githooks/{pre-commit,commit-msg,post-merge}]
+indent_size = 2
+shell_variant = bash
+binary_next_line = true
+switch_case_indent = true
+space_redirects = false
