@@ -20,7 +20,8 @@
 #   --write           regenerate .cursor/ledger/claims.md from every locks/file-*/meta, under the
 #                     registry mutex (LEDGER_MUTEX_TRIES tries, default 30, 1 s apart).
 #   --check           exit 1 and print a diff if claims.md differs from what --write would produce.
-#   --root <dir>      the ledger root (default: the git top level of the current directory).
+#   --root <dir>      the ledger root (default: the workspace root of the current directory -
+#                     the primary checkout, shared by its worktrees and products; workspace-root.sh).
 #   -h, --help        this text.
 #
 # The key is the first 16 hex characters of the SHA-1 of the ledger-root-relative path.
@@ -106,7 +107,14 @@ if { [ -n "$TAKE" ] || [ -n "$RELEASE" ]; } && [ -z "$PROMPT" ]; then
 fi
 
 if [ -z "$ROOT" ]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  # The workspace root, not this worktree's top level: every worktree and product of one workspace
+  # shares the one ledger at the primary checkout (workspace-root.sh).
+  # shellcheck source=/dev/null
+  . "$(dirname "${BASH_SOURCE[0]}")/workspace-root.sh" || {
+    echo "cannot read tools/workspace-root.sh; pass --root" >&2
+    exit 2
+  }
+  ROOT="$(workspace_root "$PWD")" || {
     echo "not in a git repository; pass --root" >&2
     exit 2
   }
