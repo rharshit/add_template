@@ -124,6 +124,28 @@ OUT="$(bash "$TOOL" --help 2>&1)"
 RC=$?
 { [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"
 
+# --- inside a product submodule (NT-3): the worktree sits beside the product's own checkout, never
+# under the superproject's .git/modules/, and the same holds when run from a product worktree.
+gg() { env -u GIT_DIR -u GIT_INDEX_FILE git -c core.hooksPath=/dev/null -c protocol.file.allow=always "$@"; }
+gg init -q -b main "$W/product-origin"
+gg -C "$W/product-origin" commit -q --allow-empty -m p
+gg init -q -b main "$W/ws"
+gg -C "$W/ws" commit -q --allow-empty -m r
+gg -C "$W/ws" submodule add -q "$W/product-origin" product >/dev/null 2>&1
+gg -C "$W/ws" commit -q -m sub
+gg -C "$W/ws/product" checkout -q -B main
+OUT="$(cd "$W/ws/product" && bash "$TOOL" create sx 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ "$OUT" = "$W/ws/product-sx" ] && [ -d "$W/ws/product-sx" ] \
+  && pass "product: the worktree sits beside the product checkout" \
+  || fail "product: the worktree sits beside the product checkout (rc=$RC out=$OUT)"
+[ ! -e "$W/ws/.git/modules/product-sx" ] && pass "product: nothing is created under .git/modules" \
+  || fail "product: nothing is created under .git/modules"
+OUT="$(cd "$W/ws/product-sx" && bash "$TOOL" create sy 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ "$OUT" = "$W/ws/product-sy" ] && pass "product worktree: names the product's own checkout" \
+  || fail "product worktree: names the product's own checkout (rc=$RC out=$OUT)"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (seat-worktree.test.sh)"
