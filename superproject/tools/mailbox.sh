@@ -17,7 +17,8 @@
 #         tools/mailbox.sh unhold                          resume
 #
 # Types:  DIRECTIVE ACK QUESTION ANSWER NOTE HANDOFF BLOCKED VERIFY REPORT CLOSE
-# Env:    MAILBOX_DIR  the mailbox folder; default <repository root>/.cursor/ledger/mailbox
+# Env:    MAILBOX_DIR  the mailbox folder; default <workspace root>/.cursor/ledger/mailbox, the
+#                      primary checkout's, shared by its worktrees and products (workspace-root.sh)
 # Exit:   0 done | 1 nothing to act on (handled: not in the inbox) | 2 usage, unknown mailbox or
 #         type | 3 sends are on hold | 5 I/O
 # Portability: bash 3.2 (macOS default) and coreutils.
@@ -37,11 +38,15 @@ usage() {
   exit 2
 }
 
+LEDGER=''
 if [ -n "${MAILBOX_DIR:-}" ]; then
   DIR="$MAILBOX_DIR"
 else
-  root="$(git rev-parse --show-toplevel 2>/dev/null)" || die 2 "not in a git repository; set MAILBOX_DIR"
-  DIR="$root/.cursor/ledger/mailbox"
+  # shellcheck source=/dev/null
+  . "$(dirname "${BASH_SOURCE[0]}")/workspace-root.sh" || die 2 "cannot read tools/workspace-root.sh; set MAILBOX_DIR"
+  root="$(workspace_root "$PWD")" || die 2 "not in a git repository; set MAILBOX_DIR"
+  LEDGER="$root/.cursor/ledger"
+  DIR="$LEDGER/mailbox"
 fi
 
 exists() { [ -d "$DIR/$1/inbox" ] && [ -d "$DIR/$1/read" ]; }
@@ -84,6 +89,8 @@ case "$cmd" in
   -h | --help) usage ;;
   init)
     [ $# -ge 1 ] || usage
+    # The default folder lives in the ledger; init makes the mailbox, never the ledger itself.
+    [ -z "$LEDGER" ] || [ -d "$LEDGER" ] || die 2 "no ledger at $LEDGER; create the ledger first, or set MAILBOX_DIR"
     for s in "$@"; do
       case "$s" in '' | all | *[!a-z0-9-]*) die 2 "a mailbox name is lower-case letters, digits and -: '$s'" ;; esac
       mkdir -p "$DIR/$s/inbox" "$DIR/$s/read" || die 5 "cannot create $DIR/$s"
@@ -171,7 +178,7 @@ case "$cmd" in
     [ $# -ge 2 ] || usage
     who="$1"
     shift
-    mkdir -p "$DIR" || die 5 "cannot create $DIR"
+    [ -d "$DIR" ] || die 2 "no mailbox folder at $DIR (run: mailbox.sh init SLUG...)"
     printf 'held by %s at %s: %s\n' "$who" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >"$DIR/HOLD" \
       || die 5 "cannot write $DIR/HOLD"
     ;;
