@@ -4,7 +4,8 @@
 #
 # The guard is an agent PreToolUse hook: it reads the tool call as JSON on stdin and exits 2 (block,
 # reason on stderr) for a whole-tree git command that would discard or sweep up work that is not
-# the caller's, and 0 for everything else. It fails open: input it cannot parse is allowed.
+# the caller's, or for an unquoted heredoc whose body holds an unescaped backtick or $(, and 0 for
+# everything else. It fails open: input it cannot parse is allowed. All three copies are exercised.
 #
 # Run:  bash tools/tests/test_command_guard.sh   (exits 0 on pass, 1 on fail)
 
@@ -43,7 +44,7 @@ allows() {
   [ "$RC" -eq 0 ] && pass "$1 allows: $2" || fail "$1 allows: $2 (rc=$RC err=$ERR)"
 }
 
-for v in single-repo superproject; do
+for v in single-repo superproject superproject/product-template; do
   [ -f "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" ] && pass "$v: guard exists" || {
     fail "$v: guard exists"
     continue
@@ -79,9 +80,10 @@ for v in single-repo superproject; do
   allows "$v" "git submodule update --init -- productA"
   allows "$v" "grep -rn 'git stash' docs"
   allows "$v" "ls -la"
-  # Dangerous heredoc: an UNQUOTED delimiter whose body holds a backtick or $( and whose output goes
-  # to a file. The shell runs the substitution while writing, so the file gets its output, not the
-  # text. A quoted delimiter, a body without a substitution, or output that is not a file is allowed.
+  # Dangerous heredoc: an UNQUOTED delimiter whose body holds an unescaped backtick or $(,
+  # wherever the heredoc goes. The shell runs each substitution before the command reads the text,
+  # so a commit message, a file or a pipe gets the command's output and the command runs. A quoted
+  # delimiter (<<'EOF', <<"EOF", <<\EOF), an escaped \` or \$(, or plain text and $VAR is allowed.
   hd_blocks() {
     guard "$1" "$3"
     [ "$RC" -eq 2 ] && pass "$1 heredoc blocks: $2" || fail "$1 heredoc blocks: $2 (rc=$RC)"
@@ -95,17 +97,34 @@ for v in single-repo superproject; do
   hd_blocks "$v" "<<- with >> append" $'cat <<-EOF >> log.txt\n\tid: $(id -u)\n\tEOF'
   hd_blocks "$v" "tee to a file" $'tee out.txt <<END\n$(whoami)\nEND'
   hd_blocks "$v" "after another command" $'mkdir -p d && cat <<EOF > d/f.sh\nx=$(pwd)\nEOF'
+  hd_blocks "$v" "commit message from stdin, backtick" $'git commit -F - <<EOF\nfix: run `ls`\nEOF'
+  hd_blocks "$v" "commit message from stdin, \$(" $'git commit -F - <<EOF\nfix: $(id -u)\nEOF'
+  hd_blocks "$v" "not redirected" $'cat <<EOF\n$(date)\nEOF'
+  hd_blocks "$v" "redirected to a descriptor" $'cat <<EOF >&2\n$(date)\nEOF'
+  hd_blocks "$v" "redirected to /dev/null" $'cat <<EOF >/dev/null\n`date`\nEOF'
+  hd_blocks "$v" "piped to another command" $'cat <<EOF | sh\n$(date)\nEOF'
+  hd_blocks "$v" "an escaped backslash before a backtick" $'cat <<EOF\na \\\\`id`\nEOF'
+  hd_blocks "$v" "the second of two heredocs" $'cat <<A <<B\nplain\nA\n`id`\nB'
+  hd_blocks "$v" "an unterminated heredoc" $'cat <<EOF\n`id`'
   guard "$v" $'cat <<EOF > out.sh\necho `date`\nEOF'
   case "$ERR" in *"<<'EOF'"*) pass "$v heredoc: suggests quoting the delimiter" ;; *) fail "$v heredoc: suggests quoting the delimiter ($ERR)" ;; esac
+  guard "$v" $'git commit -F - <<MSG\nfix: `ls`\nMSG'
+  case "$ERR" in
+    *"<<'MSG'"*) pass "$v heredoc: names the delimiter it saw" ;;
+    *) fail "$v heredoc: names the delimiter it saw ($ERR)" ;;
+  esac
   hd_allows "$v" "single-quoted delimiter" $'cat <<\'EOF\' > out.sh\necho $(date) `id`\nEOF'
   hd_allows "$v" "double-quoted delimiter" $'cat <<"EOF" > out.sh\necho $(date)\nEOF'
   hd_allows "$v" "backslash-quoted delimiter" $'cat <<\\EOF > out.sh\necho $(date)\nEOF'
-  hd_allows "$v" "no substitution in the body" $'cat <<EOF > a.txt\nplain $HOME text\nEOF'
-  hd_allows "$v" "not redirected" $'cat <<EOF\n$(date)\nEOF'
-  hd_allows "$v" "redirected to a descriptor" $'cat <<EOF >&2\n$(date)\nEOF'
-  hd_allows "$v" "redirected to /dev/null" $'cat <<EOF >/dev/null\n$(date)\nEOF'
+  hd_allows "$v" "quoted <<- delimiter" $'cat <<-\'EOF\'\n\t`id`\n\tEOF'
+  hd_allows "$v" "partly quoted delimiter" $'cat <<E"OF"\n`id` $(date)\nEOF'
+  hd_allows "$v" "quoted commit message" $'git commit -F - <<\'EOF\'\nfix: run `ls`\nEOF'
+  hd_allows "$v" "no substitution in the body" $'cat <<EOF > a.txt\nplain $HOME ${USER} text\nEOF'
+  hd_allows "$v" "an escaped backtick" $'cat <<EOF\nrun \\`ls\\` by hand\nEOF'
+  hd_allows "$v" "an escaped \$(" $'cat <<EOF\nwrite \\$(date) literally\nEOF'
   hd_allows "$v" "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
   hd_allows "$v" "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
+  hd_allows "$v" "substitution on the operator line" $'cat <<EOF > "$(mktemp)"\nplain\nEOF'
   # Fail open on input it cannot read.
   ERR="$(printf 'not json' | python3 "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" 2>&1)"
   RC=$?
