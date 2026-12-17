@@ -15,7 +15,10 @@
 #   --take <path>     mkdir locks/file-<key>/ and write its meta (state: editing). <path> is relative
 #                     to the ledger root. Held by another prompt: print the holder, exit 1. Already
 #                     yours: refresh the heartbeat, exit 0.
-#   --release <path>  remove the lock; only its owner may (else exit 1; not held is also exit 1).
+#   --release <path>  remove the lock; only its owner may (else exit 1; not held is also exit 1),
+#                     and only once the path has LANDED: while git still reports it differing from
+#                     HEAD (untracked, staged or modified), the lock is kept and the exit is 1; when
+#                     git cannot answer, the lock is kept and the exit is 2.
 #   --beat <prompt>   refresh the heartbeat of every lock whose meta names the prompt.
 #   --write           regenerate .cursor/ledger/claims.md from every locks/file-*/meta, under the
 #                     registry mutex (LEDGER_MUTEX_TRIES tries, default 30, 1 s apart).
@@ -28,7 +31,8 @@
 # spelled through a product's linked worktree folded onto the product's own path first.
 # Rows carry no age: a relative "since" would make --check drift with the clock.
 #
-# Exit codes: 0 done / equal, 1 held, not owner, or claims.md differs, 2 bad usage or no ledger,
+# Exit codes: 0 done / equal, 1 held, not owner, not landed, or claims.md differs, 2 bad usage, no
+#             ledger, or git could not say whether a released path landed,
 #             3 the registry mutex could not be taken.
 # --check ends with a VERDICT line: verified | finding | could not check.
 
@@ -197,8 +201,21 @@ do_take() {
   return 1
 }
 
+# landed_status <ledger-root-relative path, as spelled>: print git's porcelain status of the path,
+# asked of the checkout that owns it (the nearest existing folder, so a deleted folder or a file
+# never created still gets an answer). Empty output: the path does not differ from HEAD. Returns 2
+# when git cannot answer. Not `git diff --quiet HEAD`, which passes an untracked, never-committed
+# file and a dirty file inside a product asked from the root.
+landed_status() {
+  local abs="$ROOT/${1#./}" dir
+  dir="$(dirname "$abs")"
+  while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do dir="$(dirname "$dir")"; done
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    git -C "$dir" status --porcelain -- "${abs#"$dir"/}" 2>/dev/null || return 2
+}
+
 do_release() {
-  local path dir holder
+  local path dir holder st
   path="$(canon_path "$RELEASE")"
   dir="$LOCKS/file-$(key_of "$path")"
   [ -d "$dir" ] || {
@@ -208,6 +225,15 @@ do_release() {
   holder="$(meta_field prompt "$dir/meta")"
   if [ "$holder" != "$PROMPT" ]; then
     echo "not yours: $path is held by '${holder:-unknown}'" >&2
+    return 1
+  fi
+  # Release on what LANDED, never on the attempt: a refused commit leaves the edit in the tree.
+  st="$(landed_status "$RELEASE")" || {
+    echo "could not check: git cannot say whether $RELEASE has landed; the lock is kept" >&2
+    return 2
+  }
+  if [ -n "$st" ]; then
+    echo "not landed: $RELEASE still differs from HEAD ($st); commit or discard it, then release" >&2
     return 1
   fi
   rm -rf "$dir"
