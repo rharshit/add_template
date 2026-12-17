@@ -121,9 +121,10 @@ Rules:
 - **No emojis** anywhere in the message (§13).
 - **Never add a co-author or attribution trailer**: no `Co-authored-by` line, no tool or model
   credit, no "as requested" (§10). The commit is authored by the person you work for.
-- **A merge commit's subject says what it merges**: the branch or task and the reviewed sha
-  (`merge seat/x at <sha>: <task>`), never git's bare default. The attribution refusal applies to
-  merges and reverts too.
+- **A merge commit's subject says what it merges**: the merged branch, its reviewed sha and the
+  task, as `chore(merge): <branch> at <sha>: <task>`, never git's bare default. The subject follows
+  the same Conventional Commits rules as any other, and the attribution refusal applies to merges
+  and reverts too.
 - **Never pass `--no-verify`.** A hook that cannot run on this machine is a finding to report or
   fix; commit where it can run. Hook output never suggests bypassing the hook.
 
