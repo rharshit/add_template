@@ -19,8 +19,15 @@ files - so one session's `git add`, build, or discard acts on the other's work, 
 can prevent that. A worktree removes the whole class:
 
 ```bash
-git worktree add ../<project>-<session-name> -b work/<session-name>   # one per session
+cd <product> && git worktree add ../<product>-<session-name> -b work/<session-name>   # one per session
 ```
+
+**In this superproject, the worktree is of the product you change**, made from inside that product:
+`./tools/seat-worktree.sh create <session-name>`, run in `<product>/`, puts
+`<product>-<session-name>` beside it. A worktree of the root does not share the root's product
+checkouts: its submodules start empty, and one initialised there keeps its own object store, so a
+product commit made in a root worktree can be lost with that worktree. Use a root worktree only for
+root files - docs, rules and gitlinks.
 
 - Commit only in your own worktree. Merge into the shared branch by the **full sha** of the commit
   that was reviewed, never by branch name, and gate the **merged** tree before the merge commit
@@ -64,7 +71,12 @@ There are three lock classes:
 | Commit | `locks/commit/` | the seconds of one prompt's stage-and-commit | 5 minutes (`MUTEX_TTL`) |
 
 `<key>` is the first 16 hex characters of the SHA-1 of the exact **ledger-root-relative** path, so a
-path maps to one lock deterministically:
+path maps to one lock deterministically. **In this superproject that path is the canonical product
+path**: a session in `<product>-<session-name>/` still locks `<product>/src/...`, so two sessions
+editing one logical file collide at the claim, not at the merge. `./tools/ledger-claims.sh` folds a
+product worktree's path onto the product itself, through the submodule's git directory and never a
+name prefix; a key computed by hand must do the same. The file need not exist yet - a key is an
+identity, not a file reference:
 
 ```bash
 key="$(printf '%s' "src/auth/session.ts" | shasum | cut -c1-16)"   # sha1sum on Linux

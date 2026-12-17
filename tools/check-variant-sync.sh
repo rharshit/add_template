@@ -9,7 +9,7 @@
 # This script makes that drift LOUD instead of silent. It compares the rule files that are
 # supposed to be identical, and reports the ones that are not.
 #
-# The six topology-sensitive files are expected to differ and are skipped - but their DIFFERENCE
+# The seven topology-sensitive files are expected to differ and are skipped - but their DIFFERENCE
 # is also checked: if one of them is byte-identical across variants, the superproject copy was
 # probably never patched, which is its own bug.
 #
@@ -45,6 +45,7 @@ TOPOLOGY_SENSITIVE="
 03-doc-style.mdc
 05-issues-tracking.mdc
 06-git-and-version-control.mdc
+09-multi-session-work.mdc
 10-architecture-and-modularity.mdc
 13-api-and-contracts.mdc
 "
