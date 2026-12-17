@@ -22,7 +22,8 @@
 #      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
 #      paths (tools/check-portable-paths.sh), agent wrappers generated from their briefs
 #      (tools/gen-agents.sh --check), and, in a superproject root, each bumped product's gate
-#      (tools/check-gate.sh)
+#      (tools/check-gate.sh). A gate exit 1 refuses; exit 3 (incomplete: a step skipped for a
+#      missing tool) and exit 2 (could not run) warn and let the commit through.
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
@@ -310,13 +311,20 @@ fi
 if [ -f tools/gate.sh ]; then
   out="$(bash tools/gate.sh --staged 2>&1)"
   rc=$?
-  if [ "$rc" -ne 0 ]; then
-    printf '%s\n' "$out" | grep -E '^(FAIL|  )' | sed 's/^/    /' >&2
-    if [ "$rc" -eq 1 ]; then
+  # The gate's contract: 1 refuses; 3 (a step skipped for a missing tool) and 2 warn, by name.
+  case "$rc" in
+    0) ;;
+    1)
+      printf '%s\n' "$out" | grep -E '^(FAIL|  )' | sed 's/^/    /' >&2
       fail "the verification gate failed (tools/gate.sh)"
       STATUS=1
-    else warn "the verification gate could not run (tools/gate.sh exit $rc)"; fi
-  fi
+      ;;
+    3)
+      printf '%s\n' "$out" | grep -E '^SKIPPED' | sed 's/^/    /' >&2
+      warn "the verification gate is incomplete: a step was skipped for a missing tool (tools/gate.sh exit 3)"
+      ;;
+    *) warn "the verification gate could not run (tools/gate.sh exit $rc)" ;;
+  esac
 fi
 if [ -f tools/issue-register.sh ]; then
   while IFS= read -r f; do
@@ -360,11 +368,20 @@ if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agen
   fi
 fi
 if [ -f tools/check-gate.sh ]; then
-  if ! out="$(bash tools/check-gate.sh 2>&1)"; then
-    printf '%s\n' "$out" | sed 's/^/    /' >&2
-    fail "a bumped product's gate failed (tools/check-gate.sh)"
-    STATUS=1
-  fi
+  out="$(bash tools/check-gate.sh 2>&1)"
+  rc=$?
+  case "$rc" in
+    0) ;;
+    3)
+      printf '%s\n' "$out" | sed 's/^/    /' >&2
+      warn "a bumped product's gate is incomplete: a step was skipped for a missing tool (tools/check-gate.sh exit 3)"
+      ;;
+    *)
+      printf '%s\n' "$out" | sed 's/^/    /' >&2
+      fail "a bumped product's gate failed (tools/check-gate.sh exit $rc)"
+      STATUS=1
+      ;;
+  esac
 fi
 
 if [ "$STATUS" -ne 0 ]; then
