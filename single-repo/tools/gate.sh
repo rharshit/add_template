@@ -16,14 +16,17 @@
 # tools/gate.conf holds one `<step>: <command line>` per line (# comments allowed). A step with no
 # line is reported "SKIPPED <step> (not configured)"; a step whose command is not installed is
 # reported "SKIPPED <step> (<command> not installed)". A skip is never a pass: it is printed, so
-# the reader knows what did not run. Every configured step runs even after one fails, so one
-# run shows every failure.
+# the reader knows what did not run, and a step skipped for a MISSING TOOL (a step command, or the
+# shell step's own linters) makes the run incomplete. Every configured step runs even after one
+# fails, so one run shows every failure.
 #
 # Usage:  ./tools/gate.sh [--tests | --full] [--staged]
 #   --staged  limit the shell step to staged files (what the pre-commit hook uses)
 #
 # Exit status (the checker contract): 0 every step that ran passed, 1 a step failed, 2 could not
-# run (bad usage, not a git repository). The verdict is printed last.
+# run (bad usage, not a git repository), 3 incomplete - no step failed, but one was skipped for a
+# missing tool. A finding outranks incomplete. The verdict is printed last; the pre-commit hook
+# warns on 3 and CI fails on it.
 
 set -uo pipefail
 
@@ -35,7 +38,7 @@ for a in "$@"; do
     --full) LEVEL=full ;;
     --staged) STAGED=1 ;;
     -h | --help)
-      sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,/^# warns on 3/p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -54,12 +57,17 @@ cd "$ROOT" || exit 2
 CONF="tools/gate.conf"
 
 STATUS=0
+INCOMPLETE=0
 ok() { printf 'ok %s\n' "$1"; }
 bad() {
   printf 'FAIL %s\n' "$1"
   STATUS=1
 }
 skip() { printf 'SKIPPED %s\n' "$1"; }
+missing() { # a skip for a missing tool: the run cannot be verified
+  skip "$1"
+  INCOMPLETE=1
+}
 
 # conf_cmd <step>: the configured command line for a step, or empty.
 conf_cmd() {
@@ -77,7 +85,7 @@ run_step() {
   fi
   first="${cmd%% *}"
   if ! command -v "$first" >/dev/null 2>&1; then
-    skip "$step ($first not installed)"
+    missing "$step ($first not installed)"
     return
   fi
   if sh -c "$cmd"; then ok "$step"; else bad "$step (exit $?: $cmd)"; fi
@@ -102,7 +110,7 @@ EOF
 for t in shellcheck shfmt; do
   [ -z "$SHELL_FILES" ] && break
   if ! command -v "$t" >/dev/null 2>&1; then
-    skip "shell: $t (not installed)"
+    missing "shell: $t (not installed)"
     continue
   fi
   while IFS= read -r f; do
@@ -144,5 +152,12 @@ if [ "$LEVEL" = full ]; then
   run_step full-suite
 fi
 
-if [ "$STATUS" -eq 0 ]; then printf 'VERDICT: verified\n'; else printf 'VERDICT: finding\n'; fi
+if [ "$STATUS" -ne 0 ]; then
+  printf 'VERDICT: finding\n'
+elif [ "$INCOMPLETE" -eq 1 ]; then
+  printf 'VERDICT: incomplete\n'
+  STATUS=3
+else
+  printf 'VERDICT: verified\n'
+fi
 exit "$STATUS"
