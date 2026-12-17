@@ -40,8 +40,8 @@ Each step is its own task and its own commit
    commit shas, and fill its placeholders; it runs the same gate. Do the same for
    `dependency-audit.yml.example` once `tools/audit.conf` names a scanner.
    Fill `.github/CODEOWNERS` with the user or team that reviews each path.
-10. **Prove bootstrapping is complete**: choose the register prefix in `issues.md` (its
-   `<<FILL: PREFIX>>` lines, capitals and digits) and set its used-ids footer to `<PREFIX>-0`; then
+10. **Prove bootstrapping is complete**: choose the register prefix in `issues.md` (replace its
+   PREFIX placeholder, capitals and digits) and set its used-ids footer to `<PREFIX>-0`; then
    `./tools/check-placeholders.sh` passes - no `<<FILL: ...>>`
    marker remains outside the template files that keep them on purpose.
 11. **Delete this file** (`bootstrap.md`) - the project is initialized.

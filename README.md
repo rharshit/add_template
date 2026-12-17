@@ -125,7 +125,9 @@ Work through them in this order:
 8. **`.github/workflows/ci.yml.example`** - fill in and rename to `ci.yml`.
 9. **`SECURITY.md`** - the reporting contact and supported versions.
 10. Nothing to delete: a profile you did not choose was never copied (`apply.sh --with`). To add
-    one later, re-run `apply.sh` with it; never copy a rule file in by hand.
+    one later, re-run `apply.sh --force` with the full profile list. **It overwrites the files you
+    have already filled in**, so review the diff it leaves and restore those files before
+    committing. Never copy a rule file in by hand.
 
 ## What is in a variant
 
