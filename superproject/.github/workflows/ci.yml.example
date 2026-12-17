@@ -25,11 +25,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # The products are separate private repositories, and the default job token reads only this
+      # one, so the submodule checkout needs a token that can read every product: store a
+      # read-only, fine-grained token as the SUBMODULE_TOKEN secret (rule 14: least privilege).
       - name: Check out, with the products
         uses: actions/checkout@<<FILL: COMMIT_SHA>>
         with:
           submodules: true
           fetch-depth: 0
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       # The root's own scripts and the shipped self-tests. A missing tool makes the gate exit 3,
       # incomplete, and any non-zero exit fails this job: a bare runner can never read as green.

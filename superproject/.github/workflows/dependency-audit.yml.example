@@ -4,6 +4,11 @@
 # schedule, not only on change. Rename to dependency-audit.yml once tools/audit.conf names at least
 # one scanner. Pin every action to a full commit sha (rule 14); the placeholders below must be
 # replaced with real shas.
+#
+# This is the superproject ROOT's audit. It checks out the products, so a root audit.conf can scan
+# them too; they are separate private repositories that the default job token cannot read, so the
+# checkout uses a read-only token stored as the SUBMODULE_TOKEN secret. Each product also runs its
+# own scheduled audit (product-template/.github/workflows/dependency-audit.yml.example).
 name: dependency-audit
 
 on:
@@ -20,6 +25,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@<<FILL: full commit sha of actions/checkout>>
+        with:
+          submodules: true
+          token: ${{ secrets.SUBMODULE_TOKEN }}
       # <<FILL: install the toolchain and the scanners audit.conf names>>
       - name: Run the audit
         run: ./tools/audit.sh

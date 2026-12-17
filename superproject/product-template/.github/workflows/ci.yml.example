@@ -39,6 +39,16 @@ jobs:
       - name: Check out
         uses: actions/checkout@<<FILL: COMMIT_SHA>>  # v4.x
 
+      # Optional: a product whose checks read the workspace root (its shared rules or root tools)
+      # checks the root out beside itself. The root is a separate private repository the default
+      # job token cannot read, so this uses a read-only token stored as the SUBMODULE_TOKEN secret.
+      # - name: Check out the workspace root
+      #   uses: actions/checkout@<full commit sha of actions/checkout>
+      #   with:
+      #     repository: <owner>/<root repository>
+      #     path: workspace-root
+      #     token: ${{ secrets.SUBMODULE_TOKEN }}
+
       - name: Set up toolchain
         uses: <<FILL: SETUP_ACTION>>@<<FILL: COMMIT_SHA>>
         with:
