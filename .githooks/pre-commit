@@ -15,8 +15,9 @@
 #      beside it, because a deletion can break it.
 #   3. The red step of strict TDD: the failing test is committed first, alone. When every staged
 #      path is a test (*.test.sh, or under a tests/ directory), failing tests are reported as red
-#      and do not refuse the commit; the sync check still does. The next commit stages the code,
-#      so the same tests then refuse it until they pass.
+#      and do not refuse the commit; the sync check still does. A red test runs again only when a
+#      later commit stages a path mapped to it, so it is not guaranteed to be rerun by the commit
+#      that makes it pass: the batch run of every test is the backstop.
 #
 # Exit status (the gate exit contract): 0 passed; 1 a check failed; 2 could not check (not in a
 # repository, the index could not be exported, or the sync checker is missing).
@@ -110,7 +111,8 @@ trap 'rm -rf "$EXPORT" "$OUT"' EXIT
 # red-ok, a failure is reported as red and does not refuse the commit.
 run() {
   start=$(date +%s)
-  (cd "$EXPORT" && bash "$2") >"$OUT" 2>&1
+  # stdin closed: a test that reads it would otherwise swallow the list of tests still to run.
+  (cd "$EXPORT" && bash "$2") </dev/null >"$OUT" 2>&1
   rc=$?
   secs=$(($(date +%s) - start))
   if [ "$rc" -eq 0 ]; then
