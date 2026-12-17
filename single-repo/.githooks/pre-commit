@@ -309,8 +309,26 @@ EOF
 fi
 
 # ---- 12. Shipped checkers ------------------------------------------------------------------------
+# checker_verdict <rc> <output> <message on a finding>: the checker contract. 0 passes; 2 (could not
+# check) warns and lets the commit through, saying the check did not run; 1 and any other code
+# refuse. Every checker runs with stdin closed, so one that reads stdin cannot swallow the list of
+# files still to check.
+checker_verdict() {
+  case "$1" in
+    0) return 0 ;;
+    2)
+      printf '%s\n' "$2" | sed "s|$B/||g; s/^/    /" >&2
+      warn "could not check (exit 2), so this check did not run: $3"
+      ;;
+    *)
+      printf '%s\n' "$2" | sed "s|$B/||g; s/^/    /" >&2
+      fail "$3 (exit $1)"
+      STATUS=1
+      ;;
+  esac
+}
 if [ -f tools/gate.sh ]; then
-  out="$(bash tools/gate.sh --staged 2>&1)"
+  out="$(bash tools/gate.sh --staged 2>&1 </dev/null)"
   rc=$?
   # The gate's contract: 1 refuses; 3 (a step skipped for a missing tool) refuses too, with its own
   # message (X-240: a skip that is never refused lets a finding through a "clean" gate); 2 warns.
@@ -335,11 +353,9 @@ if [ -f tools/issue-register.sh ]; then
   while IFS= read -r f; do
     case "$f" in issues.md | */issues.md) ;; *) continue ;; esac
     [ -f "$B/$f" ] || continue
-    if ! out="$(bash tools/issue-register.sh --check "$B/$f" 2>&1)"; then
-      printf '%s\n' "$out" | sed '$d' | sed 's/^/    /' >&2
-      fail "register summary out of step with its entries (tools/issue-register.sh --write fixes it): $f"
-      STATUS=1
-    fi
+    out="$(bash tools/issue-register.sh --check "$B/$f" 2>&1 </dev/null)"
+    checker_verdict $? "$out" \
+      "register summary out of step with its entries (tools/issue-register.sh --write fixes it): $f"
   done <<EOF
 $SCAN
 EOF
@@ -357,23 +373,23 @@ if [ -f tools/check-portable-paths.sh ]; then
 $SCAN
 EOF
   if [ -n "$cfg" ]; then
-    # shellcheck disable=SC2086 # one staged-blob path per word is intended
-    if ! out="$(printf '%s' "$cfg" | tr '\n' '\0' | xargs -0 bash tools/check-portable-paths.sh 2>&1)"; then
-      printf '%s\n' "$out" | sed '$d' | sed "s|$B/||; s/^/    /" >&2
-      fail "executed configuration names a home-directory path; use a relative path or a variable"
-      STATUS=1
-    fi
+    # The staged blobs go in as arguments (the hook takes none of its own), and stdin is closed.
+    set --
+    while IFS= read -r c; do [ -n "$c" ] && set -- "$@" "$c"; done <<EOF_CFG
+$cfg
+EOF_CFG
+    out="$(bash tools/check-portable-paths.sh "$@" 2>&1 </dev/null)"
+    checker_verdict $? "$out" \
+      "executed configuration names a home-directory path; use a relative path or a variable"
   fi
 fi
 if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
-  if ! out="$(bash tools/gen-agents.sh --check 2>&1)"; then
-    printf '%s\n' "$out" | sed 's/^/    /' >&2
-    fail "agent wrappers out of step with their briefs (tools/gen-agents.sh --write, then stage them)"
-    STATUS=1
-  fi
+  out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"
+  checker_verdict $? "$out" \
+    "agent wrappers out of step with their briefs (tools/gen-agents.sh --write, then stage them)"
 fi
 if [ -f tools/check-gate.sh ]; then
-  out="$(bash tools/check-gate.sh 2>&1)"
+  out="$(bash tools/check-gate.sh 2>&1 </dev/null)"
   rc=$?
   case "$rc" in
     0) ;;
@@ -383,11 +399,7 @@ if [ -f tools/check-gate.sh ]; then
       printf '    install each tool the product gate above names as not installed, then commit again\n' >&2
       STATUS=1
       ;;
-    *)
-      printf '%s\n' "$out" | sed 's/^/    /' >&2
-      fail "a bumped product's gate failed (tools/check-gate.sh exit $rc)"
-      STATUS=1
-      ;;
+    *) checker_verdict "$rc" "$out" "a bumped product's gate failed (tools/check-gate.sh)" ;;
   esac
 fi
 
