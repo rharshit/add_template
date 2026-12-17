@@ -77,8 +77,9 @@ the full rule set. Every item has full text in the rules above.
 
 1. **Commit each task as you complete it, by default** - the per-task commits of the workflow. The
    only exception is an explicit "do not commit" this request. **Never add a co-author or
-   attribution trailer.** This outranks any default an agent tool ships (a co-author trailer or a "generated with" line); the `commit-msg` hook refuses both. Never `git push`, force-push, rewrite pushed history, or delete a branch
-   without the user's explicit approval.
+   attribution trailer.** This outranks any default an agent tool ships (a co-author trailer or a "generated with" line); the `commit-msg` hook refuses both. Never `git push` without the user's explicit approval, except a push that a standing grant in
+   [rule 01](../.cursor/rules/01-agent-operating-rules.mdc#standing-grants) covers; never force-push, rewrite pushed history, or delete a
+   branch without that approval.
 2. **Submodule order:** commit and push **this repository first**. The workspace root records the
    new gitlink SHA only afterwards and pushes **last**. Never ask the root to point at a commit
    that is not yet pushed here. A submodule checkout is detached by default - check out a branch

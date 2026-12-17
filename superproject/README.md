@@ -67,7 +67,7 @@ ahead of its gitlink looks current), and never run a whole-tree `git submodule u
 detaches every product at its recorded commit. Run `./tools/check-gitlinks.sh --published` right
 before pushing root.
 
-**Agents commit each task by default, with no co-author; `git push` and history rewrites need explicit approval.**
+**Agents commit each task by default, with no co-author; `git push` and history rewrites need explicit approval, except a push a standing grant in rule 01 covers.**
 
 ## Rules
 

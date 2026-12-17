@@ -649,7 +649,7 @@ Every code implementation follows one loop, stated in full in [`07-task-executio
 
 The atomic green unit is the **change set (phase)**, not the task or the individual commit: the suite is green when the phase's **final commit lands** (an intermediate commit, notably the failing-test commit, is red by design), while the style/format gate still passes on every commit. **Separate tasks are separate commits - mandatory**; a phase's tests, code, issue records, and docs travel together **within that change set** as separate commits, never combined into one. Full detail in [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc).
 
-Committing is the default (§10): commit each task as you complete it, without waiting to be asked - the only exception is an explicit "do not commit" in the current request, and no commit ever carries a co-author or attribution trailer. `git push` and any rewrite of published history still require the user's explicit approval, asked first; the branch and pull-request flow in §14 is unchanged.
+Committing is the default (§10): commit each task as you complete it, without waiting to be asked - the only exception is an explicit "do not commit" in the current request, and no commit ever carries a co-author or attribution trailer. `git push` and any rewrite of published history still require the user's explicit approval, asked first, except a push that a standing grant in rule 01 covers; the branch and pull-request flow in §14 is unchanged.
 
 A red intermediate commit (the failing test) lives on the working branch only; the shared branch
 receives a phase only once it is green ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).

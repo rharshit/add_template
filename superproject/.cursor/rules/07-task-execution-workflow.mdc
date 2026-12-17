@@ -182,7 +182,8 @@ run - never per fix (§5, §12, [`05-issues-tracking.mdc`](05-issues-tracking.md
 
 - Review every issue marked `State: fixed` in `issues.md` and every task marked completed (`[x]`) in
   `TODO.md`, and **ask the user which to remove**. Remove only the confirmed ones, each as its own
-  `docs:` task; leave the rest in place, still marked.
+  `docs:` task; leave the rest in place, still marked. An entry a standing grant covers needs no
+  ask ([`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc#standing-grants)).
 - This is the single point where issue and task removal happens, so an autonomous run never stops
   mid-flight to ask - it marks state as it goes (`fixed`, completed) and confirms once, here.
 
@@ -193,5 +194,6 @@ run - never per fix (§5, §12, [`05-issues-tracking.mdc`](05-issues-tracking.md
   explicit "do not commit" in the current request, which leaves the work uncommitted. No commit
   ever carries a co-author or attribution trailer.
 - **Push and history rewrites need explicit approval.** `git push`, and any rewrite of published
-  history, require the user's approval in the current request - asked first. The commit/push order
+  history, require the user's approval in the current request - asked first - except a push that a
+  standing grant covers ([`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc#standing-grants)). The commit/push order
   (§14, [`06-git-and-version-control.mdc`](06-git-and-version-control.mdc)) is unchanged.

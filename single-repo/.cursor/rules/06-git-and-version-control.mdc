@@ -24,8 +24,9 @@ that default is the tool's configuration, not this repository's. The `commit-msg
 both, so a commit carrying one fails rather than landing.
 
 **`git push` and rewriting published history always require the user's explicit approval in the
-current request.** Ask first, and act only after approval. This covers pushing, and never, without
-that approval:
+current request**, except a push that a standing grant covers
+([`01-agent-operating-rules.mdc`](01-agent-operating-rules.mdc#standing-grants)). Ask first, and act
+only after approval. This covers pushing, and never, without that approval:
 
 - force-push, or rewrite any history that has been pushed;
 - amend a commit that has already been pushed;
@@ -182,7 +183,7 @@ evolves. At minimum, ignore:
 
 ## Checklist before each commit
 
-- [ ] Commits are the default this request (the user has not said "do not commit"); `git push` and history rewrites still need explicit approval
+- [ ] Commits are the default this request (the user has not said "do not commit"); `git push` and history rewrites still need explicit approval, except a push a standing grant in rule 01 covers
 - [ ] The task's targeted tests ran and their output was read; the guard pack and full suite passed at the phase boundary, on exactly what merges (an intermediate failing-test commit is red by design, on the working branch only)
 - [ ] Committed by pathspec (`git commit -- <paths>`) after reading the staged stat, on a branch, not a detached HEAD
 - [ ] Every doc the change invalidated is updated in the same change set
