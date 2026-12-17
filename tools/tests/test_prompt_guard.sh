@@ -132,6 +132,59 @@ for variant in single-repo superproject; do
   rm -rf "$root"
 done
 
+# The workspace root (NT-1, NT-2): a guard run in a linked worktree, or a product's guard run in a
+# product submodule or its worktree, must read the ONE ledger at the workspace's primary checkout
+# and say where it is; a product cloned alone keeps its own.
+g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
+# seed_repo <dir> <variant>: a git repository holding the variant's guard and workspace resolver.
+seed_repo() {
+  g init -q "$1"
+  mkdir -p "$1/.claude/hooks" "$1/tools"
+  cp "$TEMPLATE_ROOT/$2/.claude/hooks/prompt-guard.sh" "$1/.claude/hooks/"
+  [ -f "$TEMPLATE_ROOT/$2/tools/workspace-root.sh" ] && cp "$TEMPLATE_ROOT/$2/tools/workspace-root.sh" "$1/tools/"
+  g -C "$1" add -A && g -C "$1" commit -q -m seed
+}
+# a_prompt <root>: one live prompt ledger at <root>.
+a_prompt() {
+  mkdir -p "$1/.cursor/ledger/shared-ab12"
+  printf -- '- [P1.T1] status: started - one\n' >"$1/.cursor/ledger/shared-ab12/current.md"
+}
+W="$(mktemp -d "${TMPDIR:-/tmp}/pg-ws.XXXXXX")"
+W="$(cd "$W" && pwd -P)"
+for variant in single-repo superproject; do
+  ws="$W/$variant-ws"
+  seed_repo "$ws" "$variant"
+  a_prompt "$ws"
+  g -C "$ws" worktree add -q -b seat/a "$ws-seat" >/dev/null 2>&1
+  out="$(run_guard "$ws-seat")"
+  assert_contains "$variant/worktree: reads the primary's ledger" "$out" "shared-ab12"
+  assert_contains "$variant/worktree: names the ledger at the primary" "$out" "$ws/.cursor/ledger"
+  [ ! -e "$ws-seat/.cursor" ] && pass "$variant/worktree: creates nothing in the worktree" \
+    || fail "$variant/worktree: creates nothing in the worktree"
+  out="$(run_guard "$ws")"
+  assert_lacks "$variant/primary: no ledger-location line at the primary" "$out" "Ledger root:"
+done
+
+pt=superproject/product-template
+seed_repo "$W/product-origin" "$pt"
+g init -q "$W/sp"
+g -C "$W/sp" commit -q --allow-empty -m root
+g -C "$W/sp" submodule add -q "$W/product-origin" product >/dev/null 2>&1
+g -C "$W/sp" commit -q -m sub
+a_prompt "$W/sp"
+g -C "$W/sp/product" worktree add -q -b seat/p "$W/product-seat" >/dev/null 2>&1
+out="$(run_guard "$W/sp/product")"
+assert_contains "product: the product's guard reads the workspace ledger" "$out" "shared-ab12"
+assert_contains "product: names the workspace ledger" "$out" "$W/sp/.cursor/ledger"
+out="$(run_guard "$W/product-seat")"
+assert_contains "product worktree: reads the workspace ledger" "$out" "shared-ab12"
+g clone -q "$W/product-origin" "$W/product-alone" >/dev/null 2>&1
+out="$(run_guard "$W/product-alone")"
+assert_contains "product cloned alone: its own ledger, none yet" "$out" "NO PROMPT LEDGERS EXIST"
+[ ! -e "$W/product-alone/.cursor" ] && [ ! -e "$W/sp/product/.cursor" ] \
+  && pass "product: the guard creates nothing" || fail "product: the guard creates nothing"
+rm -rf "$W"
+
 # Both variants must ship byte-identical guard + settings (parity).
 if cmp -s "$TEMPLATE_ROOT/single-repo/.claude/hooks/prompt-guard.sh" \
   "$TEMPLATE_ROOT/superproject/.claude/hooks/prompt-guard.sh"; then
