@@ -150,7 +150,11 @@ Any change to a persisted schema or stored data:
    queued behind a long transaction fails fast instead of blocking every query queued behind it.
    **Build an index concurrently, and outside the migration's transaction**, where the database
    supports it - a concurrent build cannot run inside a transaction, and a plain one blocks writes
-   for its whole duration.
+   for its whole duration. **First check the migration tool's own lock:** a tool that holds its
+   lock inside an open transaction (Flyway on PostgreSQL does, by default) makes a concurrent build
+   wait on that transaction until its bound passes. Prove the shape with an integration test before
+   the first such migration ships; where the tool cannot release it, build indexes in the
+   migration's transaction after the lock bound, and batch or schedule a table too large for that.
 6. **Has a verified backup** before anything destructive, and a tested restore path.
 
 ## Deprecation
