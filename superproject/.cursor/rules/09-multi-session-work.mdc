@@ -23,8 +23,8 @@ cd <product> && git worktree add ../<product>-<session-name> -b work/<session-na
 ```
 
 **In this superproject, the worktree is of the product you change**, made from inside that product:
-`./tools/seat-worktree.sh create <session-name>`, run in `<product>/`, puts
-`<product>-<session-name>` beside it. A worktree of the root does not share the root's product
+`../tools/seat-worktree.sh create <session-name>`, the root's tool run from inside `<product>/`,
+puts `<product>-<session-name>` beside it. A worktree of the root does not share the root's product
 checkouts: its submodules start empty, and one initialised there keeps its own object store, so a
 product commit made in a root worktree can be lost with that worktree. Use a root worktree only for
 root files - docs, rules and gitlinks.
