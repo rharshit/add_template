@@ -11,8 +11,8 @@ apply to **every repository in this workspace** - the root and each product subm
 
 **Rule inheritance matters here.** Cursor loads `.cursor/rules/` relative to the folder that is
 open, so a product opened standalone does **not** automatically see these rules. Each product
-carries its own `CLAUDE.md` and `AGENTS.md` with a `## Workspace rules` section that restates the
-load-bearing ones and links back here. If you are working inside a product, read that file **and**
+carries its own `CLAUDE.md` and `AGENTS.md` with a `## Workspace rules` section that names and
+links the load-bearing ones, one line each. If you are working inside a product, read that file **and**
 this one. The rules are plain Markdown with a small YAML frontmatter block - read the one that
 governs your work first.
 
@@ -127,8 +127,8 @@ commits will be hard to find.
   as its own project root for docs, tests, manifests, ignore files, and commits. Root commits are
   for workspace meta and submodule pointers only.
 - **Rule inheritance:** a product opened standalone does not see the root rules; each product's
-  `CLAUDE.md` and `AGENTS.md` carry a `## Workspace rules` section that restates the load-bearing
-  ones. A product may add its own `.cursor/rules/*.mdc`; those are **additive** and may tighten a
+  `CLAUDE.md` and `AGENTS.md` carry a `## Workspace rules` section that names and links the
+  load-bearing ones. A product may add its own `.cursor/rules/*.mdc`; those are **additive** and may tighten a
   root rule, never relax it.
 - **Product boundaries:** products communicate only through the documented contract - no shared
   datastore written by both, no shared file, no assumption about the other's internals.

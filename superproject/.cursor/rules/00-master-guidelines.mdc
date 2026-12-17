@@ -61,7 +61,8 @@ standalone therefore sees only its own rules - not these. That gap is closed exp
 incidentally:
 
 1. Every product repository carries a `CLAUDE.md` and an `AGENTS.md` whose `## Workspace rules`
-   section restates the load-bearing root rules and links back to this file.
+   section names and links the load-bearing root rules, one line each with the facts local to
+   the product, and never restates their text (rule 03).
 2. A product may add its **own** `.cursor/rules/*.mdc` for stack-specific conventions. Those are
    **additive**: they may tighten a root rule, never relax or contradict it.
 3. When a root rule changes in a way that affects a product, update that product's `CLAUDE.md`

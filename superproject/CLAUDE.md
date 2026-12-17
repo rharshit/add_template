@@ -142,7 +142,7 @@ cd <product_b>
   for workspace meta and submodule pointers only.
 - **Rule inheritance:** Cursor loads `.cursor/rules/` relative to the open folder, so a product
   opened standalone does **not** see these rules. Each product's `CLAUDE.md` and `AGENTS.md`
-  carry a `## Workspace rules` section that restates the load-bearing ones. A product may add its
+  carry a `## Workspace rules` section that names and links the load-bearing ones. A product may add its
   own `.cursor/rules/*.mdc`; those are **additive** and may tighten a root rule, never relax it.
 - **Product boundaries:** products communicate only through the documented contract - no shared
   datastore written by both, no shared file, no assumption about the other's internals.

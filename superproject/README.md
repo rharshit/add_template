@@ -74,7 +74,7 @@ before pushing root.
 The canonical rules live in [`.cursor/rules/`](.cursor/rules/) and apply to **every** repository
 in this workspace, not just the root. Because Cursor loads rules relative to the folder that is
 open, each product also carries a `CLAUDE.md` and `AGENTS.md` whose `## Workspace rules` section
-restates the load-bearing ones and links back here. A product may add its own
+names and links the load-bearing ones, one line each. A product may add its own
 `.cursor/rules/*.mdc` for stack-specific conventions; those are **additive** and may tighten a
 root rule, never relax it.
 

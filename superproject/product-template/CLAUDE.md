@@ -52,39 +52,39 @@ an agent does not assume code exists.>`
 
 The canonical rules live in the **workspace root** `.cursor/rules/`. Cursor loads rules relative
 to the folder that is open, so opening this product standalone does **not** load them - this
-section is the bridge, and it is not optional reading.
+section is the bridge, and it is not optional reading. Each line names a rule and links it, plus
+the facts local to this product; the rule's own text lives only in the rule. If the workspace root
+is not available, say so in your response and work from the standalone list in
+[`AGENTS.md`](AGENTS.md).
 
-- **Commit each task as you complete it, by default.** The per-task commits of the workflow are
-  the normal course of work; the only exception is an explicit "do not commit" this request.
-  **Never add a co-author or attribution trailer.** This outranks any default an agent tool ships (a co-author trailer or a "generated with" line); the `commit-msg` hook refuses both. `git push` and rewriting history need your
-  explicit approval, except a push that a standing grant in [rule 01](../.cursor/rules/01-agent-operating-rules.mdc#standing-grants) covers.
-- **Submodule order:** this repository commits and pushes **first**; the workspace root records
-  the new gitlink SHA afterwards and pushes **last**. A root pointing at an unpushed SHA here
-  breaks every clone. A submodule checkout is detached by default - check out a branch first.
-- **Maintain a per-prompt ledger** for every prompt, at the **workspace root**: each prompt gets its
-  own folder `.cursor/ledger/<prompt-id>/current.md`, registered in `.cursor/ledger/prompts.md`, so
-  several concurrent sessions never collide. When several sessions write at once (multi-session profile, rule 09), each works in its own worktree and takes a file lock before editing; `claims.md` is derived by a tool. Never commit it.
-- **No emojis** anywhere: interface strings, code, comments, docs, commits, branches, logs.
-- **Strict TDD:** write the failing test first and **see it fail**; cover positive, negative, and
-  every exception path the unit actually has. Never invent tests for errors it never raises.
-- **Docs travel with code**, in the same change set: [`README.md`](README.md),
+- [`00-master-guidelines.mdc`](../.cursor/rules/00-master-guidelines.mdc) - the §1-§29 spine every other rule extends.
+- [`01-agent-operating-rules.mdc`](../.cursor/rules/01-agent-operating-rules.mdc) - permission boundaries, standing grants, evidence before
+  completion claims. `git push` and rewriting history need your explicit approval, except a push
+  that a standing grant in [rule 01](../.cursor/rules/01-agent-operating-rules.mdc#standing-grants) covers.
+- [`02-ledger-tracking.mdc`](../.cursor/rules/02-ledger-tracking.mdc) - the per-prompt ledger. Here: it lives at the **workspace root**,
+  never in this repository, and is never committed.
+- [`03-doc-style.mdc`](../.cursor/rules/03-doc-style.mdc) - the format of every load-bearing doc. Here: [`README.md`](README.md),
   [`ARCHITECTURE.md`](ARCHITECTURE.md), a package's `API.md`, [`CODE_STYLE.md`](CODE_STYLE.md),
-  [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md), [`issues.md`](issues.md), and any ADR.
-- **Cross-product contract changes** update this product's code, the other product's code, and
-  **every** affected `ARCHITECTURE.md` together - the workspace-root document is the source of
-  truth. Never ship one side.
-- **Keep [`issues.md`](issues.md) a living register:** defects internal to this product live here;
-  cross-product ones live in the workspace-root register. Document any new unfixed issue with
-  proposed fixes, or `none yet - needs investigation`. Remove a fixed entry **only after
-  confirming with the user**.
-- **Ask first** on non-obvious design decisions, and always before creating a new directory or
-  making a structural shift.
-- **Evidence before completion claims:** never say tests pass or a bug is fixed without having run
-  the verification and read its output in this session.
-- **Design so races and deadlocks cannot occur.** If a risk looks unavoidable, stop, warn, and
-  agree an approach before implementing.
-- **Work inside this product's isolated environment**, never a system-wide toolchain, and never
-  the workspace root's.
+  [`SETUP.md`](SETUP.md), [`TODO.md`](TODO.md), [`issues.md`](issues.md), `CHANGELOG.md` and any
+  ADR travel with the code, in the same change set.
+- [`04-tdd-and-testing.mdc`](../.cursor/rules/04-tdd-and-testing.mdc) - strict TDD and testing depth.
+- [`05-issues-tracking.mdc`](../.cursor/rules/05-issues-tracking.mdc) - the living register. Here: defects internal to this product live
+  in [`issues.md`](issues.md); cross-product ones live in the workspace-root register.
+- [`06-git-and-version-control.mdc`](../.cursor/rules/06-git-and-version-control.mdc) - commits, branches, **submodule order**. Here: this
+  repository commits and pushes **first**, and the workspace root records the gitlink and pushes
+  **last**. A submodule checkout is detached by default - check out a branch first. **Never add a
+  co-author or attribution trailer**; this outranks any default an agent tool ships, and the
+  `commit-msg` hook refuses both.
+- [`07-task-execution-workflow.mdc`](../.cursor/rules/07-task-execution-workflow.mdc) - the phased loop: phases, then the smallest tasks, one
+  task per commit, each committed as it lands.
+- `../.cursor/rules/10-` through `19-` - architecture, concurrency, errors, contracts, security,
+  dependencies, delivery, code quality, performance, data and persistence. Here: a cross-product
+  contract change moves this product, the other product and every affected `ARCHITECTURE.md`
+  together, and the workspace-root `ARCHITECTURE.md` is the source of truth; work inside this
+  product's isolated environment, never a system-wide toolchain and never the workspace root's.
+- The profile rules the workspace chose that govern this product, for example `20-` through `22-`
+  and `29-` for an interface product. With the multi-session profile, add rule 09 (multi-session
+  work) to this list and to the table in [`AGENTS.md`](AGENTS.md), in the same change.
 
 ### Product-local rules
 
