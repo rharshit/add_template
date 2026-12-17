@@ -40,6 +40,15 @@ fresh
 check
 [ "$RC" -eq 0 ] && pass "clean copy: in sync" || fail "clean copy: in sync ($OUT)"
 
+# Rule 09 is topology-sensitive (NT-3): a superproject copy identical to single-repo's was never
+# patched for product worktrees and folded lock keys.
+fresh
+cp "$SCRATCH/t/single-repo/.cursor/rules/09-multi-session-work.mdc" "$SCRATCH/t/superproject/.cursor/rules/"
+check
+[ "$RC" -eq 1 ] && contains "$OUT" "09-multi-session-work.mdc" \
+  && pass "rule 09 never patched for the superproject: caught" \
+  || fail "rule 09 never patched for the superproject: caught (rc=$RC out=$OUT)"
+
 fresh
 printf '# drift\n' >>"$SCRATCH/t/superproject/product-template/.githooks/pre-commit"
 check
