@@ -21,7 +21,7 @@
 #   --peek          print the next name without reserving it
 #
 # State: <state>/allocations/<sequence>, where <state> is $TOOL_STATE_DIR if set, else
-# "$(git rev-parse --git-common-dir)/tool-state". Never committed.
+# "<the workspace root's git directory>/tool-state" (workspace-root.sh). Never committed.
 #
 # Concurrency: read-increment-write runs inside an atomic mkdir lock directory
 # (<counter>.lock). A lock whose owner process is gone is broken after a short wait.
@@ -72,8 +72,16 @@ case "$FLOOR" in *[!0-9]*) die "--floor must be a number" ;; esac
 # Resolve the state directory.
 STATE="${TOOL_STATE_DIR:-}"
 if [ -z "$STATE" ]; then
-  COMMON="$(git rev-parse --git-common-dir 2>/dev/null)" || die "not in a git repository and TOOL_STATE_DIR is unset"
-  case "$COMMON" in /*) ;; *) COMMON="$(pwd)/$COMMON" ;; esac
+  # The workspace root's git directory, so the root, its products and their worktrees share one
+  # state (workspace-root.sh).
+  # shellcheck source=/dev/null
+  . "$(dirname "${BASH_SOURCE[0]}")/workspace-root.sh" \
+    || die "cannot read tools/workspace-root.sh; set TOOL_STATE_DIR"
+  WS_ROOT="$(workspace_root "$PWD")" \
+    || die "not in a git repository and TOOL_STATE_DIR is unset"
+  COMMON="$(env -u GIT_DIR -u GIT_WORK_TREE \
+    git -C "$WS_ROOT" rev-parse --path-format=absolute --git-common-dir)" \
+    || die "cannot read the git directory of $WS_ROOT; set TOOL_STATE_DIR"
   STATE="$COMMON/tool-state"
 fi
 DIR="$STATE/allocations"

@@ -25,11 +25,11 @@
 # the run proceeds. Env SLOT_FREE_MEM_PCT overrides the reading (tests use it).
 #
 # Slots: <state>/slots/slot-<i> directories taken with atomic mkdir (under a short mkdir mutex),
-# <state> being $TOOL_STATE_DIR if set, else "$(git rev-parse --git-common-dir)/tool-state". The
-# slot's meta file records the pid of this tool; a slot whose pid is gone is reclaimed. A heavy
-# run takes slots in index order and gives back what it took if it cannot get all of them in time.
-# Every slot is released on every exit path (exit, INT, TERM). One clone's worktrees share slots;
-# separate clones and machines do not.
+# <state> being $TOOL_STATE_DIR if set, else "<the workspace root's git directory>/tool-state"
+# (workspace-root.sh). The slot's meta file records the pid of this tool; a slot whose pid is gone
+# is reclaimed. A heavy run takes slots in index order and gives back what it took if it cannot get
+# all of them in time. Every slot is released on every exit path (exit, INT, TERM). The root, its
+# products and every worktree of one workspace share slots; separate clones and machines do not.
 #
 # Exit codes: the command's own status; 2 usage or config error; 3 the wait expired without a
 # slot or enough free memory.
@@ -94,8 +94,16 @@ HEAVY_PCT="$(conf_get HEAVY_MIN_FREE_MEM_PCT 50)"
 
 STATE="${TOOL_STATE_DIR:-}"
 if [ -z "$STATE" ]; then
-  COMMON="$(git rev-parse --git-common-dir 2>/dev/null)" || die "not in a git repository and TOOL_STATE_DIR is unset"
-  case "$COMMON" in /*) ;; *) COMMON="$(pwd)/$COMMON" ;; esac
+  # The workspace root's git directory, so the root, its products and their worktrees share one
+  # state (workspace-root.sh).
+  # shellcheck source=/dev/null
+  . "$(dirname "${BASH_SOURCE[0]}")/workspace-root.sh" \
+    || die "cannot read tools/workspace-root.sh; set TOOL_STATE_DIR"
+  WS_ROOT="$(workspace_root "$PWD")" \
+    || die "not in a git repository and TOOL_STATE_DIR is unset"
+  COMMON="$(env -u GIT_DIR -u GIT_WORK_TREE \
+    git -C "$WS_ROOT" rev-parse --path-format=absolute --git-common-dir)" \
+    || die "cannot read the git directory of $WS_ROOT; set TOOL_STATE_DIR"
   STATE="$COMMON/tool-state"
 fi
 SD="$STATE/slots"

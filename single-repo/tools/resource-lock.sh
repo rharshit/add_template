@@ -28,8 +28,9 @@
 # waiters' tickets, and prints a line saying so. An owner on another host is assumed alive.
 #
 # State: <state>/resource-locks/<name>, where <state> is $TOOL_STATE_DIR if set, else
-# "$(git rev-parse --git-common-dir)/tool-state". Shared by the worktrees of one clone only. All
-# changes happen inside an atomic mkdir mutex (<name>/mutex).
+# "<the workspace root's git directory>/tool-state" (workspace-root.sh): shared by the root, its
+# products and every worktree of one workspace, not by separate clones. All changes happen inside an
+# atomic mkdir mutex (<name>/mutex).
 #
 # Exit codes:
 #   acquire  0 held (also when this owner already held it)   1 still held by a live owner   2 usage
@@ -77,8 +78,16 @@ if [ "$CMD" != status ]; then [ -n "$OWNER" ] || die "$CMD needs --for <owner>";
 
 STATE="${TOOL_STATE_DIR:-}"
 if [ -z "$STATE" ]; then
-  COMMON="$(git rev-parse --git-common-dir 2>/dev/null)" || die "not in a git repository and TOOL_STATE_DIR is unset"
-  case "$COMMON" in /*) ;; *) COMMON="$(pwd)/$COMMON" ;; esac
+  # The workspace root's git directory, so the root, its products and their worktrees share one
+  # state (workspace-root.sh).
+  # shellcheck source=/dev/null
+  . "$(dirname "${BASH_SOURCE[0]}")/workspace-root.sh" \
+    || die "cannot read tools/workspace-root.sh; set TOOL_STATE_DIR"
+  WS_ROOT="$(workspace_root "$PWD")" \
+    || die "not in a git repository and TOOL_STATE_DIR is unset"
+  COMMON="$(env -u GIT_DIR -u GIT_WORK_TREE \
+    git -C "$WS_ROOT" rev-parse --path-format=absolute --git-common-dir)" \
+    || die "cannot read the git directory of $WS_ROOT; set TOOL_STATE_DIR"
   STATE="$COMMON/tool-state"
 fi
 R="$STATE/resource-locks/$NAME"
