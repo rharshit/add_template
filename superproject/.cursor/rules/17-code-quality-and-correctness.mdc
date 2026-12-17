@@ -74,6 +74,11 @@ steps it could not run. **A gate failure the change caused is fixed in the same 
 recorded in `issues.md` and deferred. Do not hand-run a checker right before a commit whose hook
 runs it - that is the same check twice.
 
+**Never bypass the gate with `--no-verify`** ([`06-git-and-version-control.mdc`](06-git-and-version-control.mdc));
+a hook that cannot run here is reported, not skipped. **Count and compare from a ref**, never from
+a tree in the middle of a merge or rebase, which holds files from both sides: a test count or a
+before-and-after comparison names the commit it read (`git ls-tree`, `git show <sha>:<path>`).
+
 ## Naming
 
 Names are the primary documentation. A good name removes the need for a comment.

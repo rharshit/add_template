@@ -35,6 +35,11 @@ only after approval. This covers pushing, and never, without that approval:
 - run `git clean`, or discard uncommitted work you did not create;
 - create or merge a pull request, or merge into the default branch.
 
+**Whole-tree discards are never run**: `git stash`, `git reset --hard`, a checkout or restore of
+the whole tree (`git checkout .`, `git restore .`), and `git clean`. Each throws away work this
+session may not own, and the stash is one stack shared by every worktree of the repository.
+Discard by path, your own files only. The command guard blocks the whole-tree forms.
+
 ## What a commit must be
 
 A commit is a **logically complete, reviewable unit** carrying exactly one task or a slice of one.
@@ -116,6 +121,11 @@ Rules:
 - **No emojis** anywhere in the message (§13).
 - **Never add a co-author or attribution trailer**: no `Co-authored-by` line, no tool or model
   credit, no "as requested" (§10). The commit is authored by the person you work for.
+- **A merge commit's subject says what it merges**: the branch or task and the reviewed sha
+  (`merge seat/x at <sha>: <task>`), never git's bare default. The attribution refusal applies to
+  merges and reverts too.
+- **Never pass `--no-verify`.** A hook that cannot run on this machine is a finding to report or
+  fix; commit where it can run. Hook output never suggests bypassing the hook.
 
 ## Branches
 
@@ -161,6 +171,9 @@ Rules:
   ([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
 - Keep the default branch's history readable: prefer a squash or a small tidy series over a
   merge of 40 work-in-progress commits.
+- **A derived artefact is committed with the change that derives it** - a generated wrapper, a
+  lockfile, a regenerated index - and a conflict in one is resolved by regenerating it, never by
+  merging its text by hand.
 - Tag releases with the version from [`CHANGELOG.md`](../../CHANGELOG.md), per
   [`16-delivery-and-ci.mdc`](16-delivery-and-ci.mdc).
 
