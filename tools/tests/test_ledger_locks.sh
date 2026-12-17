@@ -169,6 +169,13 @@ for variant in single-repo superproject; do
   for token in 'locks/file-' 'mkdir' 'shasum' 'heartbeat' 'FILE_LOCK_TTL' 'git worktree add' 'ledger-claims.sh'; do
     if grep -qF "$token" "$rule"; then pass "$variant: rule 09 documents '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
+  # Reclaim judges the owner and asks the user when it cannot; release waits for the landing (NT-4).
+  for stale in 'reliably means "gone"' 'an expired one is genuinely gone' 'its ledger updated'; do
+    if grep -qF "$stale" "$rule"; then fail "$variant: rule 09 still says '$stale'"; else pass "$variant: rule 09 drops '$stale'"; fi
+  done
+  for token in 'not a liveness check' 'could not have fired' 'differs from HEAD' 'git diff --quiet HEAD'; do
+    if grep -qF "$token" "$rule"; then pass "$variant: rule 09 says '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
+  done
   # The light core keeps path-scoped commits and leaves the lock protocol to 09.
   grep -qF 'git commit -- ' "$core" && pass "$variant: core 02 documents pathspec commits" || fail "$variant: core 02 documents pathspec commits"
   if grep -qE 'acquire_mutex|FILE_LOCK_TTL|locks/file-' "$core"; then
