@@ -77,14 +77,17 @@ to an instant there. Calendar arithmetic (add a month, the next business day) ha
 types in a named zone, never on instants by adding seconds.
 
 - **Render the zone beside the time**, never a bare abbreviation a reader must guess
-  (`14:05 (UTC+05:30)` or the zone's name, not `IST`).
+  (`09:35 (UTC-02:30)` or the zone's name, not `CST`, which names three different offsets).
 - **Never send a rendered time back.** What the interface displays is for a person; what it sends
   is the instant it was given.
 
 ## Verification
 
-- Run the test suite at least once in a **hostile zone** - a non-UTC zone with a non-whole-hour
-  offset and daylight saving - so code that silently uses the machine's zone fails.
+- Run the test suite at least once in a **hostile zone**, chosen per stack, so code that silently
+  uses the machine's zone fails. Always a non-UTC zone with a non-whole-hour offset and daylight
+  saving. A stack that renders calendar dates for people uses one **west of Greenwich** (for
+  example `America/St_Johns`, UTC-03:30 and UTC-02:30): an eastern zone hides the bug where a
+  value stored at UTC midnight is shown as the day before.
 - Test the transitions: a daylight-saving gap and overlap, a month end, a leap day.
 - **A round-trip test compares instants**, never a formatted string, and never asserts on "now":
   it fixes the injected clock and compares what went in with what came out.
