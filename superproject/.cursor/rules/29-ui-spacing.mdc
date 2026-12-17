@@ -14,15 +14,23 @@ between them. Values come from the spacing scale in [`LAYOUT.md`](../../LAYOUT.m
 1. **Content never touches its container's edge.** Every container - a card, a dialog, a panel, a
    list row, a table cell, a toast, a menu - has inner padding from the scale on every side.
 2. **Siblings never touch.** Every pair of adjacent elements - buttons in a row, fields in a form,
-   rows in a list - has a gap from the scale between them.
+   rows in a list - has a gap from the scale between them. **The parent's gap separates its
+   children**; a margin on each child does not.
 3. **A container's height is its content plus its padding**, not a fixed number that clips or
-   leaves dead space when the content or the font size changes.
-4. **A popover or menu is sized to its options**, not to its trigger.
+   leaves dead space when the content or the font size changes. A row whose content can grow takes
+   its height from its content, or from a floor every state shares, so it never jumps between
+   states.
+4. **A popover or menu is sized to its options**, not to its trigger, up to a declared maximum
+   width, wrapping only at word boundaries beyond it and scrolling inside a declared maximum
+   height.
 5. **Every value is on the base step** of the scale. A value off the scale is a literal in
-   disguise.
+   disguise. A component a generator owns may keep its own values, excepted by folder or by value,
+   each with its reason.
 
-`LAYOUT.md` states the minimums (for example a container padding floor and a sibling gap floor);
-the defaults are the scale's first two steps.
+`LAYOUT.md` states the floors - container padding, sibling gap, group gap, the popover maximums -
+as defaults a component may raise but never lower; the defaults are the scale's first two steps.
+A value this rule leaves open is chosen from the scale by whoever specifies the fix and recorded
+in `LAYOUT.md`.
 
 ## Enforcement
 
@@ -32,7 +40,10 @@ the defaults are the scale's first two steps.
   stale-entry check, and asserts a non-empty subject.
 - **A rendered measurement**: at the smallest and largest supported window, in each theme, measure
   the padding and gaps of the changed screens in the running interface and put the numbers in the
-  evidence. A guard proves the declaration; only a render proves the result.
+  evidence. A guard proves the declaration; only a render proves the result. A test in an
+  environment that lays nothing out (a simulated DOM) is never this measurement.
+- **At each phase close**, the measurement is repeated on every screen the phase touched, and the
+  reviewer reads the numbers.
 
 ## Fixed app-wide
 
