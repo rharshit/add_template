@@ -66,8 +66,9 @@ stage dh.txt 'x\n'
 check refused "detached HEAD refused"
 git -C "$R" checkout -q main
 
-# The gate's verdict (NT-8): exit 1 refuses the commit; 3, incomplete (a step skipped for a missing
-# tool), and 2, could not run, warn and let it through - each saying which.
+# The gate's verdict (NT-8, X-240): exit 1 refuses the commit; 3, incomplete (a step skipped for a
+# missing tool), refuses too, with its own message naming the skipped tools and how to install them;
+# 2, could not run, warns and lets it through.
 mkdir -p "$R/tools"
 for grc in 1 3 2; do
   printf '#!/usr/bin/env bash\necho "SKIPPED lint (x not installed)"\nexit %s\n' "$grc" >"$R/tools/gate.sh"
@@ -81,9 +82,10 @@ for grc in 1 3 2; do
   case "$grc:$RC:$OUT" in
     1:0:*) fail "gate exit 1: commit refused" ;;
     1:*) pass "gate exit 1: commit refused" ;;
-    3:0:*incomplete*) pass "gate exit 3: warns incomplete, commit goes through" ;;
+    3:0:*) fail "gate exit 3: incomplete refuses the commit" ;;
+    3:*"x not installed"*install*) pass "gate exit 3: incomplete refuses, naming the tool and the install" ;;
     2:0:*"could not run"*) pass "gate exit 2: warns could not run, commit goes through" ;;
-    *) fail "gate exit $grc: warns and goes through (rc=$RC out=$OUT)" ;;
+    *) fail "gate exit $grc: verdict handled (rc=$RC out=$OUT)" ;;
   esac
 done
 git -C "$R" rm -q tools/gate.sh
@@ -101,8 +103,9 @@ for grc in 1 3; do
   case "$grc:$RC:$OUT" in
     1:0:*) fail "check-gate exit 1: commit refused" ;;
     1:*) pass "check-gate exit 1: commit refused" ;;
-    3:0:*incomplete*) pass "check-gate exit 3: warns incomplete, commit goes through" ;;
-    *) fail "check-gate exit $grc: warns and goes through (rc=$RC out=$OUT)" ;;
+    3:0:*) fail "check-gate exit 3: an incomplete product gate refuses the commit" ;;
+    3:*INCOMPLETE*install*) pass "check-gate exit 3: an incomplete product gate refuses, naming the install" ;;
+    *) fail "check-gate exit $grc: verdict handled (rc=$RC out=$OUT)" ;;
   esac
 done
 git -C "$R" rm -q tools/check-gate.sh
