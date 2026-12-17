@@ -96,7 +96,9 @@ run_in "$W/files"
 mkdir "$W/repo"
 git -c core.hooksPath=/dev/null init -q "$W/repo"
 run_in "$W/repo"
-[ "$RC" -eq 0 ] && contains "$OUT" "no executed config found" && pass "repo with no config: verified, says so" || fail "no config (rc=$RC out=$OUT)"
+# Nothing scanned is not a pass: exit 2, could not check (NT-8).
+[ "$RC" -eq 2 ] && contains "$OUT" "no executed config found" && contains "$OUT" "VERDICT: could not check" \
+  && pass "repo with no config: could not check, exit 2, says so" || fail "no config (rc=$RC out=$OUT)"
 
 mkdir -p "$W/repo/.githooks" "$W/repo/.github/workflows" "$W/repo/.cursor" "$W/repo/sub"
 printf '{"a": "${CLAUDE_PROJECT_DIR}/x"}\n' >"$W/repo/.cursor/hooks.json"

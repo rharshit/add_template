@@ -48,8 +48,12 @@ g init -q -b main "$W/root"
 printf 'root\n' >"$W/root/README.md"
 g -C "$W/root" add README.md
 g -C "$W/root" commit -q -m "chore: root"
+# Nothing to compare is not a pass: exit 2, could not check, with and without --published (NT-8).
 run
-[ "$RC" -eq 0 ] && pass "no submodules: exit 0" || fail "no submodules: exit 0 (rc=$RC out=$OUT)"
+[ "$RC" -eq 2 ] && contains "$OUT" "VERDICT: could not check" && pass "no submodules: exit 2, could not check" \
+  || fail "no submodules: exit 2, could not check (rc=$RC out=$OUT)"
+run --published
+[ "$RC" -eq 2 ] && pass "no submodules, --published: exit 2" || fail "no submodules, --published: exit 2 (rc=$RC out=$OUT)"
 
 g -C "$W/root" submodule -q add "$W/prod.git" prod >/dev/null 2>&1
 g -C "$W/root" commit -q -m "chore: add prod"

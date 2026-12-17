@@ -33,8 +33,10 @@ echo "gen-agents.test.sh"
 }
 
 git init -q "$R"
+# No briefs to check is not a pass: exit 2, could not check (NT-8).
 run --check
-[ "$RC" -eq 0 ] && pass "no briefs: verified" || fail "no briefs: verified (rc=$RC $OUT)"
+[ "$RC" -eq 2 ] && contains "$OUT" "VERDICT: could not check" && pass "no briefs: could not check, exit 2" \
+  || fail "no briefs: could not check, exit 2 (rc=$RC $OUT)"
 
 mkdir -p "$R/docs/agents/packs"
 printf '# alpha\n\n**Purpose:** Review a commit range for defects.\n**Kind:** reviewer\n**Tools:** read-only\n\n## Inputs\n\nA range.\n' >"$R/docs/agents/alpha.md"
