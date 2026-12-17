@@ -62,7 +62,11 @@ folder ($PROJECT_ROOT).
 EOF
 }
 
-die() { printf 'apply.sh: %s\n\n' "$1" >&2; usage >&2; exit "${2:-2}"; }
+die() {
+  printf 'apply.sh: %s\n\n' "$1" >&2
+  usage >&2
+  exit "${2:-2}"
+}
 
 known_profiles() {
   [ -f "$MANIFEST" ] || return 0
@@ -72,17 +76,29 @@ known_profiles() {
 # ---- parse arguments ----
 while [ $# -gt 0 ]; do
   case "$1" in
-    -h|--help) usage; exit 0 ;;
-    --force)   FORCE=1 ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    --force) FORCE=1 ;;
     --dry-run) DRY=1 ;;
-    --diff)    DIFF=1 ;;
-    --with)    [ $# -ge 2 ] || die "--with needs a comma-separated list"; WITH="$2"; WITH_GIVEN=1; shift ;;
-    --with=*)  WITH="${1#--with=}"; WITH_GIVEN=1 ;;
-    single-repo|superproject)
+    --diff) DIFF=1 ;;
+    --with)
+      [ $# -ge 2 ] || die "--with needs a comma-separated list"
+      WITH="$2"
+      WITH_GIVEN=1
+      shift
+      ;;
+    --with=*)
+      WITH="${1#--with=}"
+      WITH_GIVEN=1
+      ;;
+    single-repo | superproject)
       [ -z "$VARIANT" ] || die "variant given twice: '$VARIANT' and '$1'"
-      VARIANT="$1" ;;
-    -*)  die "unknown option: $1" ;;
-    *)   die "unknown argument: $1" ;;
+      VARIANT="$1"
+      ;;
+    -*) die "unknown option: $1" ;;
+    *) die "unknown argument: $1" ;;
   esac
   shift
 done
@@ -101,17 +117,21 @@ VARIANT_DIR="$SCRIPT_DIR/$VARIANT"
 WITH="$(printf '%s' "$WITH" | tr -d ' ')"
 [ "$WITH" = "none" ] && WITH=""
 KNOWN="$(known_profiles)"
-OLDIFS="$IFS"; IFS=','
+OLDIFS="$IFS"
+IFS=','
 for p in $WITH; do
   [ -z "$p" ] && continue
-  printf '%s\n' "$KNOWN" | grep -qx "$p" || { IFS="$OLDIFS"; die "unknown profile: $p (known: $(printf '%s' "$KNOWN" | tr '\n' ' '))"; }
+  printf '%s\n' "$KNOWN" | grep -qx "$p" || {
+    IFS="$OLDIFS"
+    die "unknown profile: $p (known: $(printf '%s' "$KNOWN" | tr '\n' ' '))"
+  }
 done
 IFS="$OLDIFS"
 
-selected() { case ",$WITH," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+selected() { case ",$WITH," in *",$1,"*) return 0 ;; *) return 1 ;; esac }
 
 # excluded <rel>: true when <rel> belongs only to profiles that were not chosen.
-EXCLUDE_LIST="$( [ -f "$MANIFEST" ] && awk '!/^#/ && NF >= 2 { print $1, $2 }' "$MANIFEST" )"
+EXCLUDE_LIST="$([ -f "$MANIFEST" ] && awk '!/^#/ && NF >= 2 { print $1, $2 }' "$MANIFEST")"
 excluded() {
   local rel="$1" hit=0 keep=0 prof path
   case "$rel" in product-template/*) return 1 ;; esac
@@ -119,7 +139,7 @@ excluded() {
     [ -z "$path" ] && continue
     case "$path" in
       */) case "$rel" in "$path"*) ;; *) continue ;; esac ;;
-      *)  [ "$rel" = "$path" ] || continue ;;
+      *) [ "$rel" = "$path" ] || continue ;;
     esac
     if selected "$prof"; then keep=1; else hit=1; fi
   done <<EOF
@@ -131,7 +151,7 @@ EOF
 # The variant's files to apply, relative to its root, one per line.
 FILES="$( (cd "$VARIANT_DIR" && find . -type f) | sed 's|^\./||' | sort | while IFS= read -r rel; do
   excluded "$rel" || printf '%s\n' "$rel"
-done )"
+done)"
 
 TEMPLATE_SHA="unknown"
 if git -C "$SCRIPT_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
@@ -142,15 +162,23 @@ fi
 # ---- --diff: report only ----
 if [ "$DIFF" -eq 1 ]; then
   printf 'Template drift for %s (variant %s, profiles: %s)\n' "$PROJECT_ROOT" "$VARIANT" "${WITH:-none}"
-  same=0; changed=0; missing=0
+  same=0
+  changed=0
+  missing=0
   while IFS= read -r rel; do
     [ -z "$rel" ] && continue
     # apply.sh appends its own ignore line to .gitignore, and a project adds its own entries:
     # it is never drift, so it is not compared.
     [ "$rel" = .gitignore ] && continue
-    if [ ! -f "$PROJECT_ROOT/$rel" ]; then printf '  missing %s\n' "$rel"; missing=$((missing + 1))
-    elif cmp -s "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel"; then same=$((same + 1))
-    else printf '  changed %s\n' "$rel"; changed=$((changed + 1)); fi
+    if [ ! -f "$PROJECT_ROOT/$rel" ]; then
+      printf '  missing %s\n' "$rel"
+      missing=$((missing + 1))
+    elif cmp -s "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel"; then
+      same=$((same + 1))
+    else
+      printf '  changed %s\n' "$rel"
+      changed=$((changed + 1))
+    fi
   done <<EOF
 $FILES
 EOF
@@ -204,9 +232,9 @@ if grep -qxF "$TEMPLATE_NAME/" "$GITIGNORE"; then
   printf '   %s/ already ignored.\n' "$TEMPLATE_NAME"
 else
   # keep a blank-line separator only when the file is non-empty and lacks a trailing blank line
-  [ -s "$GITIGNORE" ] && printf '\n' >> "$GITIGNORE"
+  [ -s "$GITIGNORE" ] && printf '\n' >>"$GITIGNORE"
   printf '# Reusable project-starter template (local only; applied by %s/apply.sh, never committed)\n%s/\n' \
-    "$TEMPLATE_NAME" "$TEMPLATE_NAME" >> "$GITIGNORE"
+    "$TEMPLATE_NAME" "$TEMPLATE_NAME" >>"$GITIGNORE"
   printf '   added %s/ to .gitignore.\n' "$TEMPLATE_NAME"
 fi
 
@@ -218,7 +246,7 @@ printf '3. Writing .template-version...\n'
   printf 'variant: %s\n' "$VARIANT"
   printf 'profiles: %s\n' "${WITH:-none}"
   printf 'applied_at: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-} > "$VERSION_FILE"
+} >"$VERSION_FILE"
 printf '   done.\n'
 
 # ---- 4. install git hooks (needs a git repo) ----
@@ -228,7 +256,7 @@ if git -C "$PROJECT_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
   IS_GIT=1
   if [ -f "$PROJECT_ROOT/tools/install-git-hooks.sh" ]; then
     # Invoke via bash: a freshly copied file may not carry the executable bit.
-    ( cd "$PROJECT_ROOT" && bash ./tools/install-git-hooks.sh ) | sed 's/^/   /' || printf '   (hook install reported a problem; continuing)\n'
+    (cd "$PROJECT_ROOT" && bash ./tools/install-git-hooks.sh) | sed 's/^/   /' || printf '   (hook install reported a problem; continuing)\n'
   else
     printf '   tools/install-git-hooks.sh not found; skipping.\n'
   fi
@@ -255,7 +283,10 @@ printf '6. Git status...\n'
 if [ "$IS_GIT" -eq 1 ]; then
   # Stage by explicit path: exactly the files this run copied, plus .gitignore and the version
   # stamp. Never stage the whole tree, which would sweep the project's own untracked files in.
-  { printf '%s\n' "$FILES"; printf '.gitignore\n.template-version\n'; } | while IFS= read -r rel; do
+  {
+    printf '%s\n' "$FILES"
+    printf '.gitignore\n.template-version\n'
+  } | while IFS= read -r rel; do
     [ -z "$rel" ] && continue
     git -C "$PROJECT_ROOT" add -- "$rel" >/dev/null 2>&1 || true
   done

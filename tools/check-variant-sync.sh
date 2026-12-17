@@ -27,8 +27,16 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 A="$ROOT/single-repo"
 B="$ROOT/superproject"
 
-RED=''; GRN=''; YEL=''; RST=''
-if [ -t 1 ]; then RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; RST=$'\033[0m'; fi
+RED=''
+GRN=''
+YEL=''
+RST=''
+if [ -t 1 ]; then
+  RED=$'\033[31m'
+  GRN=$'\033[32m'
+  YEL=$'\033[33m'
+  RST=$'\033[0m'
+fi
 
 # Files that legitimately differ between the two variants. Keep this list in step with
 # template/README.md; a file added here must be justified there.
@@ -94,20 +102,31 @@ done
 # ---- shared enforcement files ----
 P="$B/product-template"
 shared_files() { # files under the shared roots of a variant, relative to it
-  ( cd "$1" && find .githooks .claude tools .editorconfig .gitattributes .shellcheckrc -type f 2>/dev/null ) \
+  (cd "$1" && find .githooks .claude tools .editorconfig .gitattributes .shellcheckrc -type f 2>/dev/null) \
     | sed 's|^\./||' | grep -v '\.DS_Store$' | sort
 }
 FILES_OK=0
 for rel in $(shared_files "$A"); do
   if [ -f "$B/$rel" ]; then
     if printf '%s\n' "$EXPECTED_DIFFER" | grep -qx "$rel"; then
-      cmp -s "$A/$rel" "$B/$rel" && { UNPATCHED="$UNPATCHED  superproject/$rel\n"; STATUS=1; }
-    elif cmp -s "$A/$rel" "$B/$rel"; then FILES_OK=$((FILES_OK + 1))
-    else DRIFTED="$DRIFTED  superproject/$rel\n"; STATUS=1; fi
+      cmp -s "$A/$rel" "$B/$rel" && {
+        UNPATCHED="$UNPATCHED  superproject/$rel\n"
+        STATUS=1
+      }
+    elif cmp -s "$A/$rel" "$B/$rel"; then
+      FILES_OK=$((FILES_OK + 1))
+    else
+      DRIFTED="$DRIFTED  superproject/$rel\n"
+      STATUS=1
+    fi
   fi
   if [ -f "$P/$rel" ]; then
-    if cmp -s "$A/$rel" "$P/$rel"; then FILES_OK=$((FILES_OK + 1))
-    else DRIFTED="$DRIFTED  superproject/product-template/$rel\n"; STATUS=1; fi
+    if cmp -s "$A/$rel" "$P/$rel"; then
+      FILES_OK=$((FILES_OK + 1))
+    else
+      DRIFTED="$DRIFTED  superproject/product-template/$rel\n"
+      STATUS=1
+    fi
   fi
 done
 

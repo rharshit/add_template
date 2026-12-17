@@ -18,7 +18,10 @@ TEMPLATE_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
 
 LEDGER_HEADER='MANDATORY: PER-PROMPT LEDGER RULE'
 WORKFLOW_HEADER='MANDATORY: PER-PROMPT TASK-EXECUTION WORKFLOW'
@@ -32,13 +35,13 @@ make_project() {
   printf '%s' "$root"
 }
 
-run_guard() { bash "$1/.claude/hooks/prompt-guard.sh" 2>/dev/null < /dev/null; }
+run_guard() { bash "$1/.claude/hooks/prompt-guard.sh" 2>/dev/null </dev/null; }
 # run_guard_input <root> <stdin text>: as the harness runs it, with the hook JSON on stdin.
 run_guard_input() { printf '%s' "$2" | bash "$1/.claude/hooks/prompt-guard.sh" 2>/dev/null; }
-assert_lacks() { case "$2" in *"$3"*) fail "$1 (unexpected: $3)";; *) pass "$1";; esac; }
-multi_on() { mkdir -p "$1/.cursor/rules" && : > "$1/.cursor/rules/09-multi-session-work.mdc"; }
+assert_lacks() { case "$2" in *"$3"*) fail "$1 (unexpected: $3)" ;; *) pass "$1" ;; esac }
+multi_on() { mkdir -p "$1/.cursor/rules" && : >"$1/.cursor/rules/09-multi-session-work.mdc"; }
 
-assert_contains() { case "$2" in *"$3"*) pass "$1";; *) fail "$1 (missing: $3)";; esac; }
+assert_contains() { case "$2" in *"$3"*) pass "$1" ;; *) fail "$1 (missing: $3)" ;; esac }
 
 echo "test_prompt_guard.sh"
 
@@ -58,42 +61,52 @@ for variant in single-repo superproject; do
 
   # FIRST path: no prompt ledgers present.
   root="$(make_project "$variant")"
-  out="$(run_guard "$root")"; code=$?
+  out="$(run_guard "$root")"
+  code=$?
   [ "$code" -eq 0 ] && pass "$variant/first: exit 0" || fail "$variant/first: exit 0 (got $code)"
-  assert_contains "$variant/first: has ledger directive"   "$out" "$LEDGER_HEADER"
+  assert_contains "$variant/first: has ledger directive" "$out" "$LEDGER_HEADER"
   assert_contains "$variant/first: has workflow directive" "$out" "$WORKFLOW_HEADER"
-  assert_contains "$variant/first: shows FIRST path"       "$out" "NO PROMPT LEDGERS EXIST"
-  assert_lacks    "$variant/first: no lock protocol without rule 09" "$out" "locks/file"
-  multi_on "$root"; out="$(run_guard "$root")"
-  assert_contains "$variant/first+09: names claim registry"   "$out" "claims.md"
-  assert_contains "$variant/first+09: names atomic lock dir"  "$out" "locks/file"
+  assert_contains "$variant/first: shows FIRST path" "$out" "NO PROMPT LEDGERS EXIST"
+  assert_lacks "$variant/first: no lock protocol without rule 09" "$out" "locks/file"
+  multi_on "$root"
+  out="$(run_guard "$root")"
+  assert_contains "$variant/first+09: names claim registry" "$out" "claims.md"
+  assert_contains "$variant/first+09: names atomic lock dir" "$out" "locks/file"
   rm -rf "$root"
 
   # EXISTING path: a prompt ledger already exists in its own folder.
   root="$(make_project "$variant")"
   mkdir -p "$root/.cursor/ledger/implement-feature-a-q29b/outputs"
   printf -- '## Phases and tasks\n\n### [P1] status: started\n- [P1.T1] status: started\n    a task\n' \
-    > "$root/.cursor/ledger/implement-feature-a-q29b/current.md"
-  out="$(run_guard "$root")"; code=$?
+    >"$root/.cursor/ledger/implement-feature-a-q29b/current.md"
+  out="$(run_guard "$root")"
+  code=$?
   [ "$code" -eq 0 ] && pass "$variant/existing: exit 0" || fail "$variant/existing: exit 0 (got $code)"
-  assert_contains "$variant/existing: has ledger directive"   "$out" "$LEDGER_HEADER"
+  assert_contains "$variant/existing: has ledger directive" "$out" "$LEDGER_HEADER"
   assert_contains "$variant/existing: has workflow directive" "$out" "$WORKFLOW_HEADER"
-  assert_contains "$variant/existing: shows EXISTING path"    "$out" "PROMPT LEDGERS ALREADY EXIST"
-  assert_contains "$variant/existing: lists the prompt id"    "$out" "implement-feature-a-q29b"
-  assert_lacks    "$variant/existing: no lock protocol without rule 09" "$out" "locks/file"
-  multi_on "$root"; out="$(run_guard "$root")"
-  assert_contains "$variant/existing+09: names atomic lock dir"  "$out" "locks/file"
+  assert_contains "$variant/existing: shows EXISTING path" "$out" "PROMPT LEDGERS ALREADY EXIST"
+  assert_contains "$variant/existing: lists the prompt id" "$out" "implement-feature-a-q29b"
+  assert_lacks "$variant/existing: no lock protocol without rule 09" "$out" "locks/file"
+  multi_on "$root"
+  out="$(run_guard "$root")"
+  assert_contains "$variant/existing+09: names atomic lock dir" "$out" "locks/file"
   rm -rf "$root"
 
   # The registry is summarised, never pasted whole.
   root="$(make_project "$variant")"
   mkdir -p "$root/.cursor/ledger/fix-thing-ab12"
-  printf -- '- [P1.T1] status: started - a task\n' > "$root/.cursor/ledger/fix-thing-ab12/current.md"
-  { printf '# Active prompt ledgers\n\n## Prompts\n\n- [fix-thing-ab12] status: active - fix the thing\n'
-    i=0; while [ $i -lt 200 ]; do printf '    filler line %s REGISTRY-BODY-SENTINEL\n' "$i"; i=$((i + 1)); done; } \
-    > "$root/.cursor/ledger/prompts.md"
+  printf -- '- [P1.T1] status: started - a task\n' >"$root/.cursor/ledger/fix-thing-ab12/current.md"
+  {
+    printf '# Active prompt ledgers\n\n## Prompts\n\n- [fix-thing-ab12] status: active - fix the thing\n'
+    i=0
+    while [ $i -lt 200 ]; do
+      printf '    filler line %s REGISTRY-BODY-SENTINEL\n' "$i"
+      i=$((i + 1))
+    done
+  } \
+    >"$root/.cursor/ledger/prompts.md"
   out="$(run_guard "$root")"
-  assert_lacks    "$variant/summary: registry body not pasted" "$out" "REGISTRY-BODY-SENTINEL"
+  assert_lacks "$variant/summary: registry body not pasted" "$out" "REGISTRY-BODY-SENTINEL"
   assert_contains "$variant/summary: registry entry summarised" "$out" "fix-thing-ab12"
   rm -rf "$root"
 
@@ -101,7 +114,7 @@ for variant in single-repo superproject; do
   root="$(make_project "$variant")"
   mkdir -p "$root/.cursor/ledger/count-ab12"
   printf -- 'A note: tasks with status: started are resumed first; status: error stops.\n### [P1] status: started - phase\n- [P1.T1] status: started - one\n- [P1.T2] status: yet-to-start - two\n- [P1.T3] status: completed | result: pass - three\n' \
-    > "$root/.cursor/ledger/count-ab12/current.md"
+    >"$root/.cursor/ledger/count-ab12/current.md"
   out="$(run_guard "$root")"
   assert_contains "$variant/count: anchored task count" "$out" "count-ab12 (2 task(s)"
   rm -rf "$root"
@@ -109,7 +122,7 @@ for variant in single-repo superproject; do
   # A session that already owns a ledger gets one line, not the whole protocol.
   root="$(make_project "$variant")"
   mkdir -p "$root/.cursor/ledger/own-ab12"
-  printf -- 'session: sess-777\n- [P1.T1] status: started - one\n' > "$root/.cursor/ledger/own-ab12/current.md"
+  printf -- 'session: sess-777\n- [P1.T1] status: started - one\n' >"$root/.cursor/ledger/own-ab12/current.md"
   out="$(run_guard_input "$root" '{"session_id":"sess-777","prompt":"continue"}')"
   assert_contains "$variant/owner: names its ledger" "$out" "own-ab12"
   n="$(printf '%s\n' "$out" | sed -n '/LEDGER/,/WORKFLOW/p' | grep -c .)"
@@ -121,13 +134,13 @@ done
 
 # Both variants must ship byte-identical guard + settings (parity).
 if cmp -s "$TEMPLATE_ROOT/single-repo/.claude/hooks/prompt-guard.sh" \
-          "$TEMPLATE_ROOT/superproject/.claude/hooks/prompt-guard.sh"; then
+  "$TEMPLATE_ROOT/superproject/.claude/hooks/prompt-guard.sh"; then
   pass "prompt-guard.sh identical across variants"
 else
   fail "prompt-guard.sh identical across variants"
 fi
 if cmp -s "$TEMPLATE_ROOT/single-repo/.claude/settings.json" \
-          "$TEMPLATE_ROOT/superproject/.claude/settings.json"; then
+  "$TEMPLATE_ROOT/superproject/.claude/settings.json"; then
   pass "settings.json identical across variants"
 else
   fail "settings.json identical across variants"
@@ -148,5 +161,10 @@ for variant in single-repo superproject; do
 done
 
 echo ""
-if [ "$FAILS" -eq 0 ]; then echo "PASS (test_prompt_guard.sh)"; exit 0
-else echo "FAIL: $FAILS check(s) (test_prompt_guard.sh)"; exit 1; fi
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (test_prompt_guard.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (test_prompt_guard.sh)"
+  exit 1
+fi

@@ -15,7 +15,10 @@ TEMPLATE_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
 
 echo "test_command_guard.sh"
 
@@ -28,13 +31,23 @@ fi
 guard() {
   local json
   json="$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$2")"
-  ERR="$(printf '%s' "$json" | python3 "$TEMPLATE_ROOT/$1/.claude/hooks/command-guard.py" 2>&1 >/dev/null)"; RC=$?
+  ERR="$(printf '%s' "$json" | python3 "$TEMPLATE_ROOT/$1/.claude/hooks/command-guard.py" 2>&1 >/dev/null)"
+  RC=$?
 }
-blocks() { guard "$1" "$2"; [ "$RC" -eq 2 ] && pass "$1 blocks: $2" || fail "$1 blocks: $2 (rc=$RC)"; }
-allows() { guard "$1" "$2"; [ "$RC" -eq 0 ] && pass "$1 allows: $2" || fail "$1 allows: $2 (rc=$RC err=$ERR)"; }
+blocks() {
+  guard "$1" "$2"
+  [ "$RC" -eq 2 ] && pass "$1 blocks: $2" || fail "$1 blocks: $2 (rc=$RC)"
+}
+allows() {
+  guard "$1" "$2"
+  [ "$RC" -eq 0 ] && pass "$1 allows: $2" || fail "$1 allows: $2 (rc=$RC err=$ERR)"
+}
 
 for v in single-repo superproject; do
-  [ -f "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" ] && pass "$v: guard exists" || { fail "$v: guard exists"; continue; }
+  [ -f "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" ] && pass "$v: guard exists" || {
+    fail "$v: guard exists"
+    continue
+  }
   blocks "$v" "git stash"
   blocks "$v" "git stash push -m wip"
   blocks "$v" "git reset --hard"
@@ -69,8 +82,14 @@ for v in single-repo superproject; do
   # Dangerous heredoc: an UNQUOTED delimiter whose body holds a backtick or $( and whose output goes
   # to a file. The shell runs the substitution while writing, so the file gets its output, not the
   # text. A quoted delimiter, a body without a substitution, or output that is not a file is allowed.
-  hd_blocks() { guard "$1" "$3"; [ "$RC" -eq 2 ] && pass "$1 heredoc blocks: $2" || fail "$1 heredoc blocks: $2 (rc=$RC)"; }
-  hd_allows() { guard "$1" "$3"; [ "$RC" -eq 0 ] && pass "$1 heredoc allows: $2" || fail "$1 heredoc allows: $2 (rc=$RC err=$ERR)"; }
+  hd_blocks() {
+    guard "$1" "$3"
+    [ "$RC" -eq 2 ] && pass "$1 heredoc blocks: $2" || fail "$1 heredoc blocks: $2 (rc=$RC)"
+  }
+  hd_allows() {
+    guard "$1" "$3"
+    [ "$RC" -eq 0 ] && pass "$1 heredoc allows: $2" || fail "$1 heredoc allows: $2 (rc=$RC err=$ERR)"
+  }
   hd_blocks "$v" "backtick, > file" $'cat <<EOF > out.sh\necho `date`\nEOF'
   hd_blocks "$v" "\$(, redirect before the operator" $'cat > out.txt <<EOF\nnow: $(date)\nEOF'
   hd_blocks "$v" "<<- with >> append" $'cat <<-EOF >> log.txt\n\tid: $(id -u)\n\tEOF'
@@ -88,9 +107,11 @@ for v in single-repo superproject; do
   hd_allows "$v" "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
   hd_allows "$v" "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
   # Fail open on input it cannot read.
-  ERR="$(printf 'not json' | python3 "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" 2>&1)"; RC=$?
+  ERR="$(printf 'not json' | python3 "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" 2>&1)"
+  RC=$?
   [ "$RC" -eq 0 ] && pass "$v: fails open on bad input" || fail "$v: fails open on bad input (rc=$RC)"
-  ERR="$(printf '{"tool_name":"Edit","tool_input":{}}' | python3 "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" 2>&1)"; RC=$?
+  ERR="$(printf '{"tool_name":"Edit","tool_input":{}}' | python3 "$TEMPLATE_ROOT/$v/.claude/hooks/command-guard.py" 2>&1)"
+  RC=$?
   [ "$RC" -eq 0 ] && pass "$v: ignores other tools" || fail "$v: ignores other tools (rc=$RC)"
   # Registered in settings.json as a PreToolUse hook on Bash.
   grep -q 'command-guard.py' "$TEMPLATE_ROOT/$v/.claude/settings.json" && grep -q '"PreToolUse"' "$TEMPLATE_ROOT/$v/.claude/settings.json" \
@@ -98,5 +119,10 @@ for v in single-repo superproject; do
 done
 
 echo ""
-if [ "$FAILS" -eq 0 ]; then echo "PASS (test_command_guard.sh)"; exit 0
-else echo "FAIL: $FAILS check(s) (test_command_guard.sh)"; exit 1; fi
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (test_command_guard.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (test_command_guard.sh)"
+  exit 1
+fi

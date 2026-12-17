@@ -20,8 +20,11 @@ APPLY="$TEMPLATE_ROOT/apply.sh"
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
-fail() { printf '  FAIL - %s\n' "$1"; FAILS=$((FAILS + 1)); }
-contains() { case "$1" in *"$2"*) return 0;; *) return 1;; esac; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
 
 # A throwaway project: <root>/template/{apply.sh,<variant>/...}
 setup_project() {
@@ -35,13 +38,13 @@ setup_project() {
   printf '%s' "$root"
 }
 
-init_git() { ( cd "$1" && git init -q && git config user.email t@t.test && git config user.name tester ); }
+init_git() { (cd "$1" && git init -q && git config user.email t@t.test && git config user.name tester); }
 
 # A fake `claude` that records its invocations to $1/calls.log.
 make_fake_claude() {
   local bin="$1"
   mkdir -p "$bin"
-  cat > "$bin/claude" <<EOF
+  cat >"$bin/claude" <<EOF
 #!/usr/bin/env bash
 echo "\$*" >> "$bin/calls.log"
 exit 0
@@ -50,31 +53,41 @@ EOF
 }
 
 run_apply() { # <project-root> <variant> [extra args...]; sets OUT and CODE
-  local root="$1" variant="$2"; shift 2
-  OUT="$(cd "$root/template" && "$@" bash ./apply.sh "$variant" 2>&1)"; CODE=$?
+  local root="$1" variant="$2"
+  shift 2
+  OUT="$(cd "$root/template" && "$@" bash ./apply.sh "$variant" 2>&1)"
+  CODE=$?
 }
 
 echo "test_apply.sh"
 
 # --- existence -----------------------------------------------------------------------------
-[ -f "$APPLY" ] && pass "apply.sh exists" || { fail "apply.sh exists"; echo "FAIL: 1"; exit 1; }
+[ -f "$APPLY" ] && pass "apply.sh exists" || {
+  fail "apply.sh exists"
+  echo "FAIL: 1"
+  exit 1
+}
 [ -x "$APPLY" ] && pass "apply.sh is executable" || fail "apply.sh is executable"
 
 # --- Case 1: no variant -> usage error -----------------------------------------------------
-out="$(bash "$APPLY" 2>&1)"; code=$?
+out="$(bash "$APPLY" 2>&1)"
+code=$?
 [ "$code" -ne 0 ] && pass "no-arg: non-zero exit" || fail "no-arg: non-zero exit"
 contains "$out" "Usage" && pass "no-arg: prints usage" || fail "no-arg: prints usage"
 
 # --- Case 2: invalid variant -> error ------------------------------------------------------
 root="$(setup_project single-repo)"
-out="$(cd "$root/template" && bash ./apply.sh bogus 2>&1)"; code=$?
+out="$(cd "$root/template" && bash ./apply.sh bogus 2>&1)"
+code=$?
 [ "$code" -ne 0 ] && pass "bad-variant: non-zero exit" || fail "bad-variant: non-zero exit"
 contains "$out" "Usage" && pass "bad-variant: prints usage" || fail "bad-variant: prints usage"
 rm -rf "$root"
 
 # --- Case 3: happy path, git repo, single-repo ---------------------------------------------
-root="$(setup_project single-repo)"; init_git "$root"
-bin="$root/fakebin"; make_fake_claude "$bin"
+root="$(setup_project single-repo)"
+init_git "$root"
+bin="$root/fakebin"
+make_fake_claude "$bin"
 run_apply "$root" single-repo env "PATH=$bin:$PATH" "CLAUDE_CLI=$bin/claude"
 [ "$CODE" -eq 0 ] && pass "apply: exit 0" || fail "apply: exit 0 (got $CODE; out=$OUT)"
 [ -f "$root/.cursor/rules/00-master-guidelines.mdc" ] && pass "apply: copied rules" || fail "apply: copied rules"
@@ -90,19 +103,22 @@ contains "$OUT" "git commit" && pass "apply: prints commit command" || fail "app
 rm -rf "$root"
 
 # --- Case 4: refuse to clobber existing rules without --force ------------------------------
-root="$(setup_project single-repo)"; init_git "$root"
-run_apply "$root" single-repo env "CLAUDE_CLI=nope-no-claude-xyz"   # first apply
+root="$(setup_project single-repo)"
+init_git "$root"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope-no-claude-xyz" # first apply
 first_code=$CODE
-run_apply "$root" single-repo env "CLAUDE_CLI=nope-no-claude-xyz"   # second apply, no --force
+run_apply "$root" single-repo env "CLAUDE_CLI=nope-no-claude-xyz" # second apply, no --force
 [ "$first_code" -eq 0 ] && pass "reapply: first apply ok" || fail "reapply: first apply ok"
 [ "$CODE" -ne 0 ] && pass "reapply: refuses without --force" || fail "reapply: refuses without --force"
 contains "$OUT" "force" && pass "reapply: mentions --force" || fail "reapply: mentions --force"
 rm -rf "$root"
 
 # --- Case 5: --force re-applies and gitignore stays idempotent -----------------------------
-root="$(setup_project single-repo)"; init_git "$root"
-run_apply "$root" single-repo env "CLAUDE_CLI=nope"                              # first apply
-OUT2="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --force 2>&1)"; C2=$?
+root="$(setup_project single-repo)"
+init_git "$root"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope" # first apply
+OUT2="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --force 2>&1)"
+C2=$?
 [ "$C2" -eq 0 ] && pass "force: re-apply exit 0" || fail "force: re-apply exit 0 (out=$OUT2)"
 n="$(grep -cxF "template/" "$root/.gitignore")"
 [ "$n" -eq 1 ] && pass "force: gitignore template/ not duplicated" || fail "force: gitignore template/ duplicated ($n)"
@@ -115,11 +131,13 @@ run_apply "$root" single-repo env "CLAUDE_CLI=nope"
 [ -f "$root/.cursor/rules/00-master-guidelines.mdc" ] && pass "nogit: still copies rules" || fail "nogit: still copies rules"
 contains "$OUT" "git init" && pass "nogit: advises git init" || fail "nogit: advises git init"
 if contains "$OUT" "enabledPlugins" || contains "$OUT" "settings.json"; then
-  pass "no-claude: prints declarative note"; else fail "no-claude: prints declarative note"; fi
+  pass "no-claude: prints declarative note"
+else fail "no-claude: prints declarative note"; fi
 rm -rf "$root"
 
 # --- Case 7: superproject copies product-template and advises submodule steps ---------------
-root="$(setup_project superproject)"; init_git "$root"
+root="$(setup_project superproject)"
+init_git "$root"
 run_apply "$root" superproject env "CLAUDE_CLI=nope"
 [ "$CODE" -eq 0 ] && pass "super: exit 0" || fail "super: exit 0 (out=$OUT)"
 [ -d "$root/product-template" ] && pass "super: copied product-template" || fail "super: copied product-template"
@@ -127,30 +145,38 @@ contains "$OUT" "submodule" && pass "super: advises submodule steps" || fail "su
 rm -rf "$root"
 
 # --- Case 8: stages only the files it copied, never the user's own untracked files ------------
-root="$(setup_project single-repo)"; init_git "$root"
-printf 'mine\n' > "$root/notes.txt"
+root="$(setup_project single-repo)"
+init_git "$root"
+printf 'mine\n' >"$root/notes.txt"
 run_apply "$root" single-repo env "CLAUDE_CLI=nope"
 staged="$(git -C "$root" diff --cached --name-only)"
-if printf '%s\n' "$staged" | grep -qx 'notes.txt'; then fail "explicit: user's untracked file NOT staged"
+if printf '%s\n' "$staged" | grep -qx 'notes.txt'; then
+  fail "explicit: user's untracked file NOT staged"
 else pass "explicit: user's untracked file NOT staged"; fi
 contains "$staged" "issues.md" && pass "explicit: applied files staged" || fail "explicit: applied files staged"
 grep -q 'add -A' "$APPLY" && fail "explicit: apply.sh never runs git add -A" || pass "explicit: apply.sh never runs git add -A"
 rm -rf "$root"
 
 # --- Case 9: the ignore line follows the template folder's own name -------------------------
-root="$(mktemp -d "${TMPDIR:-/tmp}/apply-test.XXXXXX")"; mkdir -p "$root/my_starter"
-cp "$APPLY" "$root/my_starter/apply.sh"; cp "$TEMPLATE_ROOT/profiles.manifest" "$root/my_starter/" 2>/dev/null; cp -R "$TEMPLATE_ROOT/single-repo" "$root/my_starter/single-repo"
+root="$(mktemp -d "${TMPDIR:-/tmp}/apply-test.XXXXXX")"
+mkdir -p "$root/my_starter"
+cp "$APPLY" "$root/my_starter/apply.sh"
+cp "$TEMPLATE_ROOT/profiles.manifest" "$root/my_starter/" 2>/dev/null
+cp -R "$TEMPLATE_ROOT/single-repo" "$root/my_starter/single-repo"
 init_git "$root"
-OUT="$(cd "$root/my_starter" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"; CODE=$?
+OUT="$(cd "$root/my_starter" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
+CODE=$?
 [ "$CODE" -eq 0 ] && pass "name: exit 0" || fail "name: exit 0 (out=$OUT)"
 grep -qxF "my_starter/" "$root/.gitignore" && pass "name: gitignore has my_starter/" || fail "name: gitignore has my_starter/"
-if git -C "$root" diff --cached --name-only | grep -q '^my_starter'; then fail "name: my_starter/ NOT staged"
+if git -C "$root" diff --cached --name-only | grep -q '^my_starter'; then
+  fail "name: my_starter/ NOT staged"
 else pass "name: my_starter/ NOT staged"; fi
 rm -rf "$root"
 
 # --- Case 10: profiles - the default applies the core only ----------------------------------
 [ -f "$TEMPLATE_ROOT/profiles.manifest" ] && pass "profiles: manifest exists" || fail "profiles: manifest exists"
-root="$(setup_project single-repo)"; init_git "$root"
+root="$(setup_project single-repo)"
+init_git "$root"
 run_apply "$root" single-repo env "CLAUDE_CLI=nope"
 [ "$CODE" -eq 0 ] && pass "core: exit 0" || fail "core: exit 0 (out=$OUT)"
 [ -f "$root/.cursor/rules/00-master-guidelines.mdc" ] && pass "core: core rule copied" || fail "core: core rule copied"
@@ -160,8 +186,10 @@ run_apply "$root" single-repo env "CLAUDE_CLI=nope"
 rm -rf "$root"
 
 # --- Case 11: --with adds the named profiles -----------------------------------------------
-root="$(setup_project single-repo)"; init_git "$root"
-OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,multi-session 2>&1)"; CODE=$?
+root="$(setup_project single-repo)"
+init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,multi-session 2>&1)"
+CODE=$?
 [ "$CODE" -eq 0 ] && pass "with: exit 0" || fail "with: exit 0 (out=$OUT)"
 [ -f "$root/.cursor/rules/20-ui-design.mdc" ] && pass "with: interface rule copied" || fail "with: interface rule copied"
 [ -f "$root/DESIGN.md" ] && pass "with: DESIGN.md copied" || fail "with: DESIGN.md copied"
@@ -169,16 +197,20 @@ OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with
 rm -rf "$root"
 
 # --- Case 12: an unknown profile is refused --------------------------------------------------
-root="$(setup_project single-repo)"; init_git "$root"
-OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,bogus 2>&1)"; CODE=$?
+root="$(setup_project single-repo)"
+init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,bogus 2>&1)"
+CODE=$?
 [ "$CODE" -eq 2 ] && pass "with-bad: exit 2" || fail "with-bad: exit 2 (got $CODE)"
 contains "$OUT" "bogus" && pass "with-bad: names the bad profile" || fail "with-bad: names the bad profile"
 [ ! -d "$root/.cursor/rules" ] && pass "with-bad: nothing copied" || fail "with-bad: nothing copied"
 rm -rf "$root"
 
 # --- Case 13: .template-version records sha, variant and profiles, and is staged -----------
-root="$(setup_project superproject)"; init_git "$root"
-OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh superproject --with service 2>&1)"; CODE=$?
+root="$(setup_project superproject)"
+init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh superproject --with service 2>&1)"
+CODE=$?
 v="$root/.template-version"
 [ -f "$v" ] && pass "version: file written" || fail "version: file written (out=$OUT)"
 grep -qx 'variant: superproject' "$v" 2>/dev/null && pass "version: variant recorded" || fail "version: variant recorded"
@@ -188,8 +220,10 @@ git -C "$root" diff --cached --name-only | grep -qx '.template-version' && pass 
 rm -rf "$root"
 
 # --- Case 14: --dry-run changes nothing ----------------------------------------------------------
-root="$(setup_project single-repo)"; init_git "$root"
-OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --dry-run --with interface 2>&1)"; CODE=$?
+root="$(setup_project single-repo)"
+init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --dry-run --with interface 2>&1)"
+CODE=$?
 [ "$CODE" -eq 0 ] && pass "dry-run: exit 0" || fail "dry-run: exit 0 (out=$OUT)"
 [ ! -d "$root/.cursor" ] && pass "dry-run: nothing copied" || fail "dry-run: nothing copied"
 [ ! -f "$root/.gitignore" ] && pass "dry-run: .gitignore untouched" || fail "dry-run: .gitignore untouched"
@@ -198,12 +232,14 @@ contains "$OUT" ".cursor/rules/20-ui-design.mdc" && pass "dry-run: lists a profi
 rm -rf "$root"
 
 # --- Case 15: --diff reports drift against the recorded variant and profiles ------------------
-root="$(setup_project single-repo)"; init_git "$root"
+root="$(setup_project single-repo)"
+init_git "$root"
 run_apply "$root" single-repo env "CLAUDE_CLI=nope"
-printf '\nlocal edit\n' >> "$root/.cursor/rules/04-tdd-and-testing.mdc"
+printf '\nlocal edit\n' >>"$root/.cursor/rules/04-tdd-and-testing.mdc"
 rm -f "$root/.cursor/rules/05-issues-tracking.mdc"
 before="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat 2>/dev/null | cksum)"
-OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"; CODE=$?
+OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
+CODE=$?
 after="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat 2>/dev/null | cksum)"
 [ "$CODE" -eq 0 ] && pass "diff: exit 0" || fail "diff: exit 0 (got $CODE out=$OUT)"
 contains "$OUT" "changed .cursor/rules/04-tdd-and-testing.mdc" && pass "diff: reports a changed file" || fail "diff: reports a changed file ($OUT)"
@@ -213,22 +249,28 @@ if contains "$OUT" "20-ui-design.mdc"; then fail "diff: ignores profiles not app
 rm -rf "$root"
 
 # --- Case 16: a fresh apply reports no drift (.gitignore, which apply appends to, is not drift) ---
-root="$(setup_project single-repo)"; init_git "$root"; printf 'node_modules/\n' > "$root/.gitignore"
+root="$(setup_project single-repo)"
+init_git "$root"
+printf 'node_modules/\n' >"$root/.gitignore"
 run_apply "$root" single-repo env "CLAUDE_CLI=nope"
-OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"; CODE=$?
+OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
+CODE=$?
 contains "$OUT" "0 changed, 0 missing" && pass "diff: a fresh apply reports no drift" || fail "diff: a fresh apply reports no drift ($OUT)"
 rm -rf "$root"
 
 # --- Case 17: the multi-tenant, offline-sync and ai profiles each add their own rule ----------
 for v in single-repo superproject; do
-  root="$(setup_project "$v")"; init_git "$root"
+  root="$(setup_project "$v")"
+  init_git "$root"
   run_apply "$root" "$v" env "CLAUDE_CLI=nope"
   for r in 33-multi-tenancy-isolation 34-offline-and-edge-sync 35-ai-and-llm-features; do
     [ ! -f "$root/.cursor/rules/$r.mdc" ] && pass "$v core: $r left out" || fail "$v core: $r left out"
   done
   rm -rf "$root"
-  root="$(setup_project "$v")"; init_git "$root"
-  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with multi-tenant,offline-sync,ai 2>&1)"; CODE=$?
+  root="$(setup_project "$v")"
+  init_git "$root"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with multi-tenant,offline-sync,ai 2>&1)"
+  CODE=$?
   [ "$CODE" -eq 0 ] && pass "$v new profiles: exit 0" || fail "$v new profiles: exit 0 (out=$OUT)"
   for r in 33-multi-tenancy-isolation 34-offline-and-edge-sync 35-ai-and-llm-features; do
     [ -f "$root/.cursor/rules/$r.mdc" ] && pass "$v with: $r copied" || fail "$v with: $r copied"
@@ -240,14 +282,21 @@ done
 # Guards shipped files that their own checks refuse (generated agent wrappers out of step with
 # their generator once refused every first commit).
 for v in single-repo superproject; do
-  root="$(setup_project "$v")"; init_git "$root"
+  root="$(setup_project "$v")"
+  init_git "$root"
   OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai 2>&1)"
-  OUT="$(git -C "$root" commit -q -m "chore: apply the project template" 2>&1)"; CODE=$?
+  OUT="$(git -C "$root" commit -q -m "chore: apply the project template" 2>&1)"
+  CODE=$?
   [ "$CODE" -eq 0 ] && pass "$v first commit: passes its own hooks" || fail "$v first commit: passes its own hooks ($OUT)"
   [ -z "$(git -C "$root" status --porcelain)" ] && pass "$v first commit: clean tree" || fail "$v first commit: clean tree"
   rm -rf "$root"
 done
 
 echo ""
-if [ "$FAILS" -eq 0 ]; then echo "PASS (test_apply.sh)"; exit 0
-else echo "FAIL: $FAILS check(s) (test_apply.sh)"; exit 1; fi
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (test_apply.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (test_apply.sh)"
+  exit 1
+fi
