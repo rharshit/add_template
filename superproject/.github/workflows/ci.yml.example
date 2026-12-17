@@ -31,7 +31,8 @@ jobs:
           submodules: true
           fetch-depth: 0
 
-      # The root's own scripts and the shipped self-tests.
+      # The root's own scripts and the shipped self-tests. A missing tool makes the gate exit 3,
+      # incomplete, and any non-zero exit fails this job: a bare runner can never read as green.
       - name: Verification gate
         run: ./tools/gate.sh --tests
 

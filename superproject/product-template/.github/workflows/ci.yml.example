@@ -51,6 +51,8 @@ jobs:
       # The one gate, the same command a developer runs (rule 17): shell checks, format check,
       # lint, type check, targeted tests, the shipped self-tests, the guard pack and the full suite.
       # A step not configured in tools/gate.conf is printed as SKIPPED, never passed silently.
+      # A step whose tool is not installed on the runner makes the gate exit 3, incomplete; any
+      # non-zero exit fails this job, so a runner without the toolchain can never read as green.
       - name: Verification gate
         run: ./tools/gate.sh --full
 
