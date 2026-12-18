@@ -207,6 +207,13 @@ run_apply "$root" single-repo env "CLAUDE_CLI=nope"
 [ ! -f "$root/.cursor/rules/20-ui-design.mdc" ] && pass "core: interface rule left out" || fail "core: interface rule left out"
 [ ! -f "$root/.cursor/rules/09-multi-session-work.mdc" ] && pass "core: multi-session rule left out" || fail "core: multi-session rule left out"
 [ ! -f "$root/DESIGN.md" ] && pass "core: DESIGN.md left out" || fail "core: DESIGN.md left out"
+# work-status.sh reads the ledger's prompts and the file locks of several sessions (rule 08): a
+# multi-session tool, as usage.conf is, whose one reader slot.sh is.
+for f in tools/work-status.sh tools/work-status.test.sh tools/usage.conf; do
+  if [ ! -f "$root/$f" ]; then pass "core: multi-session $f left out"; else
+    fail "core: multi-session $f left out"
+  fi
+done
 rm -rf "$root"
 
 # --- Case 11: --with adds the named profiles -----------------------------------------------
@@ -218,6 +225,11 @@ CODE=$?
 [ -f "$root/.cursor/rules/20-ui-design.mdc" ] && pass "with: interface rule copied" || fail "with: interface rule copied"
 [ -f "$root/DESIGN.md" ] && pass "with: DESIGN.md copied" || fail "with: DESIGN.md copied"
 [ -f "$root/.cursor/rules/09-multi-session-work.mdc" ] && pass "with: multi-session rule copied" || fail "with: multi-session rule copied"
+for f in tools/work-status.sh tools/work-status.test.sh tools/usage.conf; do
+  if [ -f "$root/$f" ]; then pass "with: multi-session $f copied"; else
+    fail "with: multi-session $f copied"
+  fi
+done
 rm -rf "$root"
 
 # --- Case 12: an unknown profile is refused --------------------------------------------------
