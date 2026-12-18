@@ -372,6 +372,40 @@ expect "flat register without Contents" 0
 run --check "$W/band-wrong.md"
 expect "entry under the wrong band" 1 "R-02: severity low but filed under ## High"
 
+# A heading that starts with an id but is not "<ID> - <title>" is never silently skipped: a
+# parenthesis after the id, an em-dash or a colon each make it a finding, so the entry is not lost.
+for form in 'R-03 (was R-05) - three' "R-03 $(printf '\342\200\224') three" 'R-03: three'; do
+  E="$(
+    entry R-01 "one" high open
+    entry R-03 "three" low open | sed "1s/.*/## $form/"
+  )"
+  reg "$W/badhead.md" 1 "| R-01 | one | high |" "$E"
+  run --check "$W/badhead.md"
+  expect "malformed entry heading '$form'" 1 "is not read as an entry"
+done
+
+# In a banded register every entry is a ### heading under its band; a ## entry heading is not
+# demoted and sits outside every band, so the band check could never run for it.
+sed 's/^### R-03 /## R-03 /' "$W/band.md" >"$W/band-h2.md"
+run --check "$W/band-h2.md"
+expect "## entry heading in a banded register" 1 "R-03: not demoted to ###, outside any band"
+
+# The footer is matched whatever its case, and --write keeps the case it has.
+E="$(
+  entry R-01 "one" high open
+  entry R-03 "three" low open
+)"
+reg "$W/fcase.md" R-03 "| R-01 | one | high |
+| R-03 | three | low |" "$E"
+sed 's/Ids at or below/IDs At Or Below/' "$W/fcase.md" >"$W/fcase2.md"
+run --check "$W/fcase2.md"
+expect "footer in another case" 0 "VERDICT: verified"
+sed 's/`R-03` have/`R-1` have/' "$W/fcase2.md" >"$W/fcase3.md"
+run --write "$W/fcase3.md"
+expect "write footer in another case" 0
+contains "$(cat "$W/fcase3.md")" 'IDs At Or Below `R-03`' && pass "write: footer raised, case kept" \
+  || fail "write: footer raised, case kept ($(grep -i 'at or below' "$W/fcase3.md"))"
+
 # The count line under ## Summary, when the register carries one, is derived (NM-2).
 # counted <file> <count-line> <entries>: a register with the count line above its table.
 counted() {
