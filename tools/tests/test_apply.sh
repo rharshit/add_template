@@ -468,6 +468,18 @@ OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod 2>&1)
 CODE=$?
 [ "$CODE" -eq 3 ] && pass "product: refuses to overwrite without --force" \
   || fail "product: refuses to overwrite without --force (got $CODE)"
+# --force re-stamps: .template-version then records the profiles given now, none when --with is
+# left out, so the usage (printed with the refusal above) must say so before anyone runs it.
+if contains "$OUT" "the profiles recorded become the --with given now"; then
+  pass "product: the refusal's usage says --force re-records the profiles"
+else fail "product: the refusal's usage says --force re-records the profiles ($OUT)"; fi
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod --force 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 0 ] && grep -qx 'profiles: none' "$p/.template-version"; then
+  pass "product: --force without --with records profiles none"
+else
+  fail "product: --force without --with records profiles none ($CODE $(cat "$p/.template-version"))"
+fi
 OUT="$(cd "$root/template" && bash ./apply.sh product nowhere 2>&1)"
 CODE=$?
 [ "$CODE" -eq 2 ] && contains "$OUT" "product folder not found" \
