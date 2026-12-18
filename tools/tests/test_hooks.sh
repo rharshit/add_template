@@ -230,28 +230,18 @@ for c in single-repo superproject; do
 done
 
 # ---- install-git-hooks.sh -------------------------------------------------------------------
-# The superproject root sets the two settings a superproject needs; a product or single repo
-# does not touch submodule settings.
+# Each copy ships its own installer test (NM-4, D-25), which reads whether it sits at a superproject
+# root; the installers differ by design, so each copy's test runs against its own installer.
 for c in $COPIES; do
-  r="$(new_repo "$c")"
-  mkdir -p "$r/tools"
-  cp "$TEMPLATE_ROOT/$c/tools/install-git-hooks.sh" "$r/tools/"
-  INSTALL_OUT="$(cd "$r" && bash tools/install-git-hooks.sh 2>&1)"
-  RC=$?
-  [ "$RC" -eq 0 ] && pass "$c installer: exit 0" || fail "$c installer: exit 0"
-  # The hooks are never bypassed: nothing a hook or the installer prints suggests it (NR-4).
-  case "$INSTALL_OUT" in
-    *no-verify*) fail "$c installer: never suggests bypassing the hooks" ;;
-    *) pass "$c installer: never suggests bypassing the hooks" ;;
-  esac
-  [ "$(git -C "$r" config core.hooksPath)" = ".githooks" ] && pass "$c installer: hooksPath set" || fail "$c installer: hooksPath set"
-  prs="$(git -C "$r" config push.recurseSubmodules)"
-  sr="$(git -C "$r" config submodule.recurse)"
-  if [ "$c" = superproject ]; then
-    [ "$prs" = check ] && pass "$c installer: push.recurseSubmodules=check" || fail "$c installer: push.recurseSubmodules=check (got '$prs')"
-    [ "$sr" = false ] && pass "$c installer: submodule.recurse=false" || fail "$c installer: submodule.recurse=false (got '$sr')"
+  t="$TEMPLATE_ROOT/$c/tools/install-git-hooks.test.sh"
+  if [ ! -f "$t" ]; then
+    fail "$c installer: ships tools/install-git-hooks.test.sh"
+    continue
+  fi
+  if OUT="$(bash "$t" 2>&1 </dev/null)"; then
+    pass "$c installer: its shipped test passes"
   else
-    [ -z "$prs$sr" ] && pass "$c installer: leaves submodule settings alone" || fail "$c installer: leaves submodule settings alone"
+    fail "$c installer: its shipped test passes ($(grep 'FAIL' <<<"$OUT" | head -5))"
   fi
 done
 

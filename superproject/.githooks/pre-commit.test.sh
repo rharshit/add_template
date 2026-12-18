@@ -68,7 +68,85 @@ check refused "staged blob scanned, not the tree copy"
 git -C "$R" checkout -q --detach
 stage dh.txt 'x\n'
 check refused "detached HEAD refused"
+# A rebase or a bisect in progress detaches HEAD on purpose.
+GDIR="$(git -C "$R" rev-parse --absolute-git-dir)"
+mkdir "$GDIR/rebase-merge"
+stage dh.txt 'x\n'
+check ok "detached HEAD during a rebase accepted"
+rmdir "$GDIR/rebase-merge"
+: >"$GDIR/BISECT_LOG"
+stage dh.txt 'x\n'
+check ok "detached HEAD during a bisect accepted"
+rm -f "$GDIR/BISECT_LOG"
 git -C "$R" checkout -q main
+
+# The cases a project keeps with its hook (NM-4): an unstaged edit is not judged, a non-ASCII file
+# name is scanned, the size ceiling, the exec bit, and the shipped register and portable-path
+# checkers where they ship beside this hook.
+stage u.txt 'clean\n'
+printf 'key = %s\n' "$KEY" >"$R/u.txt"
+check ok "an unstaged tree edit is not what gets judged"
+NF="caf$(printf '\303\251').txt"
+stage "$NF" 'face \360\237\230\200\n'
+check refused "emoji in a non-ASCII file name refused"
+stage "$NF" 'plain\n'
+check ok "a clean file with a non-ASCII name accepted"
+head -c 300 /dev/zero | tr '\0' 'a' >"$R/big.txt"
+printf '\n' >>"$R/big.txt"
+git -C "$R" add big.txt
+OUT="$(cd "$R" && PRECOMMIT_MAX_BYTES=100 bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+l="a file over the size ceiling refused, naming the ceiling"
+case "$RC:$OUT" in 0:*) fail "$l" ;; *"size ceiling"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+OUT="$(cd "$R" && PRECOMMIT_MAX_BYTES=1000 bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+l="a file under the size ceiling accepted"
+[ "$RC" -eq 0 ] && pass "$l" || fail "$l ($OUT)"
+git -C "$R" reset -q
+rm -f "$R/big.txt"
+mkdir -p "$R/tools"
+printf '#!/usr/bin/env bash\necho x\n' >"$R/tools/run.sh"
+chmod 755 "$R/tools/run.sh"
+git -C "$R" add tools/run.sh
+check ok "an executable run file accepted"
+REAL=0
+for t in issue-register check-portable-paths; do
+  [ -f "$HERE/../tools/$t.sh" ] || continue
+  mkdir -p "$R/tools"
+  REAL=1
+  cp "$HERE/../tools/$t.sh" "$R/tools/"
+  git -C "$R" add "tools/$t.sh"
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: the real $t"
+done
+if [ -f "$R/tools/issue-register.sh" ] && [ -f "$HERE/../issues.md" ]; then
+  # This project's own register, its placeholder prefix filled, so the case fails for the drift
+  # and not for the prefix.
+  sed "s/^\(ID prefix for this [^:]*: \`\)<[^>]*>-NN\`/\1R-NN\`/" "$HERE/../issues.md" \
+    >"$W/issues.md"
+  pfx="$(sed -n 's/^ID prefix for this [^:]*: `\([A-Z][A-Z0-9]*\)-NN`.*/\1/p' "$W/issues.md")"
+  cp "$W/issues.md" "$R/issues.md"
+  git -C "$R" add issues.md
+  check ok "real issue-register: a register in step accepted"
+  cp "$W/issues.md" "$R/issues.md"
+  printf '\n## %s-01 - stray entry\n\n**Severity:** low\n**State:** open\n' "${pfx:-R}" \
+    >>"$R/issues.md"
+  git -C "$R" add issues.md
+  check refused "real issue-register: register summary drift refused"
+fi
+if [ -f "$R/tools/check-portable-paths.sh" ]; then
+  # The home-directory path is built at run time, so this hook file (executed configuration
+  # itself) never carries one the checker would refuse.
+  mkdir -p "$R/.claude"
+  stage .claude/settings.json "{\"command\": \"/Use""rs/someone/x.sh\"}\n"
+  check refused "real check-portable-paths: a home-directory path in executed config refused"
+  mkdir -p "$R/.claude"
+  stage .claude/settings.json '{"command": "hooks/x.sh"}\n'
+  check ok "real check-portable-paths: a relative path in executed config accepted"
+fi
+if [ "$REAL" -eq 1 ]; then
+  git -C "$R" rm -q -r tools
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the real checkers"
+fi
 
 # The gate's verdict (NT-8, X-240): exit 1 refuses the commit; 3, incomplete (a step skipped for a
 # missing tool), refuses too, with its own message naming the skipped tools and how to install them;
