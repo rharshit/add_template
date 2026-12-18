@@ -26,7 +26,12 @@ git worktree add ../<project>-<session-name> -b work/<session-name>   # one per 
   that was reviewed, never by branch name, and gate the **merged** tree before the merge commit
   lands - two green branches can merge into a red one.
 - A worktree is removed only by the session that made it, after its branch has merged or been
-  deliberately abandoned.
+  deliberately abandoned. One exception: the **coordinator**
+  ([`08-roles-and-orchestration.mdc`](08-roles-and-orchestration.mdc)) may remove the worktree of
+  a **stopped session** once it has confirmed the worktree holds no unlanded work - its tip is an
+  ancestor of `main` (`git merge-base --is-ancestor <tip> main`) and its tree is clean
+  (`git status --porcelain` prints nothing). Anything short of both waits for the session that
+  made it, or for the user.
 - `./tools/seat-worktree.sh` creates and removes them consistently (rule 07 names who may).
 
 With one tree per session, the file locks below become an **early warning of a merge conflict**,
