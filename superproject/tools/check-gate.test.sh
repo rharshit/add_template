@@ -52,6 +52,10 @@ g -C "$W/root" commit -q -m "chore: add prod"
 run
 [ "$RC" -eq 0 ] && pass "no gitlink staged: exit 0" || fail "no gitlink staged: exit 0 (rc=$RC $OUT)"
 contains "$OUT" "no product gitlink staged" && pass "no gitlink staged: says so" || fail "no gitlink staged: says so ($OUT)"
+# Nothing in scope is normal on most root commits: exit 0, but an explicit verdict that is never
+# "verified", so an empty run cannot read as a pass.
+[ "$(tail -n 1 <<<"$OUT")" = "VERDICT: nothing to check" ] && pass "no gitlink staged: nothing to check" \
+  || fail "no gitlink staged: VERDICT: nothing to check ($OUT)"
 
 printf 'b\n' >"$W/root/prod/b.txt"
 g -C "$W/root/prod" add b.txt

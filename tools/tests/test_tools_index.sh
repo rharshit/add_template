@@ -87,6 +87,17 @@ for v in $VARIANTS; do
   fi
 done
 
+# The contract names the scoped-checker case: exit 0 with "VERDICT: nothing to check" when the
+# checker's scope is empty on this commit, so an empty run is never read as "verified".
+for v in $VARIANTS; do
+  readme="$TEMPLATE_ROOT/$v/tools/README.md"
+  if grep -q 'VERDICT: nothing to check' "$readme" && grep -q 'scoped' "$readme"; then
+    pass "$v: the contract names the scoped-checker nothing-to-check case"
+  else
+    fail "$v: the contract names the scoped-checker nothing-to-check case"
+  fi
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (test_tools_index.sh)"

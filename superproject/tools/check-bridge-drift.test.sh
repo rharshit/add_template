@@ -68,7 +68,9 @@ printf -- '---\ndescription: c\nalwaysApply: true\n---\n# c\n' >"$R/.cursor/rule
 # No products.
 run
 { [ "$RC" -eq 0 ] && contains "$OUT" "no products"; } && pass "no products: says so, exit 0" || fail "no products (rc=$RC out=$OUT)"
-[ "$(last)" = "VERDICT: verified" ] && pass "no products: verdict verified" || fail "no products verdict ($(last))"
+# No products is a normal state: exit 0, but an explicit verdict that is never "verified".
+[ "$(last)" = "VERDICT: nothing to check" ] && pass "no products: verdict nothing to check" \
+  || fail "no products verdict ($(last))"
 
 # A directory with only one of the two files is not a product.
 mkdir -p "$R/half"
