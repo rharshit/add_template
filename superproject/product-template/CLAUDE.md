@@ -96,9 +96,10 @@ is not available, say so in your response and work from the standalone list in
   in the same change.
 - **Declaring the profiles (optional).** To have the workspace's `../tools/check-bridge-drift.sh`
   hold this product to its profiles, make the first line under this section's heading
-  `Profiles: <list>` (names from the workspace's `profiles.manifest`, comma or space separated, or
-  `none`), the same line in [`AGENTS.md`](AGENTS.md). The check then requires every rule of those
-  profiles in both bridges. Without the line the product declares none.
+  `Profiles: <list>` (names from the drift check's own list,
+  `../tools/check-bridge-drift.sh --profile-rules`, comma or space separated, or `none`), the same
+  line in [`AGENTS.md`](AGENTS.md). The check then requires every rule of those profiles in both
+  bridges. Without the line the product declares none.
 - **Agents.** The workspace's agent briefs, indexed in
   [`../docs/agents/README.md`](../docs/agents/README.md), name the agent for each step of the
   workflow (rule 07). A reviewer reads a named commit range against this product's

@@ -85,9 +85,10 @@ multi-session work) to this table and to [`CLAUDE.md`](CLAUDE.md), in the same c
 
 **Declaring the profiles (optional).** To have the workspace's `../tools/check-bridge-drift.sh`
 hold this product to its profiles, make the first line under this section's heading
-`Profiles: <list>` (names from the workspace's `profiles.manifest`, comma or space separated, or
-`none`), the same line in [`CLAUDE.md`](CLAUDE.md). The check then requires every rule of those
-profiles in both bridges. Without the line the product declares none.
+`Profiles: <list>` (names from the drift check's own list,
+`../tools/check-bridge-drift.sh --profile-rules`, comma or space separated, or `none`), the same
+line in [`CLAUDE.md`](CLAUDE.md). The check then requires every rule of those profiles in both
+bridges. Without the line the product declares none.
 
 If the workspace root is **not** available - this repository was cloned standalone - the list below
 is the operative subset. Say so explicitly in your response, so the user knows you worked without
