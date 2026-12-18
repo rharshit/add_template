@@ -577,6 +577,10 @@ guarded .claude/hooks/prompt-guard.sh -> ./tools/ledger-claims.sh
 guarded product-template/.claude/hooks/prompt-guard.sh -> ./tools/ledger-claims.sh
 guarded .claude/hooks/prompt-guard.sh -> tools/ledger-claims.sh
 guarded product-template/.claude/hooks/prompt-guard.sh -> tools/ledger-claims.sh
+guarded tools/gate.conf -> ./tools/multiarch-check.sh
+guarded tools/gate.sh -> ./tools/multiarch-check.sh
+guarded product-template/tools/gate.conf -> ./tools/multiarch-check.sh
+guarded product-template/tools/gate.sh -> ./tools/multiarch-check.sh
 gap .cursor/rules/00-master-guidelines.mdc -> 22-ui-accessibility-and-i18n.mdc
 gap .cursor/rules/02-ledger-tracking.mdc -> 09-multi-session-work.mdc
 gap .cursor/rules/03-doc-style.mdc -> 20-ui-design.mdc
