@@ -347,7 +347,7 @@ stage_gitlink() {
   git -C "$R" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,$1"
 }
 
-# A superproject root's bridge and gitlink checks (D-27): a staged agent index file
+# A superproject root's bridge and gitlink checks: a staged agent index file
 # (CLAUDE.md or AGENTS.md at any depth) or a staged gitlink runs tools/check-bridge-drift.sh; a
 # staged gitlink runs tools/check-gitlinks.sh --index. Both through the checker contract.
 for crc in 1 2 5; do
