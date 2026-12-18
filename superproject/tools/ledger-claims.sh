@@ -10,6 +10,7 @@
 #   ledger-claims.sh [--root <dir>] [--take <path> --prompt <id>] [--release <path> --prompt <id>]
 #                    [--take-commit <prompt> | --release-commit <prompt>] [--for <worktree>]
 #                    [--beat <prompt>] [--write] [--check]
+#   ledger-claims.sh [--root <dir>] (--take-registry <prompt> | --release-registry <prompt>)
 #   Several subcommands may combine in one call; they run in the order
 #   take, take-commit, release-commit, release, beat, write, check.
 #
@@ -32,6 +33,10 @@
 #                     held, or held by another prompt: say "not held", keep it, exit 1.
 #   --for <worktree>  the worktree whose index the commit mutex guards (default: the current
 #                     directory).
+#   --take-registry <prompt>, --release-registry <prompt>
+#                     the same pair for locks/registry/, held around a hand edit of prompts.md.
+#                     They stand alone: --write takes the registry mutex itself, so never hold it
+#                     around --write.
 #   --beat <prompt>   refresh the heartbeat of every LIVE lock whose meta names the prompt, and
 #                     add the line where it is missing. A lock already past its TTL (FILE_LOCK_TTL
 #                     1800 s for a file lock, MUTEX_TTL 300 s for a mutex) is named and left as it
@@ -63,7 +68,7 @@ set -uo pipefail
 usage() { sed -n '2,/^# --check ends/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ROOT="" TAKE="" RELEASE="" BEAT="" PROMPT="" DO_WRITE=0 DO_CHECK=0
-TAKE_COMMIT="" RELEASE_COMMIT="" COMMIT_FOR=""
+TAKE_COMMIT="" RELEASE_COMMIT="" COMMIT_FOR="" TAKE_REGISTRY="" RELEASE_REGISTRY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help)
@@ -100,6 +105,14 @@ while [ $# -gt 0 ]; do
         exit 2
       }
       if [ "$1" = --take-commit ]; then TAKE_COMMIT="$2"; else RELEASE_COMMIT="$2"; fi
+      shift 2
+      ;;
+    --take-registry | --release-registry)
+      [ $# -ge 2 ] && [ -n "$2" ] || {
+        echo "$1 needs a prompt id" >&2
+        exit 2
+      }
+      if [ "$1" = --take-registry ]; then TAKE_REGISTRY="$2"; else RELEASE_REGISTRY="$2"; fi
       shift 2
       ;;
     --for)
@@ -141,14 +154,27 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ -z "$TAKE$RELEASE$BEAT$TAKE_COMMIT$RELEASE_COMMIT" ] && [ "$DO_WRITE" -eq 0 ] \
-  && [ "$DO_CHECK" -eq 0 ]; then
+if [ -z "$TAKE$RELEASE$BEAT$TAKE_COMMIT$RELEASE_COMMIT$TAKE_REGISTRY$RELEASE_REGISTRY" ] \
+  && [ "$DO_WRITE" -eq 0 ] && [ "$DO_CHECK" -eq 0 ]; then
   echo "no subcommand given (see --help)" >&2
   exit 2
 fi
 if [ -n "$TAKE_COMMIT" ] && [ -n "$RELEASE_COMMIT" ]; then
   echo "--take-commit and --release-commit cannot combine" >&2
   exit 2
+fi
+# The registry verbs stand alone: --write takes the registry mutex itself, so a call holding it
+# around --write would wait for itself.
+if [ -n "$TAKE_REGISTRY$RELEASE_REGISTRY" ]; then
+  n="$DO_WRITE$DO_CHECK"
+  for v in "$TAKE" "$RELEASE" "$BEAT" "$TAKE_COMMIT" "$RELEASE_COMMIT" "$TAKE_REGISTRY" \
+    "$RELEASE_REGISTRY"; do
+    [ -z "$v" ] || n="${n}1"
+  done
+  if [ "$n" != 001 ]; then
+    echo "--take-registry and --release-registry stand alone (--write takes it itself)" >&2
+    exit 2
+  fi
 fi
 if [ -n "$COMMIT_FOR" ] && [ -z "$TAKE_COMMIT$RELEASE_COMMIT" ]; then
   echo "--for goes with --take-commit or --release-commit" >&2
@@ -434,50 +460,73 @@ commit_target() {
   printf '%s\n%s\n' "$gd" "${top:-$for}"
 }
 
-do_take_commit() {
-  local t gd top dir holder key
-  t="$(commit_target)" || return 2
-  gd="$(sed -n 1p <<<"$t")"
-  top="$(sed -n 2p <<<"$t")"
-  key="$(key_of "$gd")" || return 3
-  dir="$LOCKS/commit-$key"
+# take_mutex <dir> <prompt> <what> <meta lines>: take a named mutex for a prompt. Already the
+# prompt's: refresh it. Else acquire_mutex; still held by a live peer: name it, return 3.
+take_mutex() {
+  local dir="$1" prompt="$2" what="$3" holder
   holder="$(meta_field prompt "$dir/meta")"
-  if [ -d "$dir" ] && [ "$holder" = "$TAKE_COMMIT" ]; then
+  if [ -d "$dir" ] && [ "$holder" = "$prompt" ]; then
     set_heartbeat "$dir/meta"
-    echo "refreshed the commit mutex for $top ($TAKE_COMMIT)"
+    echo "refreshed $what ($prompt)"
     return 0
   fi
-  if acquire_mutex "$dir" "$(printf 'lock: commit\nprompt: %s\nfor: %s\ngitdir: %s' \
-    "$TAKE_COMMIT" "$top" "$gd")"; then
-    echo "took the commit mutex for $top ($TAKE_COMMIT)"
+  if acquire_mutex "$dir" "$4"; then
+    echo "took $what ($prompt)"
     return 0
   fi
   holder="$(meta_field prompt "$dir/meta")"
-  echo "held: the commit mutex for $top is still held by prompt '${holder:-unknown}' (heartbeat" \
+  echo "held: $what is still held by prompt '${holder:-unknown}' (heartbeat" \
     "$(meta_field heartbeat "$dir/meta")); not taken" >&2
   return 3
 }
 
-do_release_commit() {
-  local t gd top dir holder key
-  t="$(commit_target)" || return 2
-  gd="$(sed -n 1p <<<"$t")"
-  top="$(sed -n 2p <<<"$t")"
-  key="$(key_of "$gd")" || return 3
-  dir="$LOCKS/commit-$key"
+# release_mutex <dir> <prompt> <what>: remove a named mutex, only for its holder. Not held, or
+# held by another prompt: say "not held", keep it, return 1.
+release_mutex() {
+  local dir="$1" prompt="$2" what="$3" holder
   [ -d "$dir" ] || {
-    echo "not held: no commit mutex for $top; nothing released" >&2
+    echo "not held: no $what; nothing released" >&2
     return 1
   }
   holder="$(meta_field prompt "$dir/meta")"
-  if [ "$holder" != "$RELEASE_COMMIT" ]; then
-    echo "not held by $RELEASE_COMMIT: the commit mutex for $top is held by" \
-      "'${holder:-unknown}'; the lock is kept" >&2
+  if [ "$holder" != "$prompt" ]; then
+    echo "not held by $prompt: $what is held by '${holder:-unknown}'; the lock is kept" >&2
     return 1
   fi
   rm -rf "$dir"
-  echo "released the commit mutex for $top ($RELEASE_COMMIT)"
+  echo "released $what ($prompt)"
 }
+
+# commit_dir: print the commit mutex directory and the worktree it guards, one per line.
+commit_dir() {
+  local t gd key
+  t="$(commit_target)" || return 2
+  gd="$(sed -n 1p <<<"$t")"
+  key="$(key_of "$gd")" || return 3
+  printf '%s/commit-%s\n%s\n%s\n' "$LOCKS" "$key" "$(sed -n 2p <<<"$t")" "$gd"
+}
+
+do_take_commit() {
+  local c
+  c="$(commit_dir)" || return $?
+  take_mutex "$(sed -n 1p <<<"$c")" "$TAKE_COMMIT" "the commit mutex for $(sed -n 2p <<<"$c")" \
+    "$(printf 'lock: commit\nprompt: %s\nfor: %s\ngitdir: %s' "$TAKE_COMMIT" \
+      "$(sed -n 2p <<<"$c")" "$(sed -n 3p <<<"$c")")"
+}
+
+do_release_commit() {
+  local c
+  c="$(commit_dir)" || return $?
+  release_mutex "$(sed -n 1p <<<"$c")" "$RELEASE_COMMIT" \
+    "the commit mutex for $(sed -n 2p <<<"$c")"
+}
+
+do_take_registry() {
+  take_mutex "$LOCKS/registry" "$TAKE_REGISTRY" "the registry mutex" \
+    "$(printf 'lock: registry\nprompt: %s' "$TAKE_REGISTRY")"
+}
+
+do_release_registry() { release_mutex "$LOCKS/registry" "$RELEASE_REGISTRY" "the registry mutex"; }
 
 do_write() {
   local tmp="$CLAIMS.tmp.$$"
@@ -520,6 +569,8 @@ do_check() {
 
 rc=0
 if [ -n "$TAKE" ]; then do_take || rc=$?; fi
+if [ -n "$TAKE_REGISTRY" ]; then do_take_registry || rc=$?; fi
+if [ -n "$RELEASE_REGISTRY" ]; then do_release_registry || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$TAKE_COMMIT" ]; then do_take_commit || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$RELEASE_COMMIT" ]; then do_release_commit || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$RELEASE" ]; then do_release || rc=$?; fi
