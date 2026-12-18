@@ -10,9 +10,10 @@
 # reclaim of a stale lock, release, independent locks for distinct paths, and the short
 # registry/commit mutexes - so the documented protocol is executable rather than aspirational.
 #
-# It tests the MECHANISM, not a repo script (the protocol is steps an agent runs, like the guard
-# directive in test_prompt_guard.sh). A final block greps both variants' rule so the test and the
-# spec cannot drift apart silently.
+# It tests the MECHANISM, not a repo script. The protocol itself has ONE implementation,
+# tools/ledger-claims.sh, tested by tools/ledger-claims.test.sh; rule 09 shows that tool's calls and
+# no hand snippet of its own (NR-3: a paraphrase of a correct snippet is a new implementation). The
+# final blocks grep both variants' rule so the test and the spec cannot drift apart silently.
 #
 # Portability: bash 3.2 (macOS default), no bash 4 features. Hashing uses shasum or sha1sum,
 # whichever is present (the rule names both); the key-derivation checks skip with a note if neither
@@ -149,8 +150,8 @@ winners="${winners:-0}"
 [ -d "$RACE" ] && pass "race: the lock directory exists after the race" || fail "race: lock directory exists"
 rm -rf "$RACE"
 
-# --- Short mutexes: registry and commit ----------------------------------------------------
-for m in registry commit; do
+# --- Short mutexes: registry and a commit mutex (one per worktree, commit-<key>) -----------
+for m in registry commit-0123456789abcdef; do
   M="$LOCKS/$m"
   if mkdir "$M" 2>/dev/null; then pass "mutex: acquire locks/$m"; else fail "mutex: acquire locks/$m"; fi
   if mkdir "$M" 2>/dev/null; then fail "mutex: locks/$m must exclude a second holder"; else pass "mutex: locks/$m excludes a second holder"; fi
@@ -166,8 +167,10 @@ for variant in single-repo superproject; do
     fail "$variant: 09-multi-session-work.mdc exists"
     continue
   fi
-  for token in 'locks/file-' 'mkdir' 'shasum' 'heartbeat' 'FILE_LOCK_TTL' 'git worktree add' 'ledger-claims.sh'; do
-    if grep -qF "$token" "$rule"; then pass "$variant: rule 09 documents '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
+  for token in 'locks/file-' 'mkdir' 'shasum' 'heartbeat' 'FILE_LOCK_TTL' 'git worktree add' \
+    'ledger-claims.sh' 'ledger-claims.sh --take ' 'ledger-claims.sh --beat ' \
+    '--take-commit' '--release-commit' 'locks/commit-<key>/'; do
+    if grep -qF -- "$token" "$rule"; then pass "$variant: rule 09 documents '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
   # Reclaim judges the owner and asks the user when it cannot; release waits for the landing (NT-4).
   for stale in 'reliably means "gone"' 'an expired one is genuinely gone' 'its ledger updated'; do
@@ -184,75 +187,35 @@ for variant in single-repo superproject; do
   grep -q 'alwaysApply: true' "$core" && pass "$variant: core 02 is always on" || fail "$variant: core 02 is always on"
 done
 
-# --- Executable snippets: the rule's own helpers, run against a scratch ledger --------------
-# extract_fn <rule> <name>: print the shell function <name>() { ... } as the rule documents it.
-extract_fn() { awk -v n="$2" '$0 ~ "^[ ]*"n"\\(\\) \\{" {f=1} f {print} f && /^[ ]*}[ ]*$/ {exit}' "$1"; }
-
+# --- One implementation: the rule shows the tool's calls, never a hand snippet (NR-3) --------
 for variant in single-repo superproject; do
   rule="$TEMPLATE_ROOT/$variant/.cursor/rules/09-multi-session-work.mdc"
   for fn in acquire_mutex refresh_heartbeats; do
-    body="$(extract_fn "$rule" "$fn")"
-    [ -n "$body" ] && pass "$variant: rule defines $fn()" || fail "$variant: rule defines $fn()"
+    if grep -qE "^[ ]*$fn\(\) \{" "$rule"; then
+      fail "$variant: rule 09 hand-rolls $fn() beside the tool"
+    else pass "$variant: rule 09 hand-rolls no $fn()"; fi
   done
-  W="$(mktemp -d "${TMPDIR:-/tmp}/ledger-snip.XXXXXX")"
-  mkdir -p "$W/.cursor/ledger/locks"
-  (
-    cd "$W" || exit 1
-    eval "$(extract_fn "$rule" acquire_mutex)"
-    eval "$(extract_fn "$rule" refresh_heartbeats)"
-    M=.cursor/ledger/locks/commit
-    command -v acquire_mutex >/dev/null 2>&1 || {
-      echo "FAILCASE acquire_mutex missing"
-      exit 0
-    }
-    # free -> acquired
-    MUTEX_TRIES=2 acquire_mutex commit p1 && echo "OKCASE free mutex acquired" || echo "FAILCASE free mutex acquired"
-    # held, fresh heartbeat -> returns non-zero, lock untouched
-    if MUTEX_TRIES=2 acquire_mutex commit p2; then echo "FAILCASE held mutex refused"; else echo "OKCASE held mutex refused"; fi
-    grep -q 'prompt: p1' "$M/meta" && echo "OKCASE held mutex keeps its owner" || echo "FAILCASE held mutex keeps its owner"
-    # held, no meta yet -> not stale, refused
-    rm -rf "$M"
-    mkdir "$M"
-    if MUTEX_TRIES=2 acquire_mutex commit p2; then echo "FAILCASE no-meta mutex refused"; else echo "OKCASE no-meta mutex refused"; fi
-    # malformed meta (no heartbeat) -> not stale, refused
-    printf 'lock: commit\nprompt: p1\n' >"$M/meta"
-    if MUTEX_TRIES=2 acquire_mutex commit p2; then echo "FAILCASE malformed mutex refused"; else echo "OKCASE malformed mutex refused"; fi
-    # expired heartbeat -> reclaimed
-    printf 'lock: commit\nprompt: p1\nheartbeat: %s\n' "$(($(date +%s) - 3600))" >"$M/meta"
-    MUTEX_TRIES=2 acquire_mutex commit p2 && grep -q 'prompt: p2' "$M/meta" && echo "OKCASE expired mutex reclaimed" || echo "FAILCASE expired mutex reclaimed"
-    # refresh walks every lock of the prompt, leaves others alone, repairs a missing heartbeat line
-    L=.cursor/ledger/locks
-    mkdir -p "$L/file-a" "$L/file-b" "$L/file-c"
-    printf 'path: a\nprompt: me\nheartbeat: 1\n' >"$L/file-a/meta"
-    printf 'path: b\nprompt: me\n' >"$L/file-b/meta"
-    printf 'path: c\nprompt: other\nheartbeat: 1\n' >"$L/file-c/meta"
-    command -v refresh_heartbeats >/dev/null 2>&1 || {
-      echo "FAILCASE refresh_heartbeats missing"
-      exit 0
-    }
-    refresh_heartbeats me
-    a="$(awk '/^heartbeat:/{print $2}' "$L/file-a/meta")"
-    b="$(awk '/^heartbeat:/{print $2}' "$L/file-b/meta")"
-    c="$(awk '/^heartbeat:/{print $2}' "$L/file-c/meta")"
-    [ "${a:-1}" -gt 1 ] && echo "OKCASE refresh: own lock a beaten" || echo "FAILCASE refresh: own lock a beaten"
-    [ -n "$b" ] && [ "$b" -gt 1 ] && echo "OKCASE refresh: missing heartbeat line added" || echo "FAILCASE refresh: missing heartbeat line added"
-    [ "$c" = 1 ] && echo "OKCASE refresh: another prompt's lock untouched" || echo "FAILCASE refresh: another prompt's lock untouched"
-    grep -q '^path: a' "$L/file-a/meta" && echo "OKCASE refresh: other meta fields kept" || echo "FAILCASE refresh: other meta fields kept"
-  ) >"$W/out" 2>&1
-  while IFS= read -r line; do
-    case "$line" in
-      OKCASE*) pass "$variant snippet: ${line#OKCASE }" ;;
-      FAILCASE*) fail "$variant snippet: ${line#FAILCASE }" ;;
-    esac
-  done <"$W/out"
-  # The held branch of the file-lock acquire stops instead of falling through to the edit.
-  if awk '/^# Acquire the file-edit lock/{f=1} f&&/^else/{e=1} e&&/exit 1|return 1/{ok=1} f&&/^fi/{exit} END{exit !ok}' "$rule"; then
-    pass "$variant: held file lock stops (exit 1 in the held branch)"
-  else fail "$variant: held file lock stops (exit 1 in the held branch)"; fi
-  if grep -q 'mkdir ".cursor/ledger/locks/commit" 2>/dev/null || :' "$rule"; then
+  if grep -qE 'mkdir "?\.cursor/ledger/locks|rm -rf "?\.cursor/ledger/locks' "$rule"; then
+    fail "$variant: rule 09 takes or removes a lock by hand"
+  else pass "$variant: rule 09 takes and removes locks only through the tool"; fi
+  # The held branch of the file-lock take stops instead of falling through to the edit.
+  if grep -qE 'ledger-claims\.sh --take [^|]*\|\| (exit|return) 1' "$rule"; then
+    pass "$variant: held file lock stops (|| exit 1 on the take)"
+  else fail "$variant: held file lock stops (|| exit 1 on the take)"; fi
+  # The commit mutex is bound with `if`, so a refused take never commits.
+  if grep -qE '^[ ]*if \./tools/ledger-claims\.sh --take-commit ' "$rule"; then
+    pass "$variant: the commit mutex take is bound with if"
+  else fail "$variant: the commit mutex take is bound with if"; fi
+  # --write takes the registry lock itself: a caller holding it would wait 30 s for exit 3 (A-T8).
+  if grep -qiE 'under the (\*\*)?registry lock(\*\*)?,? re-derive' "$rule"; then
+    fail "$variant: rule 09 still says to run --write under the registry lock"
+  else pass "$variant: rule 09 never runs --write under the registry lock"; fi
+  grep -qF 'takes the registry lock itself' "$rule" \
+    && pass "$variant: rule 09 says --write takes the registry lock itself" \
+    || fail "$variant: rule 09 says --write takes the registry lock itself"
+  if grep -qF 'mkdir ".cursor/ledger/locks/commit" 2>/dev/null || :' "$rule"; then
     fail "$variant: commit lock no longer falls through with '|| :'"
   else pass "$variant: commit lock no longer falls through with '|| :'"; fi
-  rm -rf "$W"
 done
 
 echo ""
