@@ -195,6 +195,15 @@ touch_and_stage single-repo/.cursor/rules/03-doc-style.mdc
 run_hook
 expect_ran "a rule no test reads runs the sync check only" "$SYNC"
 
+# Every shipped path runs the audit-id scan, since any shipped file could carry one.
+fresh
+stub tools/tests/test_no_audit_ids.sh
+(cd "$R" && G add -- tools/tests/test_no_audit_ids.sh && G commit -q -m "chore: the scan stub")
+: >"$STUB_LOG"
+touch_and_stage single-repo/.cursor/rules/03-doc-style.mdc
+run_hook
+expect_ran "a shipped path runs the audit-id scan" "$SYNC tools/tests/test_no_audit_ids.sh"
+
 fresh
 touch_and_stage superproject/.github/workflows/ci.yml.example
 run_hook
