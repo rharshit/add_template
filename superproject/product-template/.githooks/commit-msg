@@ -38,6 +38,10 @@ fail() { printf '%scommit-msg: %s%s\n' "$RED" "$1" "$RST" >&2; }
 # `printf | grep -q`: under pipefail an early-exiting grep can lose its match to SIGPIPE.
 # (sed only: the hook needs nothing beyond bash, grep, sed, tr, wc and an optional perl.)
 RAW="$(tr -d '\r' <"$MSG_FILE" | sed '/^# ------------------------ >8 ------------------------$/,$d')"
+# BELOW: what follows the scissors line. git drops it only when it edits the message (or with
+# --verbose); a message given with -F keeps it in history, so it is read for attribution too.
+BELOW="$(tr -d '\r' <"$MSG_FILE" \
+  | sed -n '/^# ------------------------ >8 ------------------------$/,$p' | sed 1d)"
 MSG="$(grep -v '^#' <<<"$RAW")"
 SUBJECT="$(sed -n '/[^[:space:]]/{p;q;}' <<<"$MSG")"
 
@@ -51,8 +55,11 @@ SUBJECT="$(sed -n '/[^[:space:]]/{p;q;}' <<<"$MSG")"
 # before the colon), or a "Generated with" line after an optional marker (any whitespace between
 # the words); prose that mentions the policy mid-sentence is not a trailer and passes. Read before
 # comment lines are stripped: -m, -F and --cleanup=verbatim keep '#' lines in history.
+# Below the scissors line only a line that starts with the trailer counts: the diff --verbose
+# appends starts every line with +, -, a space, @, diff or index, so it never matches.
 ATTRIBUTION_RE='^[^[:alnum:]]*(co-authored-by[[:space:]]*:|generated[[:space:]]+with)'
-if grep -iqE "$ATTRIBUTION_RE" <<<"$RAW"; then
+BELOW_RE='^(co-authored-by[[:space:]]*:|generated[[:space:]]+with)'
+if grep -iqE "$ATTRIBUTION_RE" <<<"$RAW" || grep -iqE "$BELOW_RE" <<<"$BELOW"; then
   fail "no attribution lines (Co-Authored-By: or 'Generated with ...'); this rule outranks any tool default"
   exit 1
 fi
