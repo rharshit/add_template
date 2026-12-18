@@ -71,15 +71,23 @@ run --release src/a.ts --prompt p1
 run --take src/b.ts --prompt p1
 run --take src/c.ts --prompt p1
 run --take src/d.ts --prompt p2
-for f in src/b.ts src/c.ts src/d.ts; do
+run --take src/old.ts --prompt p1
+# b is live but ageing (a minute old); old is past the 30-minute FILE_LOCK_TTL; d is another's.
+T60=$(($(date +%s) - 60))
+for f in src/b.ts src/c.ts src/d.ts src/old.ts; do
   sed 's/^heartbeat:.*/heartbeat: 1/' "$(lockdir "$f")/meta" >"$W/m" && mv "$W/m" "$(lockdir "$f")/meta"
 done
+sed "s/^heartbeat:.*/heartbeat: $T60/" "$(lockdir src/b.ts)/meta" >"$W/m" \
+  && mv "$W/m" "$(lockdir src/b.ts)/meta"
 # Break c: remove its heartbeat line entirely.
 grep -v '^heartbeat:' "$(lockdir src/c.ts)/meta" >"$W/m" && mv "$W/m" "$(lockdir src/c.ts)/meta"
 run --beat p1
-[ "$RC" -eq 0 ] && pass "beat: exit 0" || fail "beat: exit 0 (rc=$RC out=$OUT)"
 hb() { awk '/^heartbeat:/{print $2}' "$(lockdir "$1")/meta"; }
-[ "$(hb src/b.ts)" -gt 1000 ] && pass "beat: own lock refreshed" || fail "beat: own lock refreshed"
+[ "$(hb src/b.ts)" -gt "$T60" ] && pass "beat: own live lock refreshed" || fail "beat: live refresh"
+# A lock past its TTL may already be reclaimable by a peer: a beat must not bring it back to life.
+[ "$RC" -eq 1 ] && [ "$(hb src/old.ts)" = "1" ] && contains "$OUT" "src/old.ts" \
+  && pass "beat: an expired lock is reported, not revived (exit 1)" \
+  || fail "beat: an expired lock is reported, not revived (rc=$RC hb=$(hb src/old.ts) out=$OUT)"
 [ "$(hb src/c.ts)" -gt 1000 ] && pass "beat: missing heartbeat repaired" || fail "beat: missing heartbeat repaired"
 [ "$(hb src/d.ts)" = "1" ] && pass "beat: other prompt untouched" || fail "beat: other prompt untouched"
 contains "$(cat "$(lockdir src/b.ts)/meta")" "state: editing" && pass "beat: other fields kept" || fail "beat: other fields kept"
@@ -110,7 +118,7 @@ run --release src/e.ts --prompt p3 --write
 contains "$(cat "$CLAIMS")" "src/e.ts" && fail "combined: release then write" || pass "combined: release then write"
 
 # Empty claims.
-for f in src/b.ts src/c.ts; do run --release "$f" --prompt p1; done
+for f in src/b.ts src/c.ts src/old.ts; do run --release "$f" --prompt p1; done
 run --release src/d.ts --prompt p2
 run --write
 contains "$(cat "$CLAIMS")" "none held" && pass "write: empty shows none held" || fail "write: empty shows none held"
@@ -319,6 +327,45 @@ crun --take-commit
 [ "$RC" -eq 2 ] && pass "take-commit: no prompt -> 2" || fail "take-commit: no prompt -> 2 (rc=$RC)"
 crun --for "$CR"
 [ "$RC" -eq 2 ] && pass "--for alone is no subcommand -> 2" || fail "--for alone (rc=$RC)"
+
+# --beat does not revive an expired commit mutex either (its TTL is 300 s).
+crun --take-commit p5 --for "$CR"
+sed 's/^heartbeat:.*/heartbeat: 1/' "$CD/meta" >"$W/m" && mv "$W/m" "$CD/meta"
+crun --beat p5
+[ "$RC" -eq 1 ] && grep -qx 'heartbeat: 1' "$CD/meta" \
+  && pass "beat: an expired commit mutex is not revived" \
+  || fail "beat: an expired commit mutex is not revived (rc=$RC out=$OUT)"
+rm -rf "$CD"
+
+# --- --check reports stale and malformed locks (NM-5) ---
+CL="$CR/.cursor/ledger/locks"
+crun --take src/stale.ts --prompt ps
+crun --take src/nobeat.ts --prompt ps
+crun --take src/badbeat.ts --prompt ps
+sk() { printf '%s/file-%s' "$CL" "$(printf '%s' "$1" | sha | cut -c1-16)"; }
+S="$(sk src/stale.ts)" && sed 's/^heartbeat:.*/heartbeat: 1/' "$S/meta" >"$W/m" && mv "$W/m" "$S/meta"
+grep -v '^heartbeat:' "$(sk src/nobeat.ts)/meta" >"$W/m" && mv "$W/m" "$(sk src/nobeat.ts)/meta"
+sed 's/^heartbeat:.*/heartbeat: yesterday/' "$(sk src/badbeat.ts)/meta" >"$W/m" \
+  && mv "$W/m" "$(sk src/badbeat.ts)/meta"
+mkdir -p "$CL/file-0123456789abcdef"
+crun --write
+crun --check
+contains "$OUT" "stale" && contains "$OUT" "src/stale.ts" \
+  && pass "check: reports a lock past its TTL as stale" \
+  || fail "check: reports a lock past its TTL as stale (rc=$RC out=$OUT)"
+contains "$OUT" "src/nobeat.ts" && contains "$OUT" "no heartbeat" \
+  && pass "check: reports a meta with no heartbeat as malformed" \
+  || fail "check: reports a meta with no heartbeat as malformed (rc=$RC out=$OUT)"
+contains "$OUT" "src/badbeat.ts" && pass "check: reports a heartbeat that is not a number" \
+  || fail "check: reports a heartbeat that is not a number (rc=$RC out=$OUT)"
+contains "$OUT" "file-0123456789abcdef" && contains "$OUT" "no meta" \
+  && pass "check: reports a lock directory with no meta" \
+  || fail "check: reports a lock directory with no meta (rc=$RC out=$OUT)"
+[ "$RC" -eq 0 ] && [ "$(printf '%s\n' "$OUT" | tail -1)" = "VERDICT: verified" ] \
+  && [ -d "$(sk src/stale.ts)" ] && [ -d "$CL/file-0123456789abcdef" ] \
+  && pass "check: notes keep the mirror's verdict and delete nothing" \
+  || fail "check: notes keep the mirror's verdict and delete nothing (rc=$RC out=$OUT)"
+rm -rf "$CL"/file-*
 
 # --- the empty-key guard (NM-5): no SHA-1 hasher, no lock ---
 # With no hasher the key would be empty, `mkdir locks/file-` would succeed, and no release could
