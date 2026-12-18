@@ -549,6 +549,36 @@ for v in single-repo superproject; do
   rm -rf "$root"
 done
 
+# --- Case 23b: no tool, hook or test an apply ships carries a fill marker ----------------------
+# A project fills the markers of its own docs, rules and workflows; a marker left in a tool or a
+# test (as test data, or in a comment) could never be filled, so check-placeholders could never
+# reach 0. With those project-filled files excluded, it must report none. A product checkout is
+# applied in product mode, since a superproject's own scan skips product-template/.
+no_markers() { # <dir> <label>
+  OUT="$(cd "$1" && bash tools/check-placeholders.sh --exclude '*.md' --exclude '*.mdc' \
+    --exclude '.github/*' 2>&1)"
+  CODE=$?
+  if [ "$CODE" -eq 0 ]; then
+    pass "$2: check-placeholders finds no marker in a tool, hook or test"
+  else
+    fail "$2: check-placeholders finds no marker in a tool, hook or test (exit $CODE):"
+    printf '%s\n' "$OUT" | sed 's/^/         /'
+  fi
+}
+for v in single-repo superproject; do
+  root="$(setup_project "$v")"
+  init_git "$root"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai 2>&1)"
+  no_markers "$root" "$v"
+  if [ "$v" = superproject ]; then
+    mkdir -p "$root/prod"
+    init_git "$root/prod"
+    OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod 2>&1)"
+    no_markers "$root/prod" "product"
+  fi
+  rm -rf "$root"
+done
+
 # --- Case 24: every tool, workflow and relative link a shipped file names exists after apply ----
 # ref_gaps <root>: print "<file> -> <reference>" for each reference in an applied (staged) file
 # whose target is missing. Three kinds are read: a `tools/<x>` path, a `.github/workflows/<x>`
