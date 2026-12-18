@@ -212,7 +212,8 @@ reg "$W/tick.md" 1 "| R-01 | one | high |" "$E"
 run --check "$W/tick.md"
 expect "state not starting with a letter" 1 'state "`fixed`"'
 
-# Fields run Severity, Status, State, Products; one out of that order is a finding.
+# Fields run Severity, then Status, then State and Products in either order (the live registers
+# write Products first, a proven form the template accepts); any other order is a finding.
 fields() { # fields <id> <field lines...>
   local id="$1"
   shift
@@ -235,7 +236,15 @@ expect "State before Status" 1 "R-01: field Status follows State"
 E="$(fields R-01 '**Severity:** high' '**Status:** x' '**Products:** `a`' '**State:** open')"
 reg "$W/forder3.md" 1 "| R-01 | R-01 | high |" "$E"
 run --check "$W/forder3.md"
-expect "Products before State" 1 "R-01: field State follows Products"
+expect "Products before State is accepted" 0 "VERDICT: verified"
+E="$(fields R-01 '**Severity:** high' '**Status:** x' '**State:** open' '**Products:** `a`')"
+reg "$W/forder4.md" 1 "| R-01 | R-01 | high |" "$E"
+run --check "$W/forder4.md"
+expect "State before Products is accepted" 0 "VERDICT: verified"
+E="$(fields R-01 '**Severity:** high' '**Products:** `a`' '**Status:** x' '**State:** open')"
+reg "$W/forder5.md" 1 "| R-01 | R-01 | high |" "$E"
+run --check "$W/forder5.md"
+expect "Products before Status" 1 "R-01: field Status follows Products"
 
 # Bad state word.
 E="$(entry R-01 "one" high pending)"
