@@ -259,6 +259,57 @@ for crc in 1 2 5; do
   drop_stub check-hook-timeouts
 done
 
+# stage_gitlink <path>: stage a gitlink (mode 160000), as a superproject records a product bump.
+stage_gitlink() {
+  git -C "$R" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,$1"
+}
+
+# A superproject root's bridge and gitlink checks (D-27, NM-3): a staged agent index file
+# (CLAUDE.md or AGENTS.md at any depth) or a staged gitlink runs tools/check-bridge-drift.sh; a
+# staged gitlink runs tools/check-gitlinks.sh --index. Both through the checker contract.
+for crc in 1 2 5; do
+  put_stub check-bridge-drift "$crc" 'ran $*'
+  mkdir -p "$R/prod"
+  stage prod/CLAUDE.md '# prod\n'
+  hook_run
+  verdict_is "$crc" "check-bridge-drift exit $crc, a nested CLAUDE.md staged: the checker contract"
+  stage AGENTS.md '# agents\n'
+  hook_run
+  verdict_is "$crc" "check-bridge-drift exit $crc, AGENTS.md staged: the checker contract"
+  stage_gitlink prod
+  hook_run
+  verdict_is "$crc" "check-bridge-drift exit $crc, a gitlink staged: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-bridge-drift: the refusal names the rule bridge"
+    case "$OUT" in *"rule bridge"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    : >"$W/checker.log"
+    stage ok.txt 'fine\n'
+    hook_run
+    l="check-bridge-drift does not run without an agent index file or a gitlink staged"
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+  fi
+  drop_stub check-bridge-drift
+done
+for crc in 1 2 5; do
+  put_stub check-gitlinks "$crc" 'ran $*'
+  stage_gitlink prod
+  hook_run
+  verdict_is "$crc" "check-gitlinks exit $crc, a gitlink staged: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-gitlinks runs with --index, on the staged gitlinks"
+    case "$(cat "$W/checker.log")" in 'ran --index') pass "$l" ;; *) fail "$l" ;; esac
+    l="check-gitlinks: the refusal names the staged gitlink"
+    case "$OUT" in *"staged gitlink"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    : >"$W/checker.log"
+    mkdir -p "$R/prod"
+    stage prod/CLAUDE.md '# prod\n'
+    hook_run
+    l="check-gitlinks does not run without a gitlink staged"
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+  fi
+  drop_stub check-gitlinks
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (pre-commit.test.sh)"

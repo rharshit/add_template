@@ -569,6 +569,10 @@ fixture tools/check-patch.test.sh -> tools/one
 fixture tools/check-patch.test.sh -> tools/one.sh
 fixture tools/check-patch.test.sh -> tools/three.sh
 fixture tools/check-patch.test.sh -> tools/two.sh
+fixture .githooks/pre-commit.test.sh -> tools/check-bridge-drift.sh
+fixture .githooks/pre-commit.test.sh -> tools/check-gitlinks.sh
+fixture product-template/.githooks/pre-commit.test.sh -> tools/check-bridge-drift.sh
+fixture product-template/.githooks/pre-commit.test.sh -> tools/check-gitlinks.sh
 guarded .githooks/pre-commit -> tools/check-gate.sh
 guarded product-template/.githooks/pre-commit -> tools/check-gate.sh
 guarded product-template/.githooks/pre-commit -> tools/gen-agents.sh
