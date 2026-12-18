@@ -22,11 +22,13 @@
 # Each entry's **Severity:** and **State:** first words are read; a word ends at the first
 # character that is not a letter, so `fixed,` and `open;` read as fixed and open.
 #
-# --check findings (one per line, then the verdict): duplicate id; missing Severity or State; State
-#   not open|fixed; Severity not critical|high|medium|low; entries out of order (severity, then
-#   numeric id); summary table not matching the entries (ids, order, title, severity; the row of
-#   only "-" cells means no entries); "Used ids" footer missing, below the highest id, or carrying
-#   another prefix. The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
+# --check findings (one per line, then the verdict): duplicate id; missing Severity or State;
+#   State not open|fixed; Severity not critical|high|medium|low; fields not in the order Severity,
+#   Status, State, Products (Status and Products optional; the first line of each counts);
+#   entries out of order (severity, then numeric id); summary table not matching the entries
+#   (ids, order, title, severity; the row of only "-" cells means no entries); "Used ids" footer
+#   missing, below the highest id, or carrying another prefix. The footer value is
+#   `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
 # --write regenerates the summary rows from the entries (extra columns copied from the existing
 #   row with the same id, blank when new), raises the footer to the highest id in the form it has
 #   (a placeholder footer becomes the highest id, prefixed; never lowered), does NOT reorder
@@ -86,15 +88,23 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/issue-register.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 
 # parse: emit tagged records, fence-aware.
-#   E<TAB>id<TAB>title<TAB>severity<TAB>state   one per entry, in file order
+#   E<TAB>id<TAB>title<TAB>severity<TAB>state<TAB>order   one per entry, in file order; order is
+#                                               empty, or the first field out of order
 #   H<TAB>header line                           the summary table header
 #   R<TAB>row line                              each summary body row
 #   F<TAB>value                                 the footer's backticked value
 parse() {
   awk -v pfx="$PFX" '
     function flush() {
-      if (id != "") printf "E\t%s\t%s\t%s\t%s\n", id, title, sev, st
+      if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord
       id = ""
+    }
+    # field: the first line of each field, ranked Severity 1, Status 2, State 3, Products 4.
+    function field(k, name) {
+      if (k in seenf) return
+      seenf[k] = 1
+      if (k < last) { if (ord == "") ord = "field " name " follows " lastn }
+      else { last = k; lastn = name }
     }
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     # The first word ends at the first non-letter (`fixed,` reads as fixed); a value that does not
@@ -113,7 +123,7 @@ parse() {
         tok = $2
         if ($3 == "-" && tok ~ ("^" pfx "-[0-9]+$")) {
           id = tok; t = $0; sub(/^#+ [^ ]+ - /, "", t); title = trim(t); sev = ""; st = ""
-          hs = 0; hst = 0
+          hs = 0; hst = 0; last = 0; lastn = ""; ord = ""; split("", seenf)
         }
       }
       next
@@ -124,8 +134,16 @@ parse() {
       else if (tn > 2) printf "R\t%s\n", $0
       next
     }
-    id != "" && /^\*\*Severity:\*\*/ && !hs { v = $0; sub(/^\*\*Severity:\*\*/, "", v); sev = first(v); hs = 1; next }
-    id != "" && /^\*\*State:\*\*/ && !hst { v = $0; sub(/^\*\*State:\*\*/, "", v); st = first(v); hst = 1; next }
+    id != "" && /^\*\*Severity:\*\*/ { field(1, "Severity") }
+    id != "" && /^\*\*Status:\*\*/ { field(2, "Status") }
+    id != "" && /^\*\*State:\*\*/ { field(3, "State") }
+    id != "" && /^\*\*Products:\*\*/ { field(4, "Products") }
+    id != "" && /^\*\*Severity:\*\*/ && !hs {
+      v = $0; sub(/^\*\*Severity:\*\*/, "", v); sev = first(v); hs = 1; next
+    }
+    id != "" && /^\*\*State:\*\*/ && !hst {
+      v = $0; sub(/^\*\*State:\*\*/, "", v); st = first(v); hst = 1; next
+    }
     /Ids at or below `[^`]*`/ && !fseen {
       match($0, /Ids at or below `[^`]*`/)
       v = substr($0, RSTART, RLENGTH); sub(/^Ids at or below `/, "", v); sub(/`$/, "", v)
@@ -149,6 +167,7 @@ check() {
       if (num($2) > max) max = num($2)
       if ($4 == "") find($2 ": missing Severity")
       else if (rank($4) < 0) find($2 ": severity \"" $4 "\" is not critical|high|medium|low")
+      if ($6 != "") find($2 ": " $6 " (the order is Severity, Status, State, Products)")
       if ($5 == "") find($2 ": missing State")
       else if ($5 != "open" && $5 != "fixed") find($2 ": state \"" $5 "\" is not open|fixed")
     }
