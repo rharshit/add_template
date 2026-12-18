@@ -35,6 +35,15 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.SUBMODULE_TOKEN }}
 
+      # The gate's shell step reads every root script with shellcheck and shfmt; without them it
+      # exits 3, incomplete, and this job fails. Install the versions CODE_STYLE.md names first,
+      # for example (uncomment and pin):
+      # - name: Install shellcheck and shfmt
+      #   run: |
+      #     sudo apt-get update && sudo apt-get install -y shellcheck
+      #     go install mvdan.cc/sh/v3/cmd/shfmt@<<FILL: SHFMT_VERSION>>
+      #     echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
+
       # The root's own scripts and the shipped self-tests. A missing tool makes the gate exit 3,
       # incomplete, and any non-zero exit fails this job: a bare runner can never read as green.
       - name: Verification gate
