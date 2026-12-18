@@ -188,9 +188,11 @@ for c in $COPIES; do
 
   # A staged register whose summary disagrees with its entries is refused.
   if [ -f "$r/tools/issue-register.sh" ]; then
-    cp "$TEMPLATE_ROOT/$c/issues.md" "$r/issues.md"
     pfx=R
     [ "$c" = superproject ] && pfx=X
+    # Fill the shipped placeholder prefix, so the case fails for drift, not for the placeholder.
+    sed "s/^\(ID prefix for this [^:]*: \`\)<[^>]*>-NN\`/\1$pfx-NN\`/" \
+      "$TEMPLATE_ROOT/$c/issues.md" >"$r/issues.md"
     printf '\n## %s-01 - stray entry\n\n**Severity:** low\n**State:** open\n' "$pfx" >>"$r/issues.md"
     git -C "$r" add issues.md
     precommit "$r"
