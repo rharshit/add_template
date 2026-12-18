@@ -101,6 +101,10 @@ liveness reads all of them. It never revives a lock already past its TTL, which 
 reclaimed: it names that lock and exits 1, and you re-take it or release it. `--check` lists stale
 and malformed locks (no `meta`, no heartbeat) without deleting any.
 
+A hand edit of `prompts.md` goes between `./tools/ledger-claims.sh --take-registry <prompt-id>` and
+`--release-registry <prompt-id>`. `--write` takes that mutex itself, so never hold it around
+`--write`: the call would wait for its own caller and fail with exit 3.
+
 **Staleness and reclaim.** An expired heartbeat is **evidence** that a session died, not proof of
 it. Before reclaiming, establish that the **owner** is gone - not merely that one of its locks went
 quiet:
