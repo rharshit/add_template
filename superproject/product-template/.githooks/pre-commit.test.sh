@@ -120,8 +120,9 @@ for t in issue-register check-portable-paths; do
 done
 if [ -f "$R/tools/issue-register.sh" ] && [ -f "$HERE/../issues.md" ]; then
   # This project's own register, its placeholder prefix filled, so the case fails for the drift
-  # and not for the prefix.
-  sed "s/^\(ID prefix for this [^:]*: \`\)<[^>]*>-NN\`/\1R-NN\`/" "$HERE/../issues.md" \
+  # and not for the prefix. The placeholder is any <...> inside the code span: a bare <R> or the
+  # frames' doubled fill marker, whose own > would end a <[^>]*> match too soon.
+  sed "s/^\(ID prefix for this [^:]*: \`\)<[^\`]*>-NN\`/\1R-NN\`/" "$HERE/../issues.md" \
     >"$W/issues.md"
   pfx="$(sed -n 's/^ID prefix for this [^:]*: `\([A-Z][A-Z0-9]*\)-NN`.*/\1/p' "$W/issues.md")"
   cp "$W/issues.md" "$R/issues.md"
