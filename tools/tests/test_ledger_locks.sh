@@ -200,12 +200,17 @@ for variant in single-repo superproject; do
     else fail "$variant: rule 09 missing '$token'"; fi
   done
   # A product checked out inside a root linked worktree keeps the key of the path as spelled
-  # (ledger-claims.test.sh pins it), so the rule sends a session to a product worktree instead.
+  # (ledger-claims.test.sh pins it), so the superproject's rule sends a session to a product
+  # worktree instead. A single repository has no products, so its rule does not say it.
   for token in 'inside a linked worktree of the root' 'not folded onto' \
     '../tools/seat-worktree.sh create <session-name>'; do
-    if grep -qF -- "$token" "$rule"; then
-      pass "$variant: rule 09 says '$token'"
-    else fail "$variant: rule 09 missing '$token'"; fi
+    if [ "$variant" = superproject ]; then
+      if grep -qF -- "$token" "$rule"; then
+        pass "$variant: rule 09 says '$token'"
+      else fail "$variant: rule 09 missing '$token'"; fi
+    elif grep -qF -- "$token" "$rule"; then
+      fail "$variant: rule 09 has no products, yet says '$token'"
+    else pass "$variant: rule 09 has no products and does not say '$token'"; fi
   done
   # The light core keeps path-scoped commits and leaves the lock protocol to 09.
   grep -qF 'git commit -- ' "$core" && pass "$variant: core 02 documents pathspec commits" || fail "$variant: core 02 documents pathspec commits"
