@@ -443,11 +443,15 @@ EOF_CFG
       "executed configuration names a home-directory path; use a relative path or a variable"
   fi
 fi
-if [ -f tools/check-hook-timeouts.sh ] && grep -qxE '\.claude/settings(\.local)?\.json' <<<"$STAGED" \
+# The agent harness settings, read from an export of the index: the staged settings and the staged
+# hook files they name.
+if [ -f tools/check-hook-timeouts.sh ] \
+  && grep -qxE '\.claude/settings(\.local)?\.json' <<<"$STAGED" \
   && export_index "the agent harness settings check (tools/check-hook-timeouts.sh)"; then
   out="$(bash tools/check-hook-timeouts.sh "$IDX" 2>&1 </dev/null)"
-  checker_verdict $? "$out" "the agent harness settings break a hook rule - a timeout not in seconds, \
-a command not rooted at the project folder, or a missing hook file (tools/check-hook-timeouts.sh)"
+  checker_verdict $? "$out" "the agent harness settings break a hook rule - a timeout not in \
+seconds, a command not rooted at the project folder, or a missing hook file \
+(tools/check-hook-timeouts.sh)"
 fi
 if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
   out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"
@@ -540,6 +544,78 @@ if [ "$STATUS" -eq 0 ] && [ -n "$HOOK_RED" ] && [ -n "$RED_VERDICT" ]; then
   printf 'tree: %s\ntests:%s\n' "$(git write-tree)" "$HOOK_RED" >"$RED_VERDICT"
   warn "accepted as the red step of strict TDD; still failing:$HOOK_RED"
   warn "only a test: commit may carry it (commit-msg checks)"
+fi
+
+# ---- 14. File locks of other sessions (multi-session) ------------------------------------------
+# With tools/ledger-claims.sh and a ledger at the workspace root (tools/workspace-root.sh), a staged
+# path whose file lock another prompt holds is refused when LEDGER_PROMPT names this session's
+# prompt; with LEDGER_PROMPT unset, the locked staged paths are listed in a warning. The key is
+# ledger-claims.sh's: the first 16 hex characters of the SHA-1 of the workspace-relative path,
+# spelled through the repository's PRIMARY checkout - so a product's linked worktree folds onto the
+# product, as its canon_path does, and a linked worktree of the root uses the root's spelling.
+# lock_prefix: print this repository's primary checkout relative to $WS, with a trailing /, or
+# nothing at the root; return 1 when it is not inside the workspace.
+lock_prefix() {
+  local common wt primary wsp
+  common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  case "$common" in
+    */.git/modules/*)
+      wt="$(git --git-dir="$common" config core.worktree 2>/dev/null)" || return 1
+      primary="$(cd "$common" && cd "$wt" && pwd -P)" || return 1
+      ;;
+    */.git) primary="$(cd "${common%/.git}" && pwd -P)" || return 1 ;;
+    *) return 1 ;;
+  esac
+  wsp="$(cd "$WS" && pwd -P)" || return 1
+  case "$primary/" in
+    "$wsp/") ;;
+    "$wsp"/*) printf '%s/\n' "${primary#"$wsp"/}" ;;
+    *) return 1 ;;
+  esac
+}
+lock_key() { # lock_key <workspace-relative path>: the 16-hex key, or nothing
+  if command -v shasum >/dev/null 2>&1; then
+    printf '%s' "$1" | shasum 2>/dev/null | cut -c1-16
+  else
+    printf '%s' "$1" | sha1sum 2>/dev/null | cut -c1-16
+  fi
+}
+WS=""
+if [ -f tools/ledger-claims.sh ] && [ -f tools/workspace-root.sh ]; then
+  WS="$(bash tools/workspace-root.sh "$PWD" 2>/dev/null)"
+fi
+if [ -n "$WS" ] && [ -d "$WS/.cursor/ledger/locks" ]; then
+  if ! LOCK_PREFIX="$(lock_prefix)"; then
+    warn "this checkout is not inside its workspace $WS, so the file locks could not be checked"
+  else
+    LOCKED=""
+    while IFS= read -r f; do
+      [ -z "$f" ] && continue
+      key="$(lock_key "$LOCK_PREFIX$f")"
+      case "$key" in *[!0-9a-f]* | '')
+        warn "no SHA-1 hasher, so the file locks could not be checked"
+        break
+        ;;
+      esac
+      meta="$WS/.cursor/ledger/locks/file-$key/meta"
+      [ -f "$meta" ] || continue
+      holder="$(awk '$1 == "prompt:" { sub(/^[^ ]+ /, ""); print; exit }' "$meta" 2>/dev/null)"
+      if [ -z "${LEDGER_PROMPT:-}" ]; then
+        LOCKED="$LOCKED    $f (prompt '${holder:-unknown}')$NL"
+      elif [ "$holder" != "$LEDGER_PROMPT" ]; then
+        fail "another session's file lock covers $f: held by prompt '${holder:-unknown}', not by \
+this session's '$LEDGER_PROMPT' (rule 09: wait for it, or ask its holder)"
+        STATUS=1
+      fi
+    done <<EOF
+$ALL_STAGED
+EOF
+    if [ -n "$LOCKED" ]; then
+      warn "staged paths with a file lock in the ledger; set LEDGER_PROMPT to this session's prompt"
+      warn "id so one another prompt holds refuses the commit:"
+      printf '%s' "$LOCKED" >&2
+    fi
+  fi
 fi
 
 if [ "$STATUS" -ne 0 ]; then
