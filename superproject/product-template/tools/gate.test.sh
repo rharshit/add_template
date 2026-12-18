@@ -100,6 +100,26 @@ run
 [ "$RC" -eq 0 ] && contains "$OUT" "VERDICT: verified" && pass "unconfigured steps only: verified, exit 0" \
   || fail "unconfigured steps only: verified, exit 0 (rc=$RC out=$OUT)"
 
+# The multiarch step (rule 26) runs after types, before the tests; unconfigured, it is reported.
+repo "format: okcmd fmt
+lint: okcmd lint
+types: okcmd types
+multiarch: okcmd multiarch
+tests: okcmd tests"
+: >"$W/log"
+run --tests
+[ "$(tr '\n' ' ' <"$W/log")" = "ran fmt ran lint ran types ran multiarch ran tests " ] \
+  && pass "multiarch step: runs after types, before tests" \
+  || fail "multiarch step: runs after types, before tests ($(tr '\n' ' ' <"$W/log"))"
+repo "multiarch: badcmd multiarch"
+run
+[ "$RC" -eq 1 ] && contains "$OUT" "FAIL multiarch" && pass "multiarch step: a failure is named" \
+  || fail "multiarch step: a failure is named (rc=$RC out=$OUT)"
+repo "lint: okcmd lint"
+run
+contains "$OUT" "SKIPPED multiarch (not configured)" && pass "multiarch step: unconfigured, reported" \
+  || fail "multiarch step: unconfigured, reported ($OUT)"
+
 # A finding outranks an incomplete run.
 repo "format: no-such-tool-xyz --check
 lint: badcmd lint"
