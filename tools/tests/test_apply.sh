@@ -402,6 +402,73 @@ contains "$OUT" "--force" \
   || fail "dry-run applied: changes nothing"
 rm -rf "$root"
 
+# --- Case 22: product mode stamps a product checkout so --diff can bring it forward ------------
+root="$(setup_project superproject)"
+init_git "$root"
+init_template_repo "$root"
+run_apply "$root" superproject env "CLAUDE_CLI=nope"
+contains "$OUT" "apply.sh product" \
+  && pass "product: the superproject next steps name product mode" \
+  || fail "product: the superproject next steps name product mode ($OUT)"
+mkdir -p "$root/prod" "$root/prod2"
+init_git "$root/prod"
+gi_before="$(cksum <"$root/.gitignore")"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod --with interface 2>&1)"
+CODE=$?
+[ "$CODE" -eq 0 ] && pass "product: exit 0" || fail "product: exit 0 (got $CODE out=$OUT)"
+p="$root/prod"
+[ -f "$p/CLAUDE.md" ] && [ -f "$p/tools/gate.sh" ] \
+  && pass "product: copies product-template" || fail "product: copies product-template"
+[ -f "$p/DESIGN.md" ] && pass "product: a chosen profile's file copied" \
+  || fail "product: a chosen profile's file copied"
+want="$(tgit "$root/template" rev-parse HEAD)"
+if grep -qx 'variant: product' "$p/.template-version" 2>/dev/null \
+  && grep -qx 'profiles: interface' "$p/.template-version" \
+  && grep -qx "template_sha: $want" "$p/.template-version"; then
+  pass "product: .template-version records product, profiles and sha"
+else fail "product: .template-version ($(cat "$p/.template-version" 2>&1))"; fi
+[ "$(git -C "$p" config core.hooksPath)" = ".githooks" ] \
+  && pass "product: hooks installed in the product" || fail "product: hooks installed in the product"
+staged="$(git -C "$p" diff --cached --name-only)"
+if grep -qx 'CLAUDE.md' <<<"$staged" && grep -qx '.template-version' <<<"$staged"; then
+  pass "product: staged by path in the product"
+else fail "product: staged by path in the product ($staged)"; fi
+[ "$gi_before" = "$(cksum <"$root/.gitignore")" ] \
+  && pass "product: the superproject's .gitignore untouched" || fail "product: .gitignore touched"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod2 2>&1)"
+CODE=$?
+[ "$CODE" -eq 0 ] && [ ! -f "$root/prod2/DESIGN.md" ] \
+  && pass "product: an unchosen profile's file left out" \
+  || fail "product: an unchosen profile's file left out (got $CODE)"
+OUT="$(cd "$root/template" && bash ./apply.sh product prod --diff 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 0 ] && contains "$OUT" "VERDICT: verified"; then
+  pass "product diff: a fresh product is verified"
+else fail "product diff: a fresh product is verified (got $CODE out=$OUT)"; fi
+printf '\ntemplate edit\n' >>"$root/template/superproject/product-template/SETUP.md"
+template_commit "$root" "template: product setup"
+OUT="$(cd "$root/template" && bash ./apply.sh product prod --diff 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 1 ] && contains "$OUT" "update SETUP.md"; then
+  pass "product diff: names an update, exit 1"
+else fail "product diff: names an update, exit 1 (got $CODE out=$OUT)"; fi
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod 2>&1)"
+CODE=$?
+[ "$CODE" -eq 3 ] && pass "product: refuses to overwrite without --force" \
+  || fail "product: refuses to overwrite without --force (got $CODE)"
+OUT="$(cd "$root/template" && bash ./apply.sh product nowhere 2>&1)"
+CODE=$?
+[ "$CODE" -eq 2 ] && contains "$OUT" "product folder not found" \
+  && pass "product: a missing folder is exit 2" \
+  || fail "product: a missing folder is exit 2 (got $CODE out=$OUT)"
+OUT="$(cd "$root/template" && bash ./apply.sh product 2>&1)"
+CODE=$?
+[ "$CODE" -eq 2 ] && contains "$OUT" "product needs a path" \
+  && pass "product: no path is exit 2" || fail "product: no path is exit 2 ($CODE out=$OUT)"
+contains "$(bash "$APPLY" --help 2>&1)" "product <path>" \
+  && pass "product: usage names the mode" || fail "product: usage names the mode"
+rm -rf "$root"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (test_apply.sh)"
