@@ -40,10 +40,19 @@ repo() { # fresh repo at $W/r with the gate and the given gate.conf body
   printf '%s\n' "$1" >"$W/r/tools/gate.conf"
 }
 run() {
-  OUT="$(cd "$W/r" && PATH="$W/bin:$PATH" bash tools/gate.sh "$@" 2>&1)"
+  OUT="$(cd "$W/r" && PATH="$W/bin:$W/lint:$PATH" bash tools/gate.sh "$@" 2>&1)"
   RC=$?
 }
-mkdir -p "$W/bin"
+mkdir -p "$W/bin" "$W/lint"
+# Stand-in shell linters that pass, so a case does not depend on what this machine has installed:
+# the shell step reads the untracked tools/gate.sh in every scratch repository.
+printf '#!/bin/sh
+exit 0
+' >"$W/lint/shellcheck"
+printf '#!/bin/sh
+exit 0
+' >"$W/lint/shfmt"
+chmod +x "$W/lint/shellcheck" "$W/lint/shfmt"
 printf '#!/bin/sh\necho "ran $*" >> "%s/log"\nexit 0\n' "$W" >"$W/bin/okcmd"
 chmod +x "$W/bin/okcmd"
 printf '#!/bin/sh\necho "ran $*" >> "%s/log"\nexit 3\n' "$W" >"$W/bin/badcmd"
@@ -118,6 +127,36 @@ git -C "$W/r" add tools/broken.sh
 run
 [ "$RC" -eq 1 ] && pass "shell syntax error: exit 1" || fail "shell syntax error: exit 1 (rc=$RC)"
 contains "$OUT" "tools/broken.sh" && pass "shell syntax error: names the file" || fail "shell syntax error: names the file"
+
+# The shell step also reads files git has not been told about yet but does not ignore: a new
+# script is untracked until it is staged, and that is when its author runs the gate (NM-8).
+repo "lint: okcmd lint"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/r/tools/new.sh"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "tools/new.sh"; } && pass "untracked script: read, exit 1" \
+  || fail "untracked script: read, exit 1 (rc=$RC out=$OUT)"
+printf 'tools/new.sh\n' >"$W/r/.gitignore"
+run
+{ [ "$RC" -eq 0 ] && ! contains "$OUT" "tools/new.sh"; } && pass "ignored script: not read" \
+  || fail "ignored script: not read (rc=$RC out=$OUT)"
+
+# The shell step says how many files it read, so a run that read nothing cannot pass for clean.
+repo "lint: okcmd lint"
+printf '#!/usr/bin/env bash\necho a\n' >"$W/r/tools/a.sh"
+printf '#!/usr/bin/env bash\necho b\n' >"$W/r/tools/b.sh"
+git -C "$W/r" add tools/a.sh
+run
+contains "$OUT" "ok shell (3 files)" && pass "shell step: counts tracked and untracked files" \
+  || fail "shell step: counts tracked and untracked files ($OUT)"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/r/tools/c.sh"
+run --staged
+{ [ "$RC" -eq 0 ] && contains "$OUT" "ok shell (1 file)"; } \
+  && pass "--staged: staged files only, counted" \
+  || fail "--staged: staged files only (rc=$RC out=$OUT)"
+git -C "$W/r" rm -q --cached tools/a.sh
+run --staged
+contains "$OUT" "ok shell (0 files)" && pass "--staged, nothing staged: 0 files read" \
+  || fail "--staged, nothing staged: 0 files read ($OUT)"
 
 # --tests also runs the repository's own *.test.sh self-tests.
 repo "lint: okcmd lint"
