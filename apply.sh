@@ -20,9 +20,16 @@
 #               multi-session, multi-tenant, offline-sync, ai. Without it, only the core is applied.
 #   --force     overwrite an existing rule set (a project that already has .cursor/rules/)
 #   --dry-run   print what would be copied and written; change nothing
-#   --diff      compare the project with this template: files changed or missing since apply, and
-#               the template commits since the recorded sha. Reads variant and profiles from the
-#               project's .template-version unless given. Changes nothing.
+#   --diff      compare the project with this template three ways, against the template at the
+#               sha recorded in .template-version: an update (the template changed a file the
+#               project left untouched), a new or removed file, and a merge (both changed it), and
+#               the template commits since. Reads variant and profiles from .template-version
+#               unless given. Changes nothing.
+#
+# Exit codes: 0 done (for --diff: no template update waiting), 1 a failure (for --diff: the
+# template moved and the project has an update, new or removed file, or merge to take), 2 bad
+# usage (for --diff: no recorded sha this template can resolve, so it could not check), 3 an
+# existing rule set without --force.
 #
 # The `claude` CLI used for the plugin step can be overridden with the CLAUDE_CLI environment
 # variable (used by the tests); it defaults to `claude`.
@@ -58,7 +65,8 @@ folder ($PROJECT_ROOT).
   --with LIST    comma-separated opt-in profiles: $(known_profiles | tr '\n' ' ')
   --force        overwrite an existing rule set (project already has .cursor/rules/)
   --dry-run      print what would happen; change nothing
-  --diff         report drift between the project and this template; change nothing
+  --diff         three-way drift against the template version recorded at apply time;
+                 exit 1 when the template moved under the project; change nothing
 EOF
 }
 
@@ -153,46 +161,134 @@ FILES="$( (cd "$VARIANT_DIR" && find . -type f) | sed 's|^\./||' | sort | while 
   excluded "$rel" || printf '%s\n' "$rel"
 done)"
 
+# The template's own repository, when it has one. A template folder copied in without its history
+# sits inside the project's repository, ignored: that HEAD is the project's and holds no template
+# files, so it is never recorded. The test is that apply.sh itself is tracked where it sits.
 TEMPLATE_SHA="unknown"
-if git -C "$SCRIPT_DIR" rev-parse --verify HEAD >/dev/null 2>&1; then
+TEMPLATE_TOP=""
+TEMPLATE_PREFIX=""
+if git -C "$SCRIPT_DIR" ls-files --error-unmatch apply.sh >/dev/null 2>&1 \
+  && git -C "$SCRIPT_DIR" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  TEMPLATE_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
+  TEMPLATE_PREFIX="$(git -C "$SCRIPT_DIR" rev-parse --show-prefix)"
   TEMPLATE_SHA="$(git -C "$SCRIPT_DIR" rev-parse HEAD)"
-  [ -n "$(git -C "$SCRIPT_DIR" status --porcelain -- . 2>/dev/null)" ] && TEMPLATE_SHA="$TEMPLATE_SHA-dirty"
+  [ -n "$(git -C "$SCRIPT_DIR" status --porcelain -- . 2>/dev/null)" ] \
+    && TEMPLATE_SHA="$TEMPLATE_SHA-dirty"
 fi
 
 # ---- --diff: report only ----
+# Three-way: base is the variant at the sha recorded at apply time, theirs is the template now,
+# ours is the project. Only the template's moves are findings (rc 1): an update to a file the
+# project left untouched, a file it added or removed, and a file both sides changed (a merge). A
+# change the project alone made is its own business. Without a base the template can resolve,
+# only a content comparison is possible, and whether an update is waiting cannot be known (rc 2).
 if [ "$DIFF" -eq 1 ]; then
   printf 'Template drift for %s (variant %s, profiles: %s)\n' "$PROJECT_ROOT" "$VARIANT" "${WITH:-none}"
-  same=0
-  changed=0
-  missing=0
-  while IFS= read -r rel; do
-    [ -z "$rel" ] && continue
-    # apply.sh appends its own ignore line to .gitignore, and a project adds its own entries:
-    # it is never drift, so it is not compared.
-    [ "$rel" = .gitignore ] && continue
-    if [ ! -f "$PROJECT_ROOT/$rel" ]; then
-      printf '  missing %s\n' "$rel"
-      missing=$((missing + 1))
-    elif cmp -s "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel"; then
-      same=$((same + 1))
-    else
-      printf '  changed %s\n' "$rel"
-      changed=$((changed + 1))
-    fi
-  done <<EOF
-$FILES
-EOF
-  printf '%s same, %s changed, %s missing. A changed file may hold your own filled-in values.\n' \
-    "$same" "$changed" "$missing"
   recorded=""
   [ -f "$VERSION_FILE" ] && recorded="$(awk -F': ' '$1 == "template_sha" { print $2 }' "$VERSION_FILE")"
   recorded="${recorded%-dirty}"
-  if [ -n "$recorded" ] && [ "$recorded" != unknown ] && git -C "$SCRIPT_DIR" cat-file -e "$recorded^{commit}" 2>/dev/null; then
-    printf 'Template commits since the applied version (%s):\n' "$(printf '%s' "$recorded" | cut -c1-9)"
-    git -C "$SCRIPT_DIR" log --oneline "$recorded..HEAD" -- "$VARIANT" profiles.manifest apply.sh | sed 's/^/  /'
-  else
-    printf 'No recorded template sha this template can resolve; compare by content only.\n'
+  base_ok=0
+  if [ -n "$recorded" ] && [ "$recorded" != unknown ] && [ -n "$TEMPLATE_TOP" ] \
+    && git -C "$TEMPLATE_TOP" cat-file -e "$recorded^{commit}" 2>/dev/null; then
+    base_ok=1
   fi
+  if [ "$base_ok" -eq 0 ]; then
+    same=0
+    changed=0
+    missing=0
+    while IFS= read -r rel; do
+      [ -z "$rel" ] && continue
+      # apply.sh appends its own ignore line to .gitignore, and a project adds its own entries:
+      # it is never drift, so it is not compared.
+      [ "$rel" = .gitignore ] && continue
+      if [ ! -f "$PROJECT_ROOT/$rel" ]; then
+        printf '  missing %s\n' "$rel"
+        missing=$((missing + 1))
+      elif cmp -s "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel"; then
+        same=$((same + 1))
+      else
+        printf '  changed %s\n' "$rel"
+        changed=$((changed + 1))
+      fi
+    done <<EOF
+$FILES
+EOF
+    printf '%s same, %s changed, %s missing. A changed file may hold your own filled-in values.\n' \
+      "$same" "$changed" "$missing"
+    printf 'No recorded template sha this template can resolve, so no base to tell a template\n'
+    printf 'update from a local edit: compared by content only.\n'
+    printf 'VERDICT: could not check\n'
+    exit 2
+  fi
+  base_dir="${TEMPLATE_PREFIX}${VARIANT}"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/apply-diff.XXXXXX")" || die "cannot make a temporary folder" 2
+  trap 'rm -rf "$tmp"' EXIT
+  # The base file list, filtered by the same profiles as the files of today.
+  BASE_FILES="$(git -C "$TEMPLATE_TOP" ls-tree -r --name-only "$recorded" -- "$base_dir/" \
+    | sed "s|^$base_dir/||" | sort | while IFS= read -r rel; do
+    excluded "$rel" || printf '%s\n' "$rel"
+  done)"
+  in_list() { grep -qxF -- "$1" <<<"$2"; }
+  same=0 local_n=0 missing=0 update=0 new=0 removed=0 merge=0
+  while IFS= read -r rel; do
+    [ -z "$rel" ] && continue
+    [ "$rel" = .gitignore ] && continue
+    ours="$PROJECT_ROOT/$rel"
+    theirs="$VARIANT_DIR/$rel"
+    base="$tmp/base"
+    have_base=0
+    if in_list "$rel" "$BASE_FILES"; then
+      git -C "$TEMPLATE_TOP" show "$recorded:$base_dir/$rel" >"$base" 2>/dev/null && have_base=1
+    fi
+    if [ ! -f "$theirs" ]; then
+      # Gone from the template since the recorded version.
+      [ -f "$ours" ] || continue
+      printf '  removed %s\n' "$rel"
+      removed=$((removed + 1))
+    elif [ "$have_base" -eq 0 ]; then
+      if [ ! -f "$ours" ]; then
+        printf '  new %s\n' "$rel"
+        new=$((new + 1))
+      elif cmp -s "$theirs" "$ours"; then
+        same=$((same + 1))
+      else
+        printf '  merge %s\n' "$rel"
+        merge=$((merge + 1))
+      fi
+    elif [ ! -f "$ours" ]; then
+      if cmp -s "$base" "$theirs"; then
+        printf '  missing %s\n' "$rel"
+        missing=$((missing + 1))
+      else
+        printf '  merge %s\n' "$rel"
+        merge=$((merge + 1))
+      fi
+    elif cmp -s "$theirs" "$ours"; then
+      same=$((same + 1))
+    elif cmp -s "$base" "$ours"; then
+      printf '  update %s\n' "$rel"
+      update=$((update + 1))
+    elif cmp -s "$base" "$theirs"; then
+      printf '  changed %s\n' "$rel"
+      local_n=$((local_n + 1))
+    else
+      printf '  merge %s\n' "$rel"
+      merge=$((merge + 1))
+    fi
+  done <<EOF
+$(printf '%s\n%s\n' "$FILES" "$BASE_FILES" | sed '/^$/d' | sort -u)
+EOF
+  printf '%s same; the project alone: %s changed, %s missing; the template moved: %s update,' \
+    "$same" "$local_n" "$missing" "$update"
+  printf ' %s new, %s removed, %s merge.\n' "$new" "$removed" "$merge"
+  printf 'Template commits since the applied version (%s):\n' "$(printf '%s' "$recorded" | cut -c1-9)"
+  git -C "$TEMPLATE_TOP" log --oneline "$recorded..HEAD" \
+    -- "$base_dir" "${TEMPLATE_PREFIX}profiles.manifest" "${TEMPLATE_PREFIX}apply.sh" | sed 's/^/  /'
+  if [ $((update + new + removed + merge)) -gt 0 ]; then
+    printf 'VERDICT: finding\n'
+    exit 1
+  fi
+  printf 'VERDICT: verified\n'
   exit 0
 fi
 
