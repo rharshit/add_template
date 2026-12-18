@@ -20,7 +20,9 @@
 #   --release <path>  remove the lock; only its owner may (else exit 1; not held is also exit 1),
 #                     and only once the path has LANDED: while git still reports it differing from
 #                     HEAD (untracked, staged or modified), the lock is kept and the exit is 1; when
-#                     git cannot answer, the lock is kept and the exit is 2.
+#                     git cannot answer, the lock is kept and the exit is 2. Git is asked in the
+#                     caller's own checkout (a linked worktree edits its own copy), and for a path
+#                     folded onto a product, in the product worktree it was spelled through.
 #   --take-commit <prompt>
 #                     take the commit mutex of one worktree: locks/commit-<key>/, keyed on the
 #                     worktree's absolute git directory, because each worktree has its own index
@@ -290,13 +292,42 @@ do_take() {
   return 1
 }
 
-# landed_status <ledger-root-relative path, as spelled>: print git's porcelain status of the path,
+# caller_checkout: print the caller's own top-level checkout - the worktree of the outermost
+# repository that holds the current directory, climbing out of any product submodule - when it is
+# a worktree of the ledger root's repository; else print the ledger root. A session in a linked
+# worktree edits its own copy of a path, and the primary's copy says nothing about it.
+caller_checkout() {
+  local top sp mine theirs
+  top="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    git -C "$PWD" rev-parse --show-toplevel 2>/dev/null)"
+  while [ -n "$top" ]; do
+    sp="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+      git -C "$top" rev-parse --show-superproject-working-tree 2>/dev/null)"
+    [ -n "$sp" ] || break
+    top="$sp"
+  done
+  mine="$([ -n "$top" ] && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  theirs="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  if [ -n "$mine" ] && [ "$mine" = "$theirs" ]; then
+    printf '%s\n' "$top"
+  else
+    printf '%s\n' "$ROOT"
+  fi
+}
+
+# landed_status <path as spelled> <canonical path>: print git's porcelain status of the path,
 # asked of the checkout that owns it (the nearest existing folder, so a deleted folder or a file
-# never created still gets an answer). Empty output: the path does not differ from HEAD. Returns 2
-# when git cannot answer. Not `git diff --quiet HEAD`, which passes an untracked, never-committed
-# file and a dirty file inside a product asked from the root.
+# never created still gets an answer). The path resolves under the caller's own checkout
+# (caller_checkout); one canon_path folded onto a product resolves where it was spelled, under the
+# ledger root, which is the product worktree it names. Empty output: the path does not differ from
+# HEAD. Returns 2 when git cannot answer. Not `git diff --quiet HEAD`, which passes an untracked,
+# never-committed file and a dirty file inside a product asked from the root.
 landed_status() {
-  local abs="$ROOT/${1#./}" dir
+  local base="$ROOT" abs dir
+  [ "${1#./}" != "$2" ] || base="$(caller_checkout)"
+  abs="$base/${1#./}"
   dir="$(dirname "$abs")"
   while [ ! -d "$dir" ] && [ "$dir" != / ] && [ "$dir" != . ]; do dir="$(dirname "$dir")"; done
   env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
@@ -318,7 +349,7 @@ do_release() {
     return 1
   fi
   # Release on what LANDED, never on the attempt: a refused commit leaves the edit in the tree.
-  st="$(landed_status "$RELEASE")" || {
+  st="$(landed_status "$RELEASE" "$path")" || {
     echo "could not check: git cannot say whether $RELEASE has landed; the lock is kept" >&2
     return 2
   }
