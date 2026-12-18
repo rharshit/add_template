@@ -11,7 +11,8 @@
 # machines. Two clones still need a register footer or a review to catch a collision.
 #
 # Usage:
-#   allocate-name.sh <sequence> [--prefix <text>] [--width <n>] [--floor <n>] [--peek]
+#   allocate-name.sh <sequence> [--prefix <text>] [--width <n>] [--floor <n>]
+#                    [--floor-from <register>] [--peek]
 #
 #   <sequence>      name of the counter, [A-Za-z0-9._-]+
 #   --prefix <text> text put before the number (for example "R-")
@@ -19,6 +20,10 @@
 #   --floor <n>     numbers at or below n are already used (for example a register footer);
 #                   the next number is max(counter, n) + 1. n may carry a prefix as the footer
 #                   writes it (`R-42`); with --prefix, the two must agree
+#   --floor-from <register>
+#                   take the floor from a register's used-ids footer, the first line outside a
+#                   ``` fence reading "Ids at or below `R-42`" (an issues.md); refused while that
+#                   value is a placeholder. With --floor too, the higher of the two counts
 #   --peek          print the next name without reserving it
 #
 # State: <state>/allocations/<sequence>, where <state> is $TOOL_STATE_DIR if set, else
@@ -27,7 +32,8 @@
 # Concurrency: read-increment-write runs inside an atomic mkdir lock directory
 # (<counter>.lock). A lock whose owner process is gone is broken after a short wait.
 #
-# Exit codes: 0 printed a name; 2 usage error, or not in a git repo with TOOL_STATE_DIR unset.
+# Exit codes: 0 printed a name; 2 usage error, a --floor-from register without a usable footer,
+# or not in a git repo with TOOL_STATE_DIR unset.
 
 set -uo pipefail
 
@@ -36,19 +42,20 @@ die() {
   exit 2
 }
 
-SEQ="" PREFIX="" WIDTH="" FLOOR="" PEEK=0
+SEQ="" PREFIX="" WIDTH="" FLOOR="" FLOOR_FROM="" PEEK=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help)
       sed -n '3,/^set /p' "$0" | sed '$d; s/^# \{0,1\}//; s/^#$//'
       exit 0
       ;;
-    --prefix | --width | --floor)
+    --prefix | --width | --floor | --floor-from)
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --prefix) PREFIX="$2" ;;
         --width) WIDTH="$2" ;;
         --floor) FLOOR="$2" ;;
+        --floor-from) FLOOR_FROM="$2" ;;
       esac
       shift 2
       ;;
@@ -85,6 +92,21 @@ floor_number() {
   esac
 }
 if [ -n "$FLOOR" ]; then FLOOR="$(floor_number --floor "$FLOOR")" || exit 2; fi
+if [ -n "$FLOOR_FROM" ]; then
+  [ -f "$FLOOR_FROM" ] || die "--floor-from: no such file: $FLOOR_FROM"
+  FOOT="$(awk '
+    /^```/ { fence = !fence; next }
+    !fence && match($0, /Ids at or below `[^`]*`/) {
+      print substr($0, RSTART + 17, RLENGTH - 18); exit
+    }
+  ' "$FLOOR_FROM")"
+  [ -n "$FOOT" ] || die "--floor-from: $FLOOR_FROM has no \"Ids at or below \`N\`\" footer"
+  case "$FOOT" in
+    *FILL*) die "--floor-from: the footer of $FLOOR_FROM is still a placeholder: $FOOT" ;;
+  esac
+  N="$(floor_number "the footer of $FLOOR_FROM," "$FOOT")" || exit 2
+  if [ -z "$FLOOR" ] || [ $((10#$N)) -gt $((10#$FLOOR)) ]; then FLOOR="$N"; fi
+fi
 
 # Resolve the state directory.
 STATE="${TOOL_STATE_DIR:-}"
