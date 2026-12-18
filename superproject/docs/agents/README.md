@@ -16,7 +16,7 @@ role.
 | [doc-sync](doc-sync.md) | builder | edit | Docs a phase invalidated, in the same change set |
 | [commit-reviewer](commit-reviewer.md) | reviewer | read-only | One task per commit, matching paths, clean messages |
 | [verifier](verifier.md) | verifier | read-only | Running the merged sha and reporting the mode actually achieved |
-| [integrator](integrator.md) | integrator | edit | Merge commits for a batch on a throwaway branch in its own worktree, proved green; never pushes |
+| [integrator](integrator.md) (multi-session profile) | integrator | edit | Merge commits for a batch on a throwaway branch in its own worktree, proved green; never pushes |
 | [explorer](explorer.md) | explorer | read-only | Optional read-only orientation in unfamiliar code |
 
 ## How briefs are used
