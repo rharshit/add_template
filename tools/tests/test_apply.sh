@@ -216,6 +216,29 @@ for f in tools/work-status.sh tools/work-status.test.sh tools/usage.conf; do
 done
 rm -rf "$root"
 
+# The integrator's duties live in rule 08, so its brief and wrapper ship with the multi-session
+# profile; a core-only apply leaves them out, and check-rule-refs notes the core rules'
+# references to rules of profiles not applied instead of reporting them.
+for v in single-repo superproject; do
+  root="$(setup_project "$v")"
+  init_git "$root"
+  run_apply "$root" "$v" env "CLAUDE_CLI=nope"
+  for f in docs/agents/integrator.md .claude/agents/integrator.md; do
+    if [ ! -f "$root/$f" ]; then pass "$v core: multi-session $f left out"; else
+      fail "$v core: multi-session $f left out"
+    fi
+  done
+  # The rules of the profiles left out are referred to by the core ones: check-rule-refs reads
+  # the applied profiles from .template-version and notes those references, finding none.
+  OUT="$(cd "$root" && bash tools/check-rule-refs.sh 2>&1)"
+  CODE=$?
+  { [ "$CODE" -eq 0 ] && contains "$OUT" "NOTE: " \
+    && [ "$(tail -n 1 <<<"$OUT")" = "VERDICT: verified" ]; } \
+    && pass "$v core: check-rule-refs verified, rules of profiles not applied noted" \
+    || fail "$v core: check-rule-refs verified, rules of profiles not applied noted (rc=$CODE)"
+  rm -rf "$root"
+done
+
 # --- Case 11: --with adds the named profiles -----------------------------------------------
 root="$(setup_project single-repo)"
 init_git "$root"
@@ -225,7 +248,8 @@ CODE=$?
 [ -f "$root/.cursor/rules/20-ui-design.mdc" ] && pass "with: interface rule copied" || fail "with: interface rule copied"
 [ -f "$root/DESIGN.md" ] && pass "with: DESIGN.md copied" || fail "with: DESIGN.md copied"
 [ -f "$root/.cursor/rules/09-multi-session-work.mdc" ] && pass "with: multi-session rule copied" || fail "with: multi-session rule copied"
-for f in tools/work-status.sh tools/work-status.test.sh tools/usage.conf; do
+for f in tools/work-status.sh tools/work-status.test.sh tools/usage.conf \
+  docs/agents/integrator.md .claude/agents/integrator.md; do
   if [ -f "$root/$f" ]; then pass "with: multi-session $f copied"; else
     fail "with: multi-session $f copied"
   fi
@@ -715,6 +739,7 @@ gap .cursor/rules/03-doc-style.mdc -> 21-ui-layout.mdc
 gap .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
 gap .cursor/rules/06-git-and-version-control.mdc -> 09-multi-session-work.mdc
 gap .cursor/rules/07-task-execution-workflow.mdc -> 08-roles-and-orchestration.mdc#integrator-duties
+gap docs/agents/README.md -> integrator.md
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/usage.conf
