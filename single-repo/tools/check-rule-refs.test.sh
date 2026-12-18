@@ -166,6 +166,89 @@ run
 [ "$RC" -eq 0 ] && pass "code blocks and spans, item numbers, web links, placeholders: ignored" \
   || fail "code blocks and spans, item numbers, web links, placeholders: ignored (rc=$RC $OUT)"
 
+# Profiles: a reference to a rule of an opt-in profile the project did not apply (the "profiles:"
+# line of its .template-version) is a note, not a finding; one it did apply must resolve.
+notes() { grep -c '^NOTE: ' <<<"$OUT"; }
+findings() { grep -c '^FINDING: ' <<<"$OUT"; }
+# version <template folder> <line>: a .template-version as apply.sh writes it, with one line given.
+version() {
+  printf '# Written by %s/apply.sh.\nvariant: single-repo\n%s\n' "$1" "$2" >"$R/.template-version"
+}
+fresh
+printf '\nRoles follow rule 08 and [the lock rule](09-multi-session-work.mdc#locks).\n' \
+  >>"$D/19-data.mdc"
+version tpl "profiles: none"
+run
+{ [ "$RC" -eq 0 ] && [ "$(notes)" -eq 2 ] && [ "$(findings)" -eq 0 ] \
+  && contains "$OUT" "NOTE: .cursor/rules/19-data.mdc:5: rule 08" \
+  && contains "$OUT" "multi-session"; } \
+  && pass "profile not applied: a note per reference, naming the line and the profile, exit 0" \
+  || fail "profile not applied: a note per reference, naming the line and the profile (rc=$RC $OUT)"
+[ "$(last)" = "VERDICT: verified" ] && pass "profile not applied: verdict verified, printed last" \
+  || fail "profile not applied: verdict verified, printed last ($(last))"
+version tpl "profiles: interface,multi-session"
+run
+{ [ "$RC" -eq 1 ] && [ "$(findings)" -eq 2 ] && [ "$(notes)" -eq 0 ]; } \
+  && pass "profile applied: its missing rules are findings" \
+  || fail "profile applied: its missing rules are findings (rc=$RC $OUT)"
+version tpl "applied_at: 2026-01-01T00:00:00Z"
+run
+{ [ "$RC" -eq 1 ] && [ "$(findings)" -eq 2 ]; } \
+  && pass "no profiles line in .template-version: findings, as without one" \
+  || fail "no profiles line in .template-version: findings, as without one (rc=$RC $OUT)"
+rm -f "$R/.template-version"
+run
+{ [ "$RC" -eq 1 ] && [ "$(findings)" -eq 2 ] && [ "$(notes)" -eq 0 ]; } \
+  && pass "no .template-version: findings" \
+  || fail "no .template-version: findings (rc=$RC $OUT)"
+version tpl "profiles: none"
+printf '\nSee rule 42 for the rest.\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && [ "$(findings)" -eq 1 ] && [ "$(notes)" -eq 2 ] \
+  && [ "$(last)" = "VERDICT: finding" ]; } \
+  && pass "a note beside a real finding: the finding decides the verdict" \
+  || fail "a note beside a real finding: the finding decides the verdict (rc=$RC $OUT)"
+
+# The profile map comes from the template's profiles.manifest when the folder .template-version
+# names holds one; it replaces the built-in map.
+fresh
+printf '\nSee rule 42 and rule 08.\n' >>"$D/19-data.mdc"
+version tpl "profiles: none"
+mkdir -p "$R/tpl"
+printf '# a comment\ninterface      .cursor/rules/42-extra.mdc\nspec  docs/spec/\n' \
+  >"$R/tpl/profiles.manifest"
+run
+{ [ "$RC" -eq 1 ] && [ "$(notes)" -eq 1 ] && [ "$(findings)" -eq 1 ] \
+  && contains "$OUT" "rule 42" && contains "$OUT" "interface" \
+  && contains "$OUT" "FINDING: .cursor/rules/19-data.mdc:5: rule 08"; } \
+  && pass "the template's profiles.manifest, when present, is the profile map" \
+  || fail "the template's profiles.manifest, when present, is the profile map (rc=$RC $OUT)"
+
+# The built-in map matches the template's profiles.manifest, where that is at hand: with no
+# profile applied, of every two-digit rule number only the manifest's rules are notes, each
+# naming the manifest's profile for it.
+MANIFEST="$HERE/../../profiles.manifest"
+if [ -f "$MANIFEST" ]; then
+  fresh
+  rm -f "$D"/*.mdc "$R/CLAUDE.md"
+  printf '# 01 - Only\n\n' >"$D/01-only.mdc"
+  for n in 0 1 2 3 4 5 6 7 8 9; do
+    for m in 0 1 2 3 4 5 6 7 8 9; do [ "$n$m" = 01 ] || printf 'See rule %s%s.\n' "$n" "$m"; done
+  done >>"$D/01-only.mdc"
+  version tpl "profiles: none"
+  run
+  WANT="$(sed -nE 's|^([a-z-]+)[[:space:]]+\.cursor/rules/([0-9][0-9])-.*|\2 \1|p' "$MANIFEST")"
+  WANT="$(LC_ALL=C sort -u <<<"$WANT")"
+  GOT="$(sed -nE 's/^NOTE: [^ ]+ rule ([0-9][0-9]) .* the ([a-z-]+) profile, .*/\1 \2/p' <<<"$OUT")"
+  GOT="$(LC_ALL=C sort -u <<<"$GOT")"
+  CORE=$((99 - $(wc -l <<<"$WANT")))
+  { [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] && [ "$(findings)" -eq "$CORE" ]; } \
+    && pass "the built-in profile map matches profiles.manifest" \
+    || fail "the built-in profile map matches profiles.manifest (want: $WANT got: $GOT)"
+else
+  pass "the built-in profile map: no profiles.manifest beside this copy, nothing to compare"
+fi
+
 # Could not check: nothing to read, a bad root, bad usage, no repository.
 rm -rf "$R"
 mkdir -p "$R"
