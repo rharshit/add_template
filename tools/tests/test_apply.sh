@@ -679,6 +679,7 @@ gap .cursor/rules/03-doc-style.mdc -> 20-ui-design.mdc
 gap .cursor/rules/03-doc-style.mdc -> 21-ui-layout.mdc
 gap .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
 gap .cursor/rules/06-git-and-version-control.mdc -> 09-multi-session-work.mdc
+gap .cursor/rules/07-task-execution-workflow.mdc -> 08-roles-and-orchestration.mdc#integrator-duties
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/usage.conf
