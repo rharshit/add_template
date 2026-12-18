@@ -25,7 +25,8 @@
 # --check findings (one per line, then the verdict): duplicate id; missing Severity or State;
 #   State not open|fixed; Severity not critical|high|medium|low; fields not in the order Severity,
 #   Status, State, Products (Status and Products optional; the first line of each counts);
-#   entries out of order (severity, then numeric id); summary table not matching the entries
+#   entries out of order (severity, then numeric id); an entry under a band heading (## Critical,
+#   ## High, ## Medium, ## Low) its Severity does not name; summary table not matching the entries
 #   (ids, order, title, severity; the row of only "-" cells means no entries, and an em-dash
 #   row is named); "Used ids" footer missing, below the highest id, or carrying another prefix.
 #   The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
@@ -88,15 +89,17 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/issue-register.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 
 # parse: emit tagged records, fence-aware.
-#   E<TAB>id<TAB>title<TAB>severity<TAB>state<TAB>order   one per entry, in file order; order is
-#                                               empty, or the first field out of order
+#   E<TAB>id<TAB>title<TAB>severity<TAB>state<TAB>order<TAB>band
+#                                               one per entry, in file order; order is empty or
+#                                               the first field out of order; band is the
+#                                               severity band heading above it, or empty
 #   H<TAB>header line                           the summary table header
 #   R<TAB>row line                              each summary body row
 #   F<TAB>value                                 the footer's backticked value
 parse() {
   awk -v pfx="$PFX" '
     function flush() {
-      if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord
+      if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord, band
       id = ""
     }
     # field: the first line of each field, ranked Severity 1, Status 2, State 3, Products 4.
@@ -118,6 +121,10 @@ parse() {
     fence { next }
     /^#+ / {
       flush(); insum = 0
+      if ($0 ~ /^## +(Critical|High|Medium|Low)[ \t]*$/) {
+        band = tolower($2); next
+      }
+      if ($0 ~ /^##? /) band = ""
       if ($0 ~ /^## +Summary[ \t]*$/) { insum = 1; tn = 0; next }
       if ($0 ~ /^###? /) {
         tok = $2
@@ -168,6 +175,8 @@ check() {
       if ($4 == "") find($2 ": missing Severity")
       else if (rank($4) < 0) find($2 ": severity \"" $4 "\" is not critical|high|medium|low")
       if ($6 != "") find($2 ": " $6 " (the order is Severity, Status, State, Products)")
+      if ($7 != "" && rank($4) >= 0 && $4 != $7)
+        find($2 ": severity " $4 " but filed under ## " toupper(substr($7, 1, 1)) substr($7, 2))
       if ($5 == "") find($2 ": missing State")
       else if ($5 != "open" && $5 != "fixed") find($2 ": state \"" $5 "\" is not open|fixed")
     }
