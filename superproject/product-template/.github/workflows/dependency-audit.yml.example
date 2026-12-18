@@ -1,15 +1,34 @@
 # dependency-audit.yml.example - a scheduled dependency audit (rule 14).
 #
 # A vulnerability disclosed after the last merge still affects you, so the audit runs on a
-# schedule, not only on change. Rename to dependency-audit.yml once tools/audit.conf names at least
-# one scanner. Pin every action to a full commit sha (rule 14); the placeholders below must be
-# replaced with real shas.
+# schedule, not only on change. It also runs when a lockfile changes, the moment the answer can
+# change because of something done in this repository. Rename to dependency-audit.yml once
+# tools/audit.conf names at least one scanner and the setup step below installs it. Pin every
+# action to a full commit sha (rule 14); the placeholders below must be replaced with real shas.
+#
+# The audit runs with --require-tools: a scanner that is not installed is a failure, not a skip,
+# so the job cannot go green by not scanning.
 name: dependency-audit
 
 on:
   schedule:
     - cron: "17 3 * * 1"   # weekly, Monday 03:17 UTC
   workflow_dispatch: {}
+  push:
+    paths:
+      # Keep the lockfiles this project has (a "**/" prefix matches them in any folder):
+      # - "**/package-lock.json"
+      # - "**/pnpm-lock.yaml"
+      # - "**/yarn.lock"
+      # - "**/go.sum"
+      # - "**/Cargo.lock"
+      # - "**/poetry.lock"
+      # - "**/uv.lock"
+      # - "**/requirements*.txt"
+      # - "**/Gemfile.lock"
+      # - "**/pom.xml"            # Maven has no lockfile; the pom is the nearest thing
+      - "tools/audit.conf"
+      - ".github/workflows/dependency-audit.yml"
 
 permissions:
   contents: read
@@ -20,6 +39,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@<<FILL: full commit sha of actions/checkout>>
-      # <<FILL: install the toolchain and the scanners audit.conf names>>
+      # Install the toolchain and every scanner tools/audit.conf names. Pin each version.
+      # - name: Set up the scanners tools/audit.conf names
+      #   run: |
+      #     <<FILL: one install line per scanner, for example:>>
+      #     npm ci
+      #     pipx install pip-audit==<<FILL: version>>
+      #     go install golang.org/x/vuln/cmd/govulncheck@<<FILL: version>>
+      #     cargo install cargo-audit --locked --version <<FILL: version>>
       - name: Run the audit
-        run: ./tools/audit.sh
+        run: ./tools/audit.sh --require-tools
