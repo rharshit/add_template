@@ -96,10 +96,13 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/issue-register.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 
 # parse: emit tagged records, fence-aware.
-#   E<TAB>id<TAB>title<TAB>severity<TAB>state<TAB>order<TAB>band
+#   E<TAB>id<TAB>title<TAB>severity<TAB>state<TAB>order<TAB>band<TAB>level
 #                                               one per entry, in file order; order is empty or
 #                                               the first field out of order; band is the
-#                                               severity band heading above it, or empty
+#                                               severity band heading above it, or empty; level
+#                                               is 2 for a ## heading, 3 for ###
+#   M<TAB>heading                               a heading that starts with an id but is not
+#                                               "<ID> - <title>", so it is not read as an entry
 #   B<TAB>1                                     the register has a severity band heading
 #   CS<TAB>1                                    the register has a "Contents:" line
 #   C<TAB>bullet line                           each "- " line of the Contents list
@@ -110,7 +113,7 @@ trap 'rm -rf "$T"' EXIT
 parse() {
   awk -v pfx="$PFX" '
     function flush() {
-      if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord, band
+      if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord, band, lv
       id = ""
     }
     # field: the first line of each field, ranked Severity 1, Status 2, State 3, Products 4.
@@ -149,7 +152,8 @@ parse() {
         if ($3 == "-" && tok ~ ("^" pfx "-[0-9]+$")) {
           id = tok; t = $0; sub(/^#+ [^ ]+ - /, "", t); title = trim(t); sev = ""; st = ""
           hs = 0; hst = 0; last = 0; lastn = ""; ord = ""; split("", seenf)
-        }
+          lv = ($0 ~ /^## /) ? 2 : 3
+        } else if (tok ~ ("^" pfx "-[0-9]+")) printf "M\t%s\n", trim($0)
       }
       next
     }
@@ -172,9 +176,9 @@ parse() {
     id != "" && /^\*\*State:\*\*/ && !hst {
       v = $0; sub(/^\*\*State:\*\*/, "", v); st = first(v); hst = 1; next
     }
-    /Ids at or below `[^`]*`/ && !fseen {
-      match($0, /Ids at or below `[^`]*`/)
-      v = substr($0, RSTART, RLENGTH); sub(/^Ids at or below `/, "", v); sub(/`$/, "", v)
+    tolower($0) ~ /ids at or below `[^`]*`/ && !fseen {
+      match(tolower($0), /ids at or below `[^`]*`/)
+      v = substr($0, RSTART, RLENGTH); sub(/^[^`]*`/, "", v); sub(/`$/, "", v)
       printf "F\t%s\n", v; fseen = 1
     }
     END { flush() }
@@ -227,6 +231,11 @@ check() {
         find($2 ": severity " $4 " but filed under ## " toupper(substr($7, 1, 1)) substr($7, 2))
       if ($5 == "") find($2 ": missing State")
       else if ($5 != "open" && $5 != "fixed") find($2 ": state \"" $5 "\" is not open|fixed")
+      lvl[n] = $8
+    }
+    $1 == "M" {
+      find("heading \"" $2 "\" starts with an id but is not \"<ID> - <title>\";" \
+        " it is not read as an entry")
     }
     $1 == "R" { r++; row[r] = $2 }
     $1 == "H" { hdr = $2 }
@@ -241,6 +250,11 @@ check() {
         getline want < count; close(count)
         if (kline != want) find("count line says \"" kline "\", the entries say \"" want "\"")
       }
+      # A banded register files every entry as ### under its band; a ## entry heading clears the
+      # band, so it is named here or the band check would never see it.
+      if (banded) for (i = 1; i <= n; i++)
+        if (lvl[i] == 2) find(id[i] ": not demoted to ###, outside any band" \
+          " (a banded register files entries as ### under their band)")
       # Contents list: required once the register is banded, and derived from the entries.
       if (banded && !hascont) find("banded register has no Contents: list (--write adds it)")
       else if (banded) {
@@ -382,9 +396,11 @@ write() {
       next
     }
     insum && ti >= 2 && !emitted { emit() }
-    newn != "" && /Ids at or below `[^`]*`/ && !fdone {
-      match($0, /Ids at or below `[^`]*`/)
-      $0 = substr($0, 1, RSTART - 1) "Ids at or below `" newn "`" substr($0, RSTART + RLENGTH)
+    newn != "" && tolower($0) ~ /ids at or below `[^`]*`/ && !fdone {
+      # Only the backticked value changes, so the line keeps the case it was written in.
+      match(tolower($0), /ids at or below `[^`]*`/)
+      v = substr($0, RSTART, RLENGTH); sub(/`[^`]*`$/, "`" newn "`", v)
+      $0 = substr($0, 1, RSTART - 1) v substr($0, RSTART + RLENGTH)
       fdone = 1
     }
     { print }
