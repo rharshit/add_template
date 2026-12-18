@@ -25,10 +25,12 @@
 # --check findings (one per line, then the verdict): duplicate id; missing Severity or State; State
 #   not open|fixed; Severity not critical|high|medium|low; entries out of order (severity, then
 #   numeric id); summary table not matching the entries (ids, order, title, severity; the row of
-#   only "-" cells means no entries); "Used ids" footer missing or below the highest id.
+#   only "-" cells means no entries); "Used ids" footer missing, below the highest id, or carrying
+#   another prefix. The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
 # --write regenerates the summary rows from the entries (extra columns copied from the existing
-#   row with the same id, blank when new), raises the footer to the highest id (never lowers it),
-#   does NOT reorder entries, then runs the check.
+#   row with the same id, blank when new), raises the footer to the highest id in the form it has
+#   (a placeholder footer becomes the highest id, prefixed; never lowered), does NOT reorder
+#   entries, then runs the check.
 #
 # Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, missing file, no prefix
 # declared).
@@ -136,7 +138,7 @@ parse() {
 # check: read the records and print findings; exit status 1 when there are any.
 check() {
   parse >"$T/rec"
-  awk -F'\t' '
+  awk -F'\t' -v pfx="$PFX" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function rank(s) { return s == "critical" ? 0 : s == "high" ? 1 : s == "medium" ? 2 : s == "low" ? 3 : -1 }
     function num(s) { sub(/^.*-/, "", s); return s + 0 }
@@ -187,9 +189,15 @@ check() {
       # footer
       if (!hasfoot) find("Used ids footer line (Ids at or below `N` have been used) is missing")
       else {
+        # A bare number, or <PREFIX>-<n> with the declared prefix (the form rule 05 ships).
         if (foot ~ /^[0-9]+$/) fv = foot + 0
-        else if (foot ~ /FILL/) fv = 0
-        else { find("Used ids value \"" foot "\" is not a number"); fv = -1 }
+        else if (foot ~ /^[A-Z][A-Z0-9]*-[0-9]+$/) {
+          fp = foot; sub(/-[0-9]+$/, "", fp); fv = num(foot)
+          if (fp != pfx) {
+            find("Used ids value " foot " has the prefix " fp ", not " pfx); fv = -1
+          }
+        } else if (foot ~ /FILL/) fv = 0
+        else { find("Used ids value \"" foot "\" is not a number or " pfx "-<n>"); fv = -1 }
         if (fv >= 0 && fv < max) find("Used ids value " foot " is below the highest entry id number " max)
       }
       exit (bad ? 1 : 0)
@@ -203,7 +211,10 @@ write() {
   awk -F'\t' -v out="$T/gen" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function num(s) { sub(/^.*-/, "", s); return s + 0 }
-    $1 == "E" { n++; id[n] = $2; ti[n] = $3; sv[n] = $4; if (num($2) > max) max = num($2) }
+    $1 == "E" {
+      n++; id[n] = $2; ti[n] = $3; sv[n] = $4
+      if (n == 1 || num($2) > max) { max = num($2); maxid = $2 }
+    }
     $1 == "H" { h = $2 }
     $1 == "R" {
       s = $2; sub(/^[ \t]*\|/, "", s); sub(/\|[ \t\r]*$/, "", s)
@@ -226,9 +237,11 @@ write() {
         for (j = 4; j <= cols; j++) line = line " " ((id[i], j) in ex ? ex[id[i], j] : "") " |"
         print line > out
       }
+      # Raise the footer in the form it has; a placeholder becomes the prefixed form.
       newn = ""
       if (n > 0 && foot ~ /^[0-9]+$/ && foot + 0 < max) newn = max
-      else if (n > 0 && foot ~ /FILL/) newn = max
+      else if (n > 0 && foot ~ /^[A-Z][A-Z0-9]*-[0-9]+$/ && num(foot) < max) newn = maxid
+      else if (n > 0 && foot ~ /FILL/) newn = maxid
       print newn > (out ".n")
     }
   ' "$T/rec"
