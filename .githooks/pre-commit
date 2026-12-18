@@ -9,7 +9,8 @@
 #   1. tools/check-variant-sync.sh, on every commit (it is a pure diff and takes a second).
 #   2. The self-tests the staged paths touch, and only those (the full set takes minutes):
 #        - a staged test runs itself: any *.test.sh, and tools/tests/test_*.sh;
-#        - a staged file runs the test beside it: <name>.test.sh, or <stem>.test.sh for <stem>.sh;
+#        - a staged file runs the test beside it: <name>.test.sh, or <stem>.test.sh for <stem>.sh
+#          and for <stem>.conf (the configuration a tool reads);
 #        - the template tests in tools/tests/ run for the paths they read, per TOUCHES below.
 #      A test that no longer exists in the index is skipped; a deleted file still runs the test
 #      beside it, because a deletion can break it.
@@ -105,7 +106,10 @@ while IFS= read -r -d '' p; do
   prefix=''
   [ "$dir" = . ] || prefix="$dir/"
   add "$prefix$base.test.sh"
-  case "$base" in *.sh) add "$prefix${base%.sh}.test.sh" ;; esac
+  case "$base" in
+    *.sh) add "$prefix${base%.sh}.test.sh" ;;
+    *.conf) add "$prefix${base%.conf}.test.sh" ;;
+  esac
   touches "$p"
 done < <(git diff --cached --name-only -z --no-renames "$BASE")
 
