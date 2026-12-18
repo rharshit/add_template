@@ -2,9 +2,9 @@
 #
 # issue-register.sh - check (and regenerate) the machine-read parts of an issues.md register.
 #
-# Why: the register's summary table, its entry order and its "Used ids" footer are all derived
-# from the entries, and they drift when edited by hand. This tool reads the entries and either
-# reports the drift (--check) or repairs the derived parts (--write).
+# Why: the register's summary table, its Contents list, its entry order and its "Used ids" footer
+# are all derived from the entries, and they drift when edited by hand. This tool reads the
+# entries and either reports the drift (--check) or repairs the derived parts (--write).
 #
 # Usage:
 #   issue-register.sh [--check|--write] [<path to issues.md>]
@@ -29,11 +29,15 @@
 #   ## High, ## Medium, ## Low) its Severity does not name; summary table not matching the entries
 #   (ids, order, title, severity; the row of only "-" cells means no entries, and an em-dash
 #   row is named); "Used ids" footer missing, below the highest id, or carrying another prefix.
-#   The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
+#   The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`. A banded
+#   register (any ## Critical, ## High, ## Medium or ## Low heading) needs a "Contents:" list,
+#   one line per severity with entries, e.g. "- **[High](#high)** - `R-01`, `R-03`"; a missing or
+#   stale list is a finding. A flat register's Contents list, if any, is not read.
 # --write regenerates the summary rows from the entries (extra columns copied from the existing
-#   row with the same id, blank when new), raises the footer to the highest id in the form it has
-#   (a placeholder footer becomes the highest id, prefixed; never lowered), does NOT reorder
-#   entries, then runs the check.
+#   row with the same id, blank when new) and a banded register's Contents list (added above the
+#   first "## Open issues" or band heading when missing), raises the footer to the highest id in
+#   the form it has (a placeholder footer becomes the highest id, prefixed; never lowered), does
+#   NOT reorder entries, then runs the check.
 #
 # Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, missing file, no prefix
 # declared).
@@ -93,6 +97,9 @@ trap 'rm -rf "$T"' EXIT
 #                                               one per entry, in file order; order is empty or
 #                                               the first field out of order; band is the
 #                                               severity band heading above it, or empty
+#   B<TAB>1                                     the register has a severity band heading
+#   CS<TAB>1                                    the register has a "Contents:" line
+#   C<TAB>bullet line                           each "- " line of the Contents list
 #   H<TAB>header line                           the summary table header
 #   R<TAB>row line                              each summary body row
 #   F<TAB>value                                 the footer's backticked value
@@ -119,10 +126,17 @@ parse() {
     }
     /^```/ { fence = !fence; next }
     fence { next }
+    # The Contents list: the first "Contents:" line, then its "- " lines (blank lines before them).
+    /^Contents:[ \t]*$/ && !cseen { cseen = 1; incont = 1; print "CS\t1"; next }
+    incont {
+      if (/^[ \t]*$/ && !cb) next
+      if (/^- /) { cb = 1; printf "C\t%s\n", $0; next }
+      incont = 0
+    }
     /^#+ / {
       flush(); insum = 0
       if ($0 ~ /^## +(Critical|High|Medium|Low)[ \t]*$/) {
-        band = tolower($2); next
+        band = tolower($2); if (!banded) print "B\t1"; banded = 1; next
       }
       if ($0 ~ /^##? /) band = ""
       if ($0 ~ /^## +Summary[ \t]*$/) { insum = 1; tn = 0; next }
@@ -160,10 +174,27 @@ parse() {
   ' "$FILE"
 }
 
+# contents: the Contents list the entries call for, one "- " line per severity that has entries,
+# critical first, each naming its band anchor and its ids in file order, into $T/contents.
+contents() {
+  awk -F'\t' '
+    $1 == "E" { ids[$4] = (ids[$4] == "" ? "" : ids[$4] ", ") "`" $2 "`" }
+    END {
+      split("critical high medium low", band, " ")
+      for (b = 1; b <= 4; b++) {
+        if (ids[band[b]] == "") continue
+        name = toupper(substr(band[b], 1, 1)) substr(band[b], 2)
+        printf "- **[%s](#%s)** - %s\n", name, band[b], ids[band[b]]
+      }
+    }
+  ' "$T/rec" >"$T/contents"
+}
+
 # check: read the records and print findings; exit status 1 when there are any.
 check() {
   parse >"$T/rec"
-  awk -F'\t' -v pfx="$PFX" '
+  contents
+  awk -F'\t' -v pfx="$PFX" -v cont="$T/contents" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function rank(s) { return s == "critical" ? 0 : s == "high" ? 1 : s == "medium" ? 2 : s == "low" ? 3 : -1 }
     function num(s) { sub(/^.*-/, "", s); return s + 0 }
@@ -183,7 +214,23 @@ check() {
     $1 == "R" { r++; row[r] = $2 }
     $1 == "H" { hdr = $2 }
     $1 == "F" { foot = $2; hasfoot = 1 }
+    $1 == "B" { banded = 1 }
+    $1 == "CS" { hascont = 1 }
+    $1 == "C" { cn++; cl[cn] = $2 }
     END {
+      # Contents list: required once the register is banded, and derived from the entries.
+      if (banded && !hascont) find("banded register has no Contents: list (--write adds it)")
+      else if (banded) {
+        en = 0
+        while ((getline l < cont) > 0) { en++; el[en] = l }
+        close(cont)
+        for (i = 1; i <= (en > cn ? en : cn); i++) {
+          if (cl[i] == el[i]) continue
+          if (i > en) find("Contents list has an extra line: \"" cl[i] "\"")
+          else find("Contents list line " i " differs from the entries, expected \"" el[i] "\"")
+          break
+        }
+      }
       # entry order
       for (i = 2; i <= n; i++) {
         a = rank(sv[i - 1]); b = rank(sv[i])
@@ -237,9 +284,14 @@ check() {
   ' "$T/rec"
 }
 
-# write: regenerate the summary rows and raise the footer, via a temp file and mv.
+# write: regenerate the summary rows and the Contents list and raise the footer, via a temp
+# file and mv.
 write() {
   parse >"$T/rec"
+  contents
+  BANDED=0 HASCONT=0
+  grep -q '^B' "$T/rec" && BANDED=1
+  grep -q '^CS' "$T/rec" && HASCONT=1
   awk -F'\t' -v out="$T/gen" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function num(s) { sub(/^.*-/, "", s); return s + 0 }
@@ -278,10 +330,24 @@ write() {
     }
   ' "$T/rec"
   NEWN="$(cat "$T/gen.n")"
-  awk -v gen="$T/gen" -v newn="$NEWN" '
+  awk -v gen="$T/gen" -v newn="$NEWN" -v cont="$T/contents" -v banded="$BANDED" \
+    -v hascont="$HASCONT" '
     function emit(   l) { while ((getline l < gen) > 0) print l; close(gen); emitted = 1 }
+    function bullets(   l) { while ((getline l < cont) > 0) print l; close(cont) }
     /^```/ { fence = !fence; print; next }
     fence { print; next }
+    # A banded register: regenerate its Contents list in place, or add one above the first
+    # "## Open issues" or band heading.
+    banded && !hascont && !cdone && /^## +(Open issues|Critical|High|Medium|Low)[ \t]*$/ {
+      print "Contents:"; print ""; bullets(); print ""; cdone = 1
+    }
+    banded && hascont && !cdone && /^Contents:[ \t]*$/ {
+      print; print ""; bullets(); cdone = 1; skipc = 1; next
+    }
+    skipc {
+      if (/^[ \t]*$/ || /^- /) next
+      print ""; skipc = 0
+    }
     /^#+ / { if (insum && ti >= 2 && !emitted) emit(); insum = ($0 ~ /^## +Summary[ \t]*$/); ti = 0; emitted = 0; print; next }
     insum && /^\|/ {
       ti++
