@@ -32,12 +32,15 @@
 #   The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`. A banded
 #   register (any ## Critical, ## High, ## Medium or ## Low heading) needs a "Contents:" list,
 #   one line per severity with entries, e.g. "- **[High](#high)** - `R-01`, `R-03`"; a missing or
-#   stale list is a finding. A flat register's Contents list, if any, is not read.
+#   stale list is a finding. A flat register's Contents list, if any, is not read. A count line
+#   under ## Summary, a line of its own reading "<N> entries are recorded: <c> critical, <h> high,
+#   <m> medium, <l> low; <o> open, <f> fixed." ("1 entry is recorded: ..."), is optional; when
+#   present it must match the entries.
 # --write regenerates the summary rows from the entries (extra columns copied from the existing
-#   row with the same id, blank when new) and a banded register's Contents list (added above the
-#   first "## Open issues" or band heading when missing), raises the footer to the highest id in
-#   the form it has (a placeholder footer becomes the highest id, prefixed; never lowered), does
-#   NOT reorder entries, then runs the check.
+#   row with the same id, blank when new), the count line when present, and a banded register's
+#   Contents list (added above the first "## Open issues" or band heading when missing); raises
+#   the footer to the highest id in the form it has (a placeholder footer becomes the highest id,
+#   prefixed; never lowered); does NOT reorder entries; then runs the check.
 #
 # Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, missing file, no prefix
 # declared).
@@ -100,6 +103,7 @@ trap 'rm -rf "$T"' EXIT
 #   B<TAB>1                                     the register has a severity band heading
 #   CS<TAB>1                                    the register has a "Contents:" line
 #   C<TAB>bullet line                           each "- " line of the Contents list
+#   K<TAB>count line                            the first count line under ## Summary
 #   H<TAB>header line                           the summary table header
 #   R<TAB>row line                              each summary body row
 #   F<TAB>value                                 the footer's backticked value
@@ -149,6 +153,9 @@ parse() {
       }
       next
     }
+    insum && /^[0-9]+ (entries are|entry is) recorded/ && !kseen {
+      kseen = 1; printf "K\t%s\n", $0; next
+    }
     insum && /^\|/ {
       tn++
       if (tn == 1) printf "H\t%s\n", $0
@@ -174,27 +181,37 @@ parse() {
   ' "$FILE"
 }
 
-# contents: the Contents list the entries call for, one "- " line per severity that has entries,
-# critical first, each naming its band anchor and its ids in file order, into $T/contents.
-contents() {
-  awk -F'\t' '
-    $1 == "E" { ids[$4] = (ids[$4] == "" ? "" : ids[$4] ", ") "`" $2 "`" }
+# derive: what the entries call for, from $T/rec.
+#   $T/contents  the Contents list: one "- " line per severity that has entries, critical first,
+#                each naming its band anchor and its ids in file order
+#   $T/count     the count line: "<N> entries are recorded: <c> critical, <h> high, <m> medium,
+#                <l> low; <o> open, <f> fixed." ("1 entry is recorded: ..." for one)
+derive() {
+  awk -F'\t' -v cont="$T/contents" -v count="$T/count" '
+    $1 == "E" {
+      n++; k[$4]++; s[$5]++
+      ids[$4] = (ids[$4] == "" ? "" : ids[$4] ", ") "`" $2 "`"
+    }
     END {
       split("critical high medium low", band, " ")
+      printf "" >cont
       for (b = 1; b <= 4; b++) {
         if (ids[band[b]] == "") continue
         name = toupper(substr(band[b], 1, 1)) substr(band[b], 2)
-        printf "- **[%s](#%s)** - %s\n", name, band[b], ids[band[b]]
+        printf "- **[%s](#%s)** - %s\n", name, band[b], ids[band[b]] >cont
       }
+      printf "%d %s recorded: %d critical, %d high, %d medium, %d low; %d open, %d fixed.\n", \
+        n, (n == 1 ? "entry is" : "entries are"), k["critical"], k["high"], k["medium"], \
+        k["low"], s["open"], s["fixed"] >count
     }
-  ' "$T/rec" >"$T/contents"
+  ' "$T/rec"
 }
 
 # check: read the records and print findings; exit status 1 when there are any.
 check() {
   parse >"$T/rec"
-  contents
-  awk -F'\t' -v pfx="$PFX" -v cont="$T/contents" '
+  derive
+  awk -F'\t' -v pfx="$PFX" -v cont="$T/contents" -v count="$T/count" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function rank(s) { return s == "critical" ? 0 : s == "high" ? 1 : s == "medium" ? 2 : s == "low" ? 3 : -1 }
     function num(s) { sub(/^.*-/, "", s); return s + 0 }
@@ -217,7 +234,13 @@ check() {
     $1 == "B" { banded = 1 }
     $1 == "CS" { hascont = 1 }
     $1 == "C" { cn++; cl[cn] = $2 }
+    $1 == "K" { kline = $2; haskl = 1 }
     END {
+      # The count line, when the register carries one, is derived from the entries.
+      if (haskl) {
+        getline want < count; close(count)
+        if (kline != want) find("count line says \"" kline "\", the entries say \"" want "\"")
+      }
       # Contents list: required once the register is banded, and derived from the entries.
       if (banded && !hascont) find("banded register has no Contents: list (--write adds it)")
       else if (banded) {
@@ -288,7 +311,7 @@ check() {
 # file and mv.
 write() {
   parse >"$T/rec"
-  contents
+  derive
   BANDED=0 HASCONT=0
   grep -q '^B' "$T/rec" && BANDED=1
   grep -q '^CS' "$T/rec" && HASCONT=1
@@ -331,7 +354,7 @@ write() {
   ' "$T/rec"
   NEWN="$(cat "$T/gen.n")"
   awk -v gen="$T/gen" -v newn="$NEWN" -v cont="$T/contents" -v banded="$BANDED" \
-    -v hascont="$HASCONT" '
+    -v hascont="$HASCONT" -v count="$T/count" '
     function emit(   l) { while ((getline l < gen) > 0) print l; close(gen); emitted = 1 }
     function bullets(   l) { while ((getline l < cont) > 0) print l; close(cont) }
     /^```/ { fence = !fence; print; next }
@@ -349,6 +372,9 @@ write() {
       print ""; skipc = 0
     }
     /^#+ / { if (insum && ti >= 2 && !emitted) emit(); insum = ($0 ~ /^## +Summary[ \t]*$/); ti = 0; emitted = 0; print; next }
+    insum && !kdone && /^[0-9]+ (entries are|entry is) recorded/ {
+      getline l < count; close(count); print l; kdone = 1; next
+    }
     insum && /^\|/ {
       ti++
       if (ti <= 2) { print; next }
