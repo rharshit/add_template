@@ -310,6 +310,99 @@ for crc in 1 2 5; do
   drop_stub check-gitlinks
 done
 
+# Forward-only migrations (rule 16, NM-3). A migration is compared with the DEFAULT branch, not
+# HEAD: one added on this branch may still be edited before it merges; one already on the default
+# branch is never edited, renamed or deleted. The default branch comes from a `default-branch:`
+# key in tools/gate.conf, else origin's HEAD branch, else main; a branch that does not exist falls
+# back to HEAD, and the hook says so. A `migrations-exempt:` glob is skipped.
+G() { git -C "$R" -c core.hooksPath=/dev/null "$@"; }
+conf() { # conf <gate.conf body>: commit tools/gate.conf with the body
+  mkdir -p "$R/tools"
+  printf '%b' "$1" >"$R/tools/gate.conf"
+  G add tools/gate.conf
+  G commit -q -m "chore: gate.conf"
+}
+# mig <expect ok|refused> <label>: run the hook on what is staged; sets OUT.
+mig() {
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  if { [ "$1" = ok ] && [ "$RC" -eq 0 ]; } || { [ "$1" = refused ] && [ "$RC" -ne 0 ]; }; then
+    pass "$2"
+  else
+    fail "$2 (rc=$RC out=$OUT)"
+  fi
+  G reset -q
+  G checkout -q -- . 2>/dev/null
+  git -C "$R" clean -qfd -e .githooks -e tools >/dev/null 2>&1
+}
+PRE_MIG="$(G rev-parse HEAD)"
+conf 'migrations-dir: db/migrations\n'
+mkdir -p "$R/db/migrations"
+printf 'create table a (id int);\n' >"$R/db/migrations/001.sql"
+printf 'create view v as select 1;\n' >"$R/db/migrations/R__v.sql"
+G add db/migrations
+G commit -q -m "feat: m1"
+G checkout -q -b feature
+printf 'create table b (id int);\n' >"$R/db/migrations/002.sql"
+G add db/migrations/002.sql
+G commit -q -m "feat: m2 on the branch"
+
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G add db/migrations/001.sql
+mig refused "migrations: an edit of one on the default branch is refused"
+G rm -q db/migrations/001.sql
+mig refused "migrations: a deletion of one on the default branch is refused, staged alone"
+G mv db/migrations/001.sql db/migrations/001b.sql
+mig refused "migrations: a rename of one on the default branch is refused"
+printf 'create table b (id bigint);\n' >"$R/db/migrations/002.sql"
+G add db/migrations/002.sql
+mig ok "migrations: one added on this branch may still be edited before it merges"
+printf 'create table c (id int);\n' >"$R/db/migrations/003.sql"
+G add db/migrations/003.sql
+mig ok "migrations: a new one is accepted"
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G commit -q -am "chore: an edit that skipped the hook"
+G checkout -q main -- db/migrations/001.sql
+mig ok "migrations: restoring the default branch's content is accepted"
+G reset -q --hard HEAD~1
+
+conf 'migrations-dir: db/migrations\nmigrations-exempt: db/migrations/R__*\n'
+printf 'create view v as select 2;\n' >"$R/db/migrations/R__v.sql"
+G add db/migrations/R__v.sql
+mig ok "migrations: a path matching migrations-exempt is skipped"
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G add db/migrations/001.sql
+mig refused "migrations: migrations-exempt skips only what it matches"
+
+G branch -q trunk "$PRE_MIG"
+conf 'migrations-dir: db/migrations\ndefault-branch: trunk\n'
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G add db/migrations/001.sql
+mig ok "migrations: default-branch in gate.conf names the branch compared with"
+
+G update-ref refs/remotes/origin/trunk "$PRE_MIG"
+G symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk
+conf 'migrations-dir: db/migrations\n'
+G branch -q -D trunk
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G add db/migrations/001.sql
+mig ok "migrations: with no default-branch key, origin's HEAD branch is compared with"
+G symbolic-ref -d refs/remotes/origin/HEAD
+G update-ref -d refs/remotes/origin/trunk
+
+conf 'migrations-dir: db/migrations\ndefault-branch: no-such-branch\n'
+printf 'create table b (id bigint);\n' >"$R/db/migrations/002.sql"
+G add db/migrations/002.sql
+mig refused "migrations: a default branch that does not exist falls back to HEAD"
+case "$OUT" in
+  *no-such-branch*HEAD*) pass "migrations: the fallback to HEAD is said, naming the missing branch" ;;
+  *) fail "migrations: the fallback to HEAD is said, naming the missing branch ($OUT)" ;;
+esac
+G checkout -q main
+G branch -q -D feature
+G rm -q -r db tools/gate.conf
+G commit -q -m "chore: drop the migrations"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (pre-commit.test.sh)"
