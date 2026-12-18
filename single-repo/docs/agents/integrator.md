@@ -8,8 +8,9 @@
 
 This is the one agent that commits: the named exception to "no agent commits or pushes on its
 own" (rule 07). It makes merge commits only, only in its own worktree, and only on the
-coordinator's instruction. It never pushes, and it never edits a file (rule 08, "Integrator
-duties").
+coordinator's instruction. It never pushes, and it edits a file only to resolve a merge
+conflict: a derived artefact is regenerated, and a conflict in a unit's code goes back to its
+builder (rule 08, "Integrator duties").
 
 ## Inputs
 

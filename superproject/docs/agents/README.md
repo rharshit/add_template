@@ -28,7 +28,8 @@ role.
   get read-only tools, so they cannot edit even if told to. Only `tdd-builder`, `gate-fixer`
   and `doc-sync` may edit, and none of them commits; the owning session does. The one exception
   is the `integrator`: it makes a batch's merge commits in its own worktree on the coordinator's
-  instruction, edits no file, and never pushes.
+  instruction, edits a file only to resolve a merge conflict (a derived artefact is regenerated;
+  a conflict in a unit's code goes back to its builder), and never pushes.
 - There is one generic reviewer plus stack checklists in `packs/`, instead of one agent per
   language. A project names the packs it uses in `CODE_STYLE.md`.
 - A reviewer takes a named range `<base>..<sha>`, never the working tree, reads every file at
