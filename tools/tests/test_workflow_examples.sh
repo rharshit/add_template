@@ -58,6 +58,22 @@ else
   fail "product-template ships dependency-audit.yml.example"
 fi
 
+# Every audit example sets up the scanners audit.conf names, runs the audit so that a scanner
+# skipped for a missing tool fails the job, and also runs when a lockfile changes (NM-7).
+for f in "$TEMPLATE_ROOT/single-repo/.github/workflows/dependency-audit.yml.example" \
+  "$PT/.github/workflows/dependency-audit.yml.example" \
+  "$SP/.github/workflows/dependency-audit.yml.example"; do
+  l="${f#"$TEMPLATE_ROOT"/}"
+  has "$l: a scanner setup step" "$f" "# - name: Set up the scanners tools/audit.conf names"
+  has "$l: runs the audit with --require-tools" "$f" "run: ./tools/audit.sh --require-tools"
+  has "$l: runs on a push" "$f" "  push:"
+  has "$l: the push is filtered by paths" "$f" "    paths:"
+  has "$l: names common lockfiles" "$f" '# - "**/package-lock.json"'
+  has "$l: runs when the audit conf changes" "$f" '- "tools/audit.conf"'
+done
+has "root audit: a product's lockfile reaches the root as a gitlink" \
+  "$SP/.github/workflows/dependency-audit.yml.example" "gitlink"
+
 # A single repository reads only itself: its examples need no extra token.
 for f in "$TEMPLATE_ROOT"/single-repo/.github/workflows/*.example; do
   if grep -qF "$TOKEN" "$f"; then fail "single-repo: $(basename "$f") needs no extra token"; else pass "single-repo: $(basename "$f") needs no extra token"; fi
