@@ -42,6 +42,15 @@ assert_lacks() { case "$2" in *"$3"*) fail "$1 (unexpected: $3)" ;; *) pass "$1"
 multi_on() { mkdir -p "$1/.cursor/rules" && : >"$1/.cursor/rules/09-multi-session-work.mdc"; }
 
 assert_contains() { case "$2" in *"$3"*) pass "$1" ;; *) fail "$1 (missing: $3)" ;; esac }
+# assert_tool_calls <label> <output>: the lock protocol is the tool's calls, never a paraphrase of
+# its mkdir (NR-3: a paraphrase of a correct snippet is a new implementation).
+assert_tool_calls() {
+  assert_contains "$1: takes a file lock" "$2" "ledger-claims.sh --take <path> --prompt <id>"
+  assert_contains "$1: takes the commit mutex with the tool" "$2" "--take-commit <id>"
+  assert_contains "$1: releases the commit mutex with the tool" "$2" "--release-commit <id>"
+  assert_contains "$1: beats with the tool" "$2" "--beat <id>"
+  assert_lacks "$1: no hand-rolled mkdir of a lock" "$2" "mkdir .cursor/ledger/locks"
+}
 
 echo "test_prompt_guard.sh"
 
@@ -72,6 +81,7 @@ for variant in single-repo superproject; do
   out="$(run_guard "$root")"
   assert_contains "$variant/first+09: names claim registry" "$out" "claims.md"
   assert_contains "$variant/first+09: names atomic lock dir" "$out" "locks/file"
+  assert_tool_calls "$variant/first+09" "$out"
   rm -rf "$root"
 
   # EXISTING path: a prompt ledger already exists in its own folder.
@@ -90,6 +100,7 @@ for variant in single-repo superproject; do
   multi_on "$root"
   out="$(run_guard "$root")"
   assert_contains "$variant/existing+09: names atomic lock dir" "$out" "locks/file"
+  assert_tool_calls "$variant/existing+09" "$out"
   rm -rf "$root"
 
   # The registry is summarised, never pasted whole.
