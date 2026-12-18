@@ -31,4 +31,4 @@ printf 'Active hooks:\n'
 for h in .githooks/*; do
   [ -f "$h" ] && printf '  %s\n' "$(basename "$h")"
 done
-printf '\nBypass deliberately and rarely with: git commit --no-verify\n'
+printf '\nA refused commit is fixed and staged again; the hooks are never bypassed.\n'

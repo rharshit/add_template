@@ -16,7 +16,7 @@
 # has no `-P`.
 #
 # Install once per clone:  ./tools/install-git-hooks.sh
-# Bypass (deliberately, and rarely):  git commit --no-verify
+# A refused message is fixed, never bypassed: rule 06 bans skipping the hooks.
 
 set -uo pipefail
 

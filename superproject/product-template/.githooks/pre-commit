@@ -35,7 +35,7 @@
 # checks are skipped with a warning rather than failing the commit.
 #
 # Install once per clone:  ./tools/install-git-hooks.sh
-# Bypass (deliberately, and rarely):  git commit --no-verify
+# A refused commit is fixed, never bypassed: rule 06 bans skipping the hooks.
 
 set -uo pipefail
 
@@ -53,7 +53,7 @@ warn() { printf '%spre-commit: %s%s\n' "$YEL" "$1" "$RST" >&2; }
 STATUS=0
 HAVE_PERL=0
 command -v perl >/dev/null 2>&1 && HAVE_PERL=1
-[ "$HAVE_PERL" -eq 0 ] && warn "perl not found - skipping emoji and glyph checks"
+[ "$HAVE_PERL" -eq 0 ] && warn "perl not found - skipping the emoji, glyph and secret checks: install perl"
 
 # Skip binaries and vendored trees. Extend for this project as needed.
 SKIP_RE='(^|/)(node_modules|vendor|dist|build|target|\.venv|venv|__pycache__|\.git)/|\.(png|jpe?g|gif|ico|svg|pdf|zip|gz|tgz|tar|jar|war|class|so|dylib|dll|exe|bin|woff2?|ttf|eot|mp4|mp3|lock)$'
@@ -286,7 +286,7 @@ while IFS= read -r f; do
   esac
   mode="$(git ls-files -s -- "$f" | awk '{ print $1 }')"
   if [ "$mode" = "100644" ]; then
-    fail "run file is not executable (chmod +x, then stage it again): $f"
+    fail "run file is not executable: $f (git update-index --chmod=+x -- $f records the mode)"
     STATUS=1
   fi
 done <<EOF
@@ -404,7 +404,7 @@ if [ -f tools/check-gate.sh ]; then
 fi
 
 if [ "$STATUS" -ne 0 ]; then
-  printf '\n%spre-commit: commit rejected. Fix the above, or use --no-verify deliberately.%s\n' "$RED" "$RST" >&2
+  printf '\n%spre-commit: commit rejected. Fix the above and stage the fix.%s\n' "$RED" "$RST" >&2
 fi
 
 exit "$STATUS"
