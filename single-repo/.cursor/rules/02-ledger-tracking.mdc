@@ -161,6 +161,7 @@ the paths this prompt is editing and has not yet committed.
 # Ledger: <one-line imperative description of the prompt>
 
 Prompt id: <prompt-id>
+session: <id>  # when the harness gives a session id
 Started: <when this ledger was created, in relative terms - no fabricated timestamps>
 
 Context:                      # optional; short factual bullets (constraints, prior state, goal)
