@@ -198,6 +198,67 @@ for tool in issue-register check-portable-paths gen-agents; do
   git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the $tool stub"
 done
 
+# put_stub <tool> <exit code> <log line>: commit a stub checker at tools/<tool>.sh that appends the
+# log line (a double-quoted shell word, so it may read the stub's arguments) to $W/checker.log, then
+# exits with the code.
+put_stub() {
+  mkdir -p "$R/tools"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s" >>"%s/checker.log"\nexit %s\n' "$3" "$W" "$2" \
+    >"$R/tools/$1.sh"
+  git -C "$R" add "tools/$1.sh"
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: $1 stub $2"
+  : >"$W/checker.log"
+}
+# drop_stub <tool>: remove the committed stub.
+drop_stub() {
+  git -C "$R" rm -q "tools/$1.sh"
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the $1 stub"
+}
+# hook_run: run the hook on what is staged (sets RC and OUT), then unstage and clean up.
+hook_run() {
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  git -C "$R" reset -q
+  git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+}
+# verdict_is <code> <label>: the checker contract for the last hook_run - 0 passes, 2 warns
+# "could not check" and passes, any other code refuses.
+verdict_is() {
+  case "$1:$RC:$OUT" in
+    0:0:* | 2:0:*"could not check"*) pass "$2" ;;
+    0:* | 2:*) fail "$2 (rc=$RC out=$OUT)" ;;
+    *:0:*) fail "$2: refused (rc=0 out=$OUT)" ;;
+    *) pass "$2" ;;
+  esac
+}
+
+# The agent harness settings (NA-23): a staged .claude/settings.json or settings.local.json runs
+# tools/check-hook-timeouts.sh on an export of the index - the staged settings and the hook files
+# they name - through the checker contract. No settings file staged: it does not run.
+for crc in 1 2 5; do
+  put_stub check-hook-timeouts "$crc" 'ran $(cat "$1/.claude/settings.local.json")'
+  mkdir -p "$R/.claude"
+  stage .claude/settings.local.json '{"staged": 1}\n'
+  printf '{"tree": 1}\n' >"$R/.claude/settings.local.json"
+  hook_run
+  verdict_is "$crc" "check-hook-timeouts exit $crc: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-hook-timeouts: the refusal names the agent harness settings"
+    case "$OUT" in *"agent harness settings"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    l="check-hook-timeouts reads the staged settings, not the tree copy"
+    case "$(cat "$W/checker.log")" in 'ran {"staged": 1}') pass "$l" ;; *) fail "$l" ;; esac
+    : >"$W/checker.log"
+    stage ok.txt 'fine\n'
+    hook_run
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then
+      pass "check-hook-timeouts does not run when no settings file is staged"
+    else
+      fail "check-hook-timeouts does not run when no settings file is staged (rc=$RC)"
+    fi
+  fi
+  drop_stub check-hook-timeouts
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (pre-commit.test.sh)"
