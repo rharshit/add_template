@@ -24,6 +24,11 @@
 # Usage:  ./tools/gate.sh [--tests | --full] [--staged]
 #   --staged  limit the shell step to staged files (what the pre-commit hook uses)
 #
+# It gates the folder that holds tools/ (normally the repository root), whatever the working
+# directory: a hook, a contract check or a person may call it by path from elsewhere. It needs only
+# bash and git itself, so with every other tool missing it still finds and reports each configured
+# step and the run is incomplete, never a pass that read nothing.
+#
 # Exit status (the checker contract): 0 every step that ran passed, 1 a step failed, 2 could not
 # run (bad usage, not a git repository), 3 incomplete - no step failed, but one was skipped for a
 # missing tool. A finding outranks incomplete. The verdict is printed last; the pre-commit hook
@@ -50,12 +55,18 @@ for a in "$@"; do
   esac
 done
 
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  printf 'gate: not inside a git repository\nVERDICT: could not check\n' >&2
+case "${BASH_SOURCE[0]}" in
+  */*) HERE="${BASH_SOURCE[0]%/*}" ;;
+  *) HERE=. ;;
+esac
+ROOT="$(cd "$HERE/.." && pwd)" && git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1 || {
+  printf 'gate: not inside a git repository\n' >&2
+  printf 'VERDICT: could not check\n'
   exit 2
 }
 cd "$ROOT" || exit 2
 CONF="tools/gate.conf"
+BASH_BIN="${BASH:-bash}" # the running shell: bash -n works even with bash off PATH
 
 STATUS=0
 INCOMPLETE=0
@@ -70,10 +81,31 @@ missing() { # a skip for a missing tool: the run cannot be verified
   INCOMPLETE=1
 }
 
-# conf_cmd <step>: the configured command line for a step, or empty.
+# conf_cmd <step>: the configured command line for a step, or empty (shell builtins only).
 conf_cmd() {
+  local line
   [ -f "$CONF" ] || return 0
-  sed -n "s/^$1:[[:space:]]*//p" "$CONF" | head -1
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      "$1":*)
+        line="${line#"$1":}"
+        printf '%s\n' "${line#"${line%%[![:space:]]*}"}"
+        return 0
+        ;;
+    esac
+  done <"$CONF"
+}
+
+# shell_only: keep the lines naming a shell file - *.sh, or a git hook (.githooks/<name>, no dot).
+shell_only() {
+  local f
+  while IFS= read -r f; do
+    case "$f" in
+      *.sh) printf '%s\n' "$f" ;;
+      .githooks/*/* | .githooks/*.*) ;;
+      .githooks/?*) printf '%s\n' "$f" ;;
+    esac
+  done
 }
 
 # run_step <step>: run the configured command for a step, reporting ok, FAIL or SKIPPED.
@@ -96,22 +128,21 @@ run_step() {
 # Untracked, non-ignored files are read too: a new script is untracked until it is staged, and
 # that is when its author runs the gate, so a list of tracked files alone would pass a file it never
 # read. An ignored file is not this repository's code.
-SHELL_RE='\.sh$|^\.githooks/[^/.]+$'
 if [ "$STAGED" -eq 1 ]; then
-  SHELL_FILES="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR \
-    | grep -E "$SHELL_RE" || true)"
+  SHELL_FILES="$(git -c core.quotepath=off diff --cached --name-only --relative \
+    --diff-filter=ACMR | shell_only)"
 else
   SHELL_FILES="$({
     git -c core.quotepath=off ls-files
     git -c core.quotepath=off ls-files --others --exclude-standard
-  } | grep -E "$SHELL_RE" || true)"
+  } | shell_only)"
 fi
 shell_fail=0
 shell_read=0
 while IFS= read -r f; do
   [ -z "$f" ] || [ ! -f "$f" ] && continue
   shell_read=$((shell_read + 1))
-  if ! bash -n "$f" 2>/dev/null; then
+  if ! "$BASH_BIN" -n "$f" 2>/dev/null; then
     printf '        bash -n: %s\n' "$f"
     shell_fail=1
   fi
@@ -152,7 +183,7 @@ if [ "$LEVEL" = tests ] || [ "$LEVEL" = full ]; then
   run_step tests
   self_fail=0
   for t in $(git ls-files 'tools/*.test.sh' '.githooks/*.test.sh' 2>/dev/null); do
-    bash "$t" >/dev/null 2>&1 || {
+    "$BASH_BIN" "$t" >/dev/null 2>&1 || {
       printf '        self-test failed: %s\n' "$t"
       self_fail=1
     }
