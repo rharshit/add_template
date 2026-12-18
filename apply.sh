@@ -16,6 +16,12 @@
 #
 # Usage:  ./apply.sh <single-repo|superproject> [--with <p1,p2,...>] [--force] [--dry-run]
 #         ./apply.sh --diff [<single-repo|superproject>] [--with <p1,p2,...>]
+#         ./apply.sh product <path> [--with <p1,p2,...>] [--force] [--dry-run] [--diff]
+#   product     stamp one product checkout of a superproject: copy superproject/product-template/
+#               (filtered by --with, the product's own profiles) into <path>, write a
+#               .template-version there, install its hooks and stage by path when <path> is its
+#               own repository. <path> is relative to the project root; it must exist (add the
+#               submodule first). `product <path> --diff` later brings that product forward.
 #   --with      opt-in profiles from profiles.manifest: interface, service, artifacts, spec,
 #               multi-session, multi-tenant, offline-sync, ai. Without it, only the core is applied.
 #   --force     overwrite an existing rule set (a project that already has .cursor/rules/)
@@ -46,6 +52,7 @@ MANIFEST="$SCRIPT_DIR/profiles.manifest"
 CLAUDE_CLI="${CLAUDE_CLI:-claude}"
 
 VARIANT=""
+PRODUCT_PATH=""
 FORCE=0
 DRY=0
 DIFF=0
@@ -56,12 +63,15 @@ usage() {
   cat <<EOF
 Usage: ./apply.sh <single-repo|superproject> [--with <profiles>] [--force] [--dry-run]
        ./apply.sh --diff [<single-repo|superproject>] [--with <profiles>]
+       ./apply.sh product <path> [--with <profiles>] [--force] [--dry-run] [--diff]
 
 Applies the template's rules and enforcement into the project that contains this $TEMPLATE_NAME/
 folder ($PROJECT_ROOT).
 
   single-repo    one repository, one project
   superproject   one repository tracking several products as git submodules
+  product <path> stamp one product checkout (relative to the project root) from
+                 superproject/product-template/, so --diff can bring it forward later
   --with LIST    comma-separated opt-in profiles: $(known_profiles | tr '\n' ' ')
   --force        overwrite an existing rule set (project already has .cursor/rules/)
   --dry-run      print what would happen; change nothing
@@ -101,6 +111,13 @@ while [ $# -gt 0 ]; do
       WITH="${1#--with=}"
       WITH_GIVEN=1
       ;;
+    product)
+      [ -z "$VARIANT" ] || die "variant given twice: '$VARIANT' and '$1'"
+      VARIANT=product
+      { [ $# -ge 2 ] && [ "${2#-}" = "$2" ]; } || die "product needs a path: product <path>"
+      PRODUCT_PATH="$2"
+      shift
+      ;;
     single-repo | superproject)
       [ -z "$VARIANT" ] || die "variant given twice: '$VARIANT' and '$1'"
       VARIANT="$1"
@@ -111,14 +128,27 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-VERSION_FILE="$PROJECT_ROOT/.template-version"
+# The folder written to: the project, or in product mode one product checkout inside it.
+TARGET="$PROJECT_ROOT"
+if [ -n "$PRODUCT_PATH" ]; then
+  case "$PRODUCT_PATH" in
+    /*) TARGET="$PRODUCT_PATH" ;;
+    *) TARGET="$PROJECT_ROOT/$PRODUCT_PATH" ;;
+  esac
+  [ -d "$TARGET" ] || die "product folder not found: $TARGET (add the submodule first)"
+  TARGET="$(cd "$TARGET" && pwd)"
+fi
+VERSION_FILE="$TARGET/.template-version"
 if [ "$DIFF" -eq 1 ] && [ -f "$VERSION_FILE" ]; then
   [ -n "$VARIANT" ] || VARIANT="$(awk -F': ' '$1 == "variant" { print $2 }' "$VERSION_FILE")"
   [ "$WITH_GIVEN" -eq 1 ] || WITH="$(awk -F': ' '$1 == "profiles" { print $2 }' "$VERSION_FILE")"
 fi
 
 [ -n "$VARIANT" ] || die "no variant given"
-VARIANT_DIR="$SCRIPT_DIR/$VARIANT"
+# The variant's folder inside the template; a product is stamped from the superproject's scaffold.
+VARIANT_SUB="$VARIANT"
+[ "$VARIANT" = product ] && VARIANT_SUB="superproject/product-template"
+VARIANT_DIR="$SCRIPT_DIR/$VARIANT_SUB"
 [ -d "$VARIANT_DIR" ] || die "variant directory not found: $VARIANT_DIR (is this the copied-in template?)"
 
 # ---- validate profiles ----
@@ -183,7 +213,7 @@ fi
 # change the project alone made is its own business. Without a base the template can resolve,
 # only a content comparison is possible, and whether an update is waiting cannot be known (rc 2).
 if [ "$DIFF" -eq 1 ]; then
-  printf 'Template drift for %s (variant %s, profiles: %s)\n' "$PROJECT_ROOT" "$VARIANT" "${WITH:-none}"
+  printf 'Template drift for %s (variant %s, profiles: %s)\n' "$TARGET" "$VARIANT" "${WITH:-none}"
   recorded=""
   [ -f "$VERSION_FILE" ] \
     && recorded="$(awk -F': ' '$1 == "template_sha" { print $2 }' "$VERSION_FILE")"
@@ -202,10 +232,10 @@ if [ "$DIFF" -eq 1 ]; then
       # apply.sh appends its own ignore line to .gitignore, and a project adds its own entries:
       # it is never drift, so it is not compared.
       [ "$rel" = .gitignore ] && continue
-      if [ ! -f "$PROJECT_ROOT/$rel" ]; then
+      if [ ! -f "$TARGET/$rel" ]; then
         printf '  missing %s\n' "$rel"
         missing=$((missing + 1))
-      elif cmp -s "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel"; then
+      elif cmp -s "$VARIANT_DIR/$rel" "$TARGET/$rel"; then
         same=$((same + 1))
       else
         printf '  changed %s\n' "$rel"
@@ -221,7 +251,7 @@ EOF
     printf 'VERDICT: could not check\n'
     exit 2
   fi
-  base_dir="${TEMPLATE_PREFIX}${VARIANT}"
+  base_dir="${TEMPLATE_PREFIX}${VARIANT_SUB}"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/apply-diff.XXXXXX")" || die "cannot make a temporary folder" 2
   trap 'rm -rf "$tmp"' EXIT
   # The base file list, filtered by the same profiles as the files of today.
@@ -234,7 +264,7 @@ EOF
   while IFS= read -r rel; do
     [ -z "$rel" ] && continue
     [ "$rel" = .gitignore ] && continue
-    ours="$PROJECT_ROOT/$rel"
+    ours="$TARGET/$rel"
     theirs="$VARIANT_DIR/$rel"
     base="$tmp/base"
     have_base=0
@@ -295,41 +325,46 @@ fi
 
 # ---- --dry-run: report only; before the overwrite guard, so it runs on an applied project ----
 if [ "$DRY" -eq 1 ]; then
-  printf 'Dry run: would apply "%s" (profiles: %s) into %s\n' "$VARIANT" "${WITH:-none}" "$PROJECT_ROOT"
+  printf 'Dry run: would apply "%s" (profiles: %s) into %s\n' "$VARIANT" "${WITH:-none}" "$TARGET"
   printf 'Files that would be copied:\n'
   printf '%s\n' "$FILES" | sed '/^$/d; s/^/  /'
-  printf 'Would ensure %s/ is in .gitignore, write .template-version (template_sha %s),\n' "$TEMPLATE_NAME" "$TEMPLATE_SHA"
+  ign=""
+  [ "$VARIANT" = product ] || ign="ensure $TEMPLATE_NAME/ is in .gitignore, "
+  printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
   printf 'install the git hooks, and stage the files above by path. Nothing was changed.\n'
-  if [ -d "$PROJECT_ROOT/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
-    printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$PROJECT_ROOT"
+  if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
+    printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$TARGET"
   fi
   exit 0
 fi
 
 # ---- safety: never silently clobber an existing rule set ----
-if [ -d "$PROJECT_ROOT/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
-  die "$PROJECT_ROOT already has .cursor/rules/ - refusing to overwrite. Re-run with --force to \
+if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
+  die "$TARGET already has .cursor/rules/ - refusing to overwrite. Re-run with --force to \
 replace it." 3
 fi
 
-printf 'Applying "%s" template (profiles: %s) into: %s\n\n' "$VARIANT" "${WITH:-none}" "$PROJECT_ROOT"
+printf 'Applying "%s" template (profiles: %s) into: %s\n\n' "$VARIANT" "${WITH:-none}" "$TARGET"
 
 # ---- 1. copy the variant's files (dotfiles included), minus unchosen profiles ----
 printf '1. Copying %s files...\n' "$VARIANT"
 while IFS= read -r rel; do
   [ -z "$rel" ] && continue
-  mkdir -p "$PROJECT_ROOT/$(dirname "$rel")" && cp -p "$VARIANT_DIR/$rel" "$PROJECT_ROOT/$rel" \
+  mkdir -p "$TARGET/$(dirname "$rel")" && cp -p "$VARIANT_DIR/$rel" "$TARGET/$rel" \
     || die "copy failed: $rel" 1
 done <<EOF
 $FILES
 EOF
 printf '   done.\n'
 
-# ---- 2. ensure the project ignores this template folder ----
+# ---- 2. ensure the project ignores this template folder (a product never holds it) ----
 printf '2. Ensuring %s/ is gitignored...\n' "$TEMPLATE_NAME"
-GITIGNORE="$PROJECT_ROOT/.gitignore"
-touch "$GITIGNORE"
-if grep -qxF "$TEMPLATE_NAME/" "$GITIGNORE"; then
+GITIGNORE="$TARGET/.gitignore"
+if [ "$VARIANT" = product ]; then
+  printf '   skipped for a product: the template folder sits in the project, not here.\n'
+elif ! touch "$GITIGNORE"; then
+  die "cannot write $GITIGNORE" 1
+elif grep -qxF "$TEMPLATE_NAME/" "$GITIGNORE"; then
   printf '   %s/ already ignored.\n' "$TEMPLATE_NAME"
 else
   # keep a blank-line separator only when the file is non-empty and lacks a trailing blank line
@@ -353,22 +388,31 @@ printf '   done.\n'
 # ---- 4. install git hooks (needs a git repo) ----
 printf '4. Installing git hooks...\n'
 IS_GIT=0
-if git -C "$PROJECT_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+# A product must be its own repository: a folder inside the superproject's would install the
+# hooks into, and stage into, the superproject.
+if [ "$VARIANT" = product ]; then
+  top="$(git -C "$TARGET" rev-parse --show-toplevel 2>/dev/null)"
+  [ -n "$top" ] && [ "$(cd "$top" && pwd -P)" = "$(cd "$TARGET" && pwd -P)" ] && IS_GIT=1
+elif git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
   IS_GIT=1
-  if [ -f "$PROJECT_ROOT/tools/install-git-hooks.sh" ]; then
+fi
+if [ "$IS_GIT" -eq 1 ]; then
+  if [ -f "$TARGET/tools/install-git-hooks.sh" ]; then
     # Invoke via bash: a freshly copied file may not carry the executable bit.
-    (cd "$PROJECT_ROOT" && bash ./tools/install-git-hooks.sh) | sed 's/^/   /' || printf '   (hook install reported a problem; continuing)\n'
+    (cd "$TARGET" && bash ./tools/install-git-hooks.sh) | sed 's/^/   /' || printf '   (hook install reported a problem; continuing)\n'
   else
     printf '   tools/install-git-hooks.sh not found; skipping.\n'
   fi
 else
   printf '   not a git repository yet. Run this first, then re-run with --force:\n'
-  printf '     cd %s && git init\n' "$PROJECT_ROOT"
+  printf '     cd %s && git init\n' "$TARGET"
 fi
 
 # ---- 5. best-effort external plugin install (optional; settings.json declares it) ----
 printf '5. Optional external plugins...\n'
-if command -v "$CLAUDE_CLI" >/dev/null 2>&1; then
+if [ "$VARIANT" = product ]; then
+  printf '   skipped for a product: the project-level apply handles them.\n'
+elif command -v "$CLAUDE_CLI" >/dev/null 2>&1; then
   "$CLAUDE_CLI" plugin marketplace add anthropics/claude-plugins-official >/dev/null 2>&1 || true
   if "$CLAUDE_CLI" plugin install superpowers@claude-plugins-official >/dev/null 2>&1; then
     printf '   installed superpowers via %s.\n' "$CLAUDE_CLI"
@@ -389,9 +433,9 @@ if [ "$IS_GIT" -eq 1 ]; then
     printf '.gitignore\n.template-version\n'
   } | while IFS= read -r rel; do
     [ -z "$rel" ] && continue
-    git -C "$PROJECT_ROOT" add -- "$rel" >/dev/null 2>&1 || true
+    git -C "$TARGET" add -- "$rel" >/dev/null 2>&1 || true
   done
-  n="$(git -C "$PROJECT_ROOT" diff --cached --name-only | grep -c . || true)"
+  n="$(git -C "$TARGET" diff --cached --name-only | grep -c . || true)"
   printf '   %s applied file(s) staged by path; %s/ is ignored and unstaged.\n' "$n" "$TEMPLATE_NAME"
 else
   printf '   skipped (no git repo yet).\n'
@@ -401,10 +445,20 @@ fi
 printf '\nRules applied.\n'
 if [ "$IS_GIT" -eq 1 ]; then
   printf 'Review, then commit (this script never commits for you):\n'
-  printf '  cd %s && git commit -m "chore: apply %s project rules and enforcement from template"\n' "$PROJECT_ROOT" "$VARIANT"
+  if [ "$VARIANT" = product ]; then
+    printf '  cd %s && git commit -m "chore: apply the product template"\n' "$TARGET"
+  else
+    printf '  cd %s && git commit -m "chore: apply %s project rules and enforcement from template"\n' \
+      "$TARGET" "$VARIANT"
+  fi
 else
   printf 'Initialise git, re-run with --force, then commit:\n'
-  printf '  cd %s && git init && ./%s/apply.sh %s --force\n' "$PROJECT_ROOT" "$TEMPLATE_NAME" "$VARIANT"
+  if [ "$VARIANT" = product ]; then
+    printf '  cd %s && git init && cd %s && ./%s/apply.sh product %s --force\n' "$TARGET" \
+      "$PROJECT_ROOT" "$TEMPLATE_NAME" "$PRODUCT_PATH"
+  else
+    printf '  cd %s && git init && ./%s/apply.sh %s --force\n' "$TARGET" "$TEMPLATE_NAME" "$VARIANT"
+  fi
 fi
 
 if [ "$VARIANT" = "superproject" ]; then
@@ -412,9 +466,17 @@ if [ "$VARIANT" = "superproject" ]; then
 
 Superproject next steps - for each product:
   git submodule add <PRODUCT_REMOTE_URL> <product_path>
-  cp -R product-template/. <product_path>/ && ( cd <product_path> && ./tools/install-git-hooks.sh )
-product-template/ stays as the scaffold for every later product; keep it.
+  ./$TEMPLATE_NAME/apply.sh product <product_path> [--with <the product's profiles>]
+product-template/ stays as the scaffold for every later product; keep it. Later,
+./$TEMPLATE_NAME/apply.sh product <product_path> --diff brings a product forward.
 EOF
+fi
+
+if [ "$VARIANT" = product ]; then
+  printf '\nFill in the placeholder values next. Later, ./%s/apply.sh product %s --diff\n' \
+    "$TEMPLATE_NAME" "$PRODUCT_PATH"
+  printf 'shows what changed in the template since this apply.\n'
+  exit 0
 fi
 
 printf '\nThe %s/ folder stays local and ignored. Fill in the placeholder values next - see %s/README.md.\n' "$TEMPLATE_NAME" "$TEMPLATE_NAME"
