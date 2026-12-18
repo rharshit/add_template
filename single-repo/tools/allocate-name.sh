@@ -6,9 +6,10 @@
 # the highest one in their own tree pick the same one. This tool hands each caller a number that
 # no other caller of the same sequence has been given.
 #
-# Scope: it serialises the worktrees of ONE clone (the counter lives under that clone's common
-# git directory, shared by every worktree). It does NOT coordinate separate clones, nor separate
-# machines. Two clones still need a register footer or a review to catch a collision.
+# Scope: it serialises every checkout of ONE workspace (the counter lives under the workspace
+# root's git directory, shared by the root, its products and all their worktrees). It does NOT
+# coordinate separate clones, nor separate machines. Two clones still need a register footer or a
+# review to catch a collision.
 #
 # Usage:
 #   allocate-name.sh <sequence> [--prefix <text>] [--width <n>] [--floor <n>]
