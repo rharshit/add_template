@@ -26,8 +26,17 @@
 # raised in slot.conf.
 #
 # Free memory: Linux /proc/meminfo (MemAvailable / MemTotal); macOS vm_stat (free + inactive +
-# speculative pages) over `sysctl hw.memsize`. If neither can be read a warning is printed and
-# the run proceeds. Env SLOT_FREE_MEM_PCT overrides the reading (tests use it).
+# speculative pages) over `sysctl hw.memsize`. One reading is noisy, so the gate reads three times
+# a second apart and takes the LOWEST. If none can be read a warning is printed and the run
+# proceeds. Env SLOT_FREE_MEM_PCT replaces the readings with a comma list of whole numbers (one or
+# more; tests use it), and the lowest of those counts the same way.
+#
+# Heavy-waiting marker: a heavy run that has passed its memory floor and waits for slots writes
+# <state>/slots/heavy-wait.<pid>. While a marker is fresh (its pid alive), a normal run takes no
+# free slot, so a stream of normal runs cannot keep a heavy run waiting for ever. The marker goes
+# when the heavy run has every slot, gives up, or exits; a marker whose pid is gone is reclaimed.
+# A heavy run below its memory floor writes none: holding normal runs back then would idle the
+# slots without letting it start. Heavy runs do not defer to each other's markers.
 #
 # Slots: <state>/slots/slot-<i> directories taken with atomic mkdir (under a short mkdir mutex),
 # <state> being $TOOL_STATE_DIR if set, else "<the workspace root's git directory>/tool-state"
@@ -132,13 +141,15 @@ fi
 SD="$STATE/slots"
 mkdir -p "$SD" || die "cannot create $SD"
 
-# free_mem_pct: prints an integer percent, or nothing when it cannot be read.
-free_mem_pct() {
+if [ -n "${SLOT_FREE_MEM_PCT:-}" ]; then
+  case ",$SLOT_FREE_MEM_PCT," in
+    *,,* | *[!0-9,]*) die "SLOT_FREE_MEM_PCT must be whole numbers, comma separated" ;;
+  esac
+fi
+
+# read_mem_pct: one reading as an integer percent, or nothing when it cannot be read.
+read_mem_pct() {
   local total avail ps free inact spec mem
-  if [ -n "${SLOT_FREE_MEM_PCT:-}" ]; then
-    printf '%s\n' "$SLOT_FREE_MEM_PCT"
-    return
-  fi
   if [ -r /proc/meminfo ]; then
     total="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
     avail="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
@@ -158,6 +169,24 @@ free_mem_pct() {
       return
     fi
   fi
+}
+
+# free_mem_pct: the lowest of three readings a second apart (or of the SLOT_FREE_MEM_PCT list),
+# or nothing when no reading could be taken.
+free_mem_pct() {
+  local list="" r low="" n
+  if [ -n "${SLOT_FREE_MEM_PCT:-}" ]; then
+    list="$(tr ',' ' ' <<<"$SLOT_FREE_MEM_PCT")"
+  else
+    for n in 1 2 3; do
+      [ "$n" -eq 1 ] || sleep 1
+      list="$list $(read_mem_pct)"
+    done
+  fi
+  for r in $list; do
+    if [ -z "$low" ] || [ "$r" -lt "$low" ]; then low="$r"; fi
+  done
+  [ -z "$low" ] || printf '%s\n' "$low"
 }
 
 # --- slot bookkeeping, all under a short mkdir mutex -------------------------------------------
@@ -190,6 +219,36 @@ mutex_release() {
 holder_pid() { sed -n 's/^pid=//p' "$SD/slot-$1/meta" 2>/dev/null | head -n 1; }
 
 MINE="" # indexes this process holds, space separated
+MARKER="$SD/heavy-wait.$$"
+HAVE_MARKER=0
+marker_drop() {
+  if [ "$HAVE_MARKER" -eq 1 ]; then
+    rm -f "$MARKER"
+    HAVE_MARKER=0
+  fi
+  return 0
+}
+
+# heavy_waiting: 0, with HEAVY_AHEAD set to its pid, when another live heavy run waits for every
+# slot. A marker whose pid is gone is removed. Called under the mutex.
+HEAVY_AHEAD=""
+heavy_waiting() {
+  local f pid
+  HEAVY_AHEAD=""
+  for f in "$SD"/heavy-wait.*; do
+    [ -f "$f" ] || continue
+    pid="$(sed -n 's/^pid=//p' "$f" | head -n 1)"
+    [ "$pid" = "$$" ] && continue
+    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+      printf 'slot: reclaimed %s from dead pid %s\n' "${f##*/}" "${pid:-unknown}" >&2
+      rm -f "$f"
+      continue
+    fi
+    HEAVY_AHEAD="$pid"
+    return 0
+  done
+  return 1
+}
 release_all() {
   local i
   for i in $MINE; do
@@ -198,10 +257,15 @@ release_all() {
   MINE=""
 }
 
-# try_take <i>: take slot i if free or held by a dead pid. 0 taken, 1 busy.
+# try_take <i>: take slot i if free or held by a dead pid. 0 taken, 1 busy. A normal run takes
+# nothing while a heavy run waits (checked under the same mutex the heavy run writes under).
 try_take() {
   local i="$1" pid
   mutex_take
+  if [ "$HEAVY" -eq 0 ] && heavy_waiting; then
+    mutex_release
+    return 1
+  fi
   if [ -d "$SD/slot-$i" ]; then
     pid="$(holder_pid "$i")"
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
@@ -232,6 +296,13 @@ if [ "$CMD" = status ]; then
     else echo "slot-$i: free"; fi
     i=$((i + 1))
   done
+  for f in "$SD"/heavy-wait.*; do
+    [ -f "$f" ] || continue
+    pid="$(sed -n 's/^pid=//p' "$f" | head -n 1)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      echo "heavy waiting: pid=$pid"
+    else echo "heavy waiting: dead pid=${pid:-unknown} (reclaimable)"; fi
+  done
   m="$(free_mem_pct)"
   echo "memory: ${m:-unknown}% free (normal needs $MIN_PCT, heavy needs $HEAVY_PCT)"
   exit 0
@@ -242,10 +313,11 @@ CHILD=""
 on_signal() { # $1 = exit code
   [ -z "$CHILD" ] || kill "$CHILD" 2>/dev/null
   release_all
+  marker_drop
   mutex_release
   exit "$1"
 }
-trap 'release_all; mutex_release' EXIT
+trap 'release_all; marker_drop; mutex_release' EXIT
 trap 'on_signal 130' INT
 trap 'on_signal 143' TERM
 
@@ -271,6 +343,10 @@ done
 
 # 2. Slots: one for a normal run; every one, in index order, for a heavy run.
 if [ "$HEAVY" -eq 1 ]; then
+  mutex_take
+  printf 'pid=%s\n' "$$" >"$MARKER"
+  HAVE_MARKER=1
+  mutex_release
   i=1
   while [ "$i" -le "$SLOTS" ]; do
     if try_take "$i"; then
@@ -279,11 +355,13 @@ if [ "$HEAVY" -eq 1 ]; then
     fi
     if [ "$SECONDS" -ge "$END" ]; then
       release_all
+      marker_drop
       echo "slot: could not get every slot in time" >&2
       exit 3
     fi
     nap
   done
+  marker_drop
 else
   GOT=0
   while [ "$GOT" -eq 0 ]; do
@@ -297,7 +375,9 @@ else
     done
     [ "$GOT" -eq 1 ] && break
     if [ "$SECONDS" -ge "$END" ]; then
-      echo "slot: no free slot" >&2
+      if [ -n "$HEAVY_AHEAD" ]; then
+        echo "slot: a heavy run (pid $HEAVY_AHEAD) is waiting for every slot; it goes first" >&2
+      else echo "slot: no free slot" >&2; fi
       exit 3
     fi
     nap
