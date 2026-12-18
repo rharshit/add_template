@@ -28,9 +28,10 @@
 # make the next prompt mis-detect state). Fast, read-only, no dependencies beyond coreutils and a
 # shell. Resolves the ledger at the WORKSPACE root (tools/workspace-root.sh, from its own location,
 # so it works regardless of cwd): a linked worktree, a product submodule and a product's worktree all
-# share the one ledger at the primary checkout, and the directive names that path whenever it is not
-# this checkout. Without git or the resolver it falls back to its own checkout (a product cloned
-# alone is its own root). Always exits 0: a hook failure must never block a prompt.
+# share the one ledger at the primary checkout, and the directive names that path (and the root's
+# tools/ledger-claims.sh) whenever it is not this checkout. Without git or the resolver it falls
+# back to its own checkout (a product cloned alone is its own root). Always exits 0: a hook failure
+# must never block a prompt.
 
 set -uo pipefail
 
@@ -46,6 +47,10 @@ LEDGER_DIR="$ROOT/.cursor/ledger"
 PROMPTS_FILE="$LEDGER_DIR/prompts.md"
 MULTI=0
 [ -f "$ROOT/.cursor/rules/09-multi-session-work.mdc" ] && MULTI=1
+# The lock tool, named where it lives: a product ships no tools/ledger-claims.sh, so outside the
+# workspace root's own checkout the directive names the root's copy by its absolute path.
+CLAIMS_TOOL="./tools/ledger-claims.sh"
+[ "$ROOT" = "$HERE_ROOT" ] || CLAIMS_TOOL="$ROOT/tools/ledger-claims.sh"
 
 # The harness passes the prompt event as JSON on stdin. Read it without ever blocking (a terminal
 # or an open pipe with no data), and take the session id if there is one.
@@ -124,7 +129,7 @@ EOF
   lockstep=""
   if [ "$MULTI" -eq 1 ]; then
     lockstep="  4. BEFORE editing any file, take its lock with the ONE lock tool, never by hand:
-     ./tools/ledger-claims.sh --take <path> --prompt <id> (makes .cursor/ledger/locks/file-<key>).
+     $CLAIMS_TOOL --take <path> --prompt <id> (makes .cursor/ledger/locks/file-<key>).
      Exit 1 means another LIVE prompt holds it: do NOT edit - do independent work first, or ask.
      Refresh with --beat <id> at each task step; re-derive claims.md with --write (never by hand);
      work in your own worktree; commit by pathspec between --take-commit <id> and
@@ -194,11 +199,11 @@ Even for a small or single-step prompt, create a minimal (e.g. one-task) ledger.
 optional.
 EOF
   if [ "$MULTI" -eq 1 ]; then
-    cat <<'EOF'
+    cat <<EOF
 
 MULTI-SESSION (09-multi-session-work.mdc is present): work in your own git worktree. Every lock
 goes through ONE tool, never a hand mkdir. BEFORE editing any file:
-./tools/ledger-claims.sh --take <path> --prompt <id> (it makes .cursor/ledger/locks/file-<key>);
+$CLAIMS_TOOL --take <path> --prompt <id> (it makes .cursor/ledger/locks/file-<key>);
 exit 1 means another live prompt holds it - do NOT edit. Refresh with --beat <id> at each task
 step; re-derive claims.md with --write, never by hand; commit by pathspec between
 --take-commit <id> and --release-commit <id>; release the file lock with --release <path>
