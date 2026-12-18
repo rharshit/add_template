@@ -45,7 +45,7 @@ expect refused "generated-with line refused" "$(printf 'fix: a thing\n\nGenerate
 expect ok "prose about attribution accepted" "$(printf 'docs: explain the policy\n\nThe body may discuss attribution trailers.')"
 expect ok "merge subject exempt" "Merge branch 'x'"
 expect ok "revert subject exempt" "$(printf 'Revert "fix: a thing"\n\nThis reverts commit 0123456789abcdef.')"
-# Attribution is refused on every subject: the format exemption never carries it through (NT-5).
+# Attribution is refused on every subject: the format exemption never carries it through.
 expect refused "co-author trailer on a merge refused" \
   "$(printf "Merge branch 'x'\n\nCo-Authored-By: Someone <x@example.com>")"
 expect refused "co-author trailer on a revert refused" \
@@ -74,7 +74,7 @@ expect refused "a CRLF message still has its trailing period found" "$(printf 'f
 expect ok "a 90-character subject of multibyte characters is accepted" \
   "fix: $(printf '\303\251%.0s' $(seq 1 85))"
 
-# The red step (NM-3): pre-commit records in <git dir>/template-red-step that the staged tree is
+# The red step: pre-commit records in <git dir>/template-red-step that the staged tree is
 # failing tests only; commit-msg consumes that verdict and refuses it unless the subject's type is
 # test. A verdict for another tree is stale and ignored.
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test

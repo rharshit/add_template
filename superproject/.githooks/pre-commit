@@ -402,7 +402,7 @@ if [ -f tools/gate.sh ]; then
   out="$(bash tools/gate.sh --staged 2>&1 </dev/null)"
   rc=$?
   # The gate's contract: 1 refuses; 3 (a step skipped for a missing tool) refuses too, with its own
-  # message (X-240: a skip that is never refused lets a finding through a "clean" gate); 2 warns.
+  # message, because a skip that is never punished lets findings through; 2 warns.
   # Any other code (130, 137: the gate was stopped part way) refuses: nothing it ran is vouched for.
   case "$rc" in
     0) ;;
@@ -486,7 +486,7 @@ if [ -f tools/check-gate.sh ]; then
   esac
 fi
 
-# A superproject root (D-27, NM-3). A staged gitlink (mode 160000 on the staged side) is a product
+# A superproject root (D-27). A staged gitlink (mode 160000 on the staged side) is a product
 # bump: its staged commit must match the product's checkout (check-gitlinks.sh --index). A bump, or
 # a staged agent index file (CLAUDE.md or AGENTS.md at any depth), can leave a product's rule
 # bridge out of step with the root rules (check-bridge-drift.sh).

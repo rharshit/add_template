@@ -80,7 +80,7 @@ check ok "detached HEAD during a bisect accepted"
 rm -f "$GDIR/BISECT_LOG"
 git -C "$R" checkout -q main
 
-# The cases a project keeps with its hook (NM-4): an unstaged edit is not judged, a non-ASCII file
+# The cases a project keeps with its hook: an unstaged edit is not judged, a non-ASCII file
 # name is scanned, the size ceiling, the exec bit, and the shipped register and portable-path
 # checkers where they ship beside this hook.
 stage u.txt 'clean\n'
@@ -148,10 +148,11 @@ if [ "$REAL" -eq 1 ]; then
   git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the real checkers"
 fi
 
-# The gate's verdict (NT-8, X-240): exit 1 refuses the commit; 3, incomplete (a step skipped for a
-# missing tool), refuses too, with its own message naming the skipped tools and how to install them;
-# 2, could not run, warns and lets it through; any other code (a gate killed by a signal: 130, 137)
-# refuses, because a gate that stopped part way checked nothing it can vouch for.
+# The gate's verdict: exit 1 refuses the commit; 3, incomplete (a step skipped for a missing
+# tool), refuses too, because a skip that is never punished lets findings through, with its own
+# message naming the skipped tools and how to install them; 2, could not run, warns and lets it
+# through; any other code (a gate killed by a signal: 130, 137) refuses, because a gate that
+# stopped part way checked nothing it can vouch for.
 mkdir -p "$R/tools"
 for grc in 1 3 2 130 137; do
   printf '#!/usr/bin/env bash\necho "SKIPPED lint (x not installed)"\nexit %s\n' "$grc" >"$R/tools/gate.sh"
@@ -211,8 +212,8 @@ done
 git -C "$R" rm -q tools/check-gate.sh
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the check-gate stub"
 
-# A refusal never suggests bypassing the hooks (NR-4); the exec-bit hint names the command that
-# fixes the staged mode (NM-3); and the no-perl warning says the secret scan is lost too (NM-3).
+# A refusal never suggests bypassing the hooks; the exec-bit hint names the command that
+# fixes the staged mode; and the no-perl warning says the secret scan is lost too.
 mkdir -p "$R/tools"
 printf '#!/usr/bin/env bash\necho x\n' >"$R/tools/run.sh"
 chmod 644 "$R/tools/run.sh"
@@ -233,7 +234,7 @@ esac
 if grep -q 'no-verify' "$HERE/pre-commit"; then fail "the hook never mentions bypassing itself"; else pass "the hook never mentions bypassing itself"; fi
 if grep 'perl not found' "$HERE/pre-commit" | grep -q 'secret'; then pass "the no-perl warning names the secret scan"; else fail "the no-perl warning names the secret scan"; fi
 
-# The checker contract for every shipped checker (NM-3): 0 passes, 1 refuses, 2 (could not check)
+# The checker contract for every shipped checker: 0 passes, 1 refuses, 2 (could not check)
 # warns and lets the commit through, any other code refuses. Each runs with stdin closed, so one
 # that reads stdin cannot swallow the list of files still to check.
 mkdir -p "$R/tools"
@@ -314,7 +315,7 @@ verdict_is() {
   esac
 }
 
-# The agent harness settings (NA-23): a staged .claude/settings.json or settings.local.json runs
+# The agent harness settings: a staged .claude/settings.json or settings.local.json runs
 # tools/check-hook-timeouts.sh on an export of the index - the staged settings and the hook files
 # they name - through the checker contract. No settings file staged: it does not run.
 for crc in 1 2 5; do
@@ -346,7 +347,7 @@ stage_gitlink() {
   git -C "$R" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,$1"
 }
 
-# A superproject root's bridge and gitlink checks (D-27, NM-3): a staged agent index file
+# A superproject root's bridge and gitlink checks (D-27): a staged agent index file
 # (CLAUDE.md or AGENTS.md at any depth) or a staged gitlink runs tools/check-bridge-drift.sh; a
 # staged gitlink runs tools/check-gitlinks.sh --index. Both through the checker contract.
 for crc in 1 2 5; do
@@ -392,7 +393,7 @@ for crc in 1 2 5; do
   drop_stub check-gitlinks
 done
 
-# Forward-only migrations (rule 16, NM-3). A migration is compared with the DEFAULT branch, not
+# Forward-only migrations (rule 16). A migration is compared with the DEFAULT branch, not
 # HEAD: one added on this branch may still be edited before it merges; one already on the default
 # branch is never edited, renamed or deleted. The default branch comes from a `default-branch:`
 # key in tools/gate.conf, else origin's HEAD branch, else main; a branch that does not exist falls
@@ -483,7 +484,7 @@ G branch -q -D feature
 G rm -q -r db tools/gate.conf
 G commit -q -m "chore: drop the migrations"
 
-# A staged hook runs its own test (NM-3): a staged .githooks/<name> or .githooks/<name>.test.sh
+# A staged hook runs its own test: a staged .githooks/<name> or .githooks/<name>.test.sh
 # runs .githooks/<name>.test.sh from an export of the index, stdin closed. When every staged path
 # is a test and only those tests fail, that is the red step of strict TDD: the hook accepts it and
 # records its verdict in <git dir>/template-red-step, and commit-msg refuses that verdict unless
@@ -586,7 +587,7 @@ if [ "$RC" -eq 0 ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
 G rm -q .githooks/demo.test.sh .githooks/commit-msg
 G commit -q -m "chore: drop the demo"
 
-# File locks of other sessions (multi-session, NM-3): with tools/ledger-claims.sh and a ledger at
+# File locks of other sessions (multi-session): with tools/ledger-claims.sh and a ledger at
 # the workspace root, a staged path whose file lock another prompt holds is refused when
 # LEDGER_PROMPT names this session's prompt; with LEDGER_PROMPT unset, the hook warns and lists the
 # locked staged paths. The lock key is ledger-claims.sh's own: the first 16 hex characters of the
