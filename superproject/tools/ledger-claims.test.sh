@@ -244,6 +244,82 @@ RC=$?
 [ "$RC" -eq 2 ] && [ ! -e "$W/bare-ws/.cursor" ] && pass "no ledger at the root: exit 2, nothing created" \
   || fail "no ledger at the root: exit 2, nothing created (rc=$RC out=$OUT)"
 
+# --- the commit mutex (NM-5): one per worktree, keyed on its absolute git directory ---
+# Each worktree has its own index, so a commit in one never waits for a commit in another.
+CR="$W/crepo"
+g init -q "$CR" && g -C "$CR" commit -q --allow-empty -m c
+mkdir -p "$CR/.cursor/ledger"
+g -C "$CR" worktree add -q -b seat/c "$W/crepo-seat" >/dev/null 2>&1
+crun() {
+  OUT="$(LEDGER_MUTEX_TRIES=2 bash "$TOOL" --root "$CR" "$@" 2>&1)"
+  RC=$?
+}
+commit_dir() {
+  local gd
+  gd="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$1" rev-parse --absolute-git-dir)"
+  printf '%s/.cursor/ledger/locks/commit-%s' "$CR" "$(printf '%s' "$gd" | sha | cut -c1-16)"
+}
+CD="$(commit_dir "$CR")"
+CS="$(commit_dir "$W/crepo-seat")"
+[ "$CD" != "$CS" ] && pass "commit: the primary and its worktree have different keys" \
+  || fail "commit: the primary and its worktree have different keys ($CD)"
+crun --take-commit p1 --for "$CR"
+M="$(cat "$CD/meta" 2>/dev/null)"
+[ "$RC" -eq 0 ] && contains "$M" "prompt: p1" && contains "$M" "heartbeat: " \
+  && pass "take-commit: exit 0, a meta with the prompt and a heartbeat" \
+  || fail "take-commit: exit 0, a meta with the prompt and a heartbeat (rc=$RC out=$OUT meta=$M)"
+crun --take-commit p2 --for "$CR"
+[ "$RC" -eq 3 ] && contains "$OUT" "p1" && grep -qx 'prompt: p1' "$CD/meta" \
+  && pass "take-commit: held by a live peer -> 3, the holder named and kept" \
+  || fail "take-commit: held by a live peer -> 3, the holder named and kept (rc=$RC out=$OUT)"
+T60=$(($(date +%s) - 60))
+sed "s/^heartbeat:.*/heartbeat: $T60/" "$CD/meta" >"$W/m" && mv "$W/m" "$CD/meta"
+crun --take-commit p1 --for "$CR"
+[ "$RC" -eq 0 ] && [ "$(awk '/^heartbeat:/{print $2}' "$CD/meta")" -gt "$T60" ] \
+  && pass "take-commit: the holder's re-take refreshes it" \
+  || fail "take-commit: the holder's re-take refreshes it (rc=$RC out=$OUT)"
+OUT="$(cd "$W/crepo-seat" && LEDGER_MUTEX_TRIES=2 bash "$TOOL" --root "$CR" --take-commit p2 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ -d "$CS" ] \
+  && pass "take-commit: another worktree's index is free (--for defaults to the cwd)" \
+  || fail "take-commit: another worktree's index is free (rc=$RC out=$OUT)"
+crun --release-commit p2 --for "$CR"
+[ "$RC" -ne 0 ] && [ -d "$CD" ] && contains "$OUT" "not held" && contains "$OUT" "p1" \
+  && pass "release-commit: not the holder -> non-zero, 'not held', the lock kept" \
+  || fail "release-commit: not the holder -> non-zero, 'not held', the lock kept (rc=$RC out=$OUT)"
+crun --release-commit p1 --for "$CR"
+[ "$RC" -eq 0 ] && [ ! -d "$CD" ] && pass "release-commit: the holder releases it" \
+  || fail "release-commit: the holder releases it (rc=$RC out=$OUT)"
+crun --release-commit p1 --for "$CR"
+[ "$RC" -ne 0 ] && contains "$OUT" "not held" \
+  && pass "release-commit: nothing held -> 'not held', non-zero" \
+  || fail "release-commit: nothing held -> 'not held', non-zero (rc=$RC out=$OUT)"
+crun --release-commit p2 --for "$W/crepo-seat"
+[ "$RC" -eq 0 ] && [ ! -d "$CS" ] && pass "release-commit: per worktree" \
+  || fail "release-commit: per worktree (rc=$RC out=$OUT)"
+# The stale rules of the registry mutex: only a readable heartbeat past 300 s is reclaimed.
+mkdir -p "$CD"
+printf 'lock: commit\nprompt: dead\nheartbeat: 1\n' >"$CD/meta"
+crun --take-commit p3 --for "$CR"
+[ "$RC" -eq 0 ] && grep -qx 'prompt: p3' "$CD/meta" && pass "take-commit: stale mutex reclaimed" \
+  || fail "take-commit: a stale mutex is reclaimed (rc=$RC out=$OUT)"
+printf 'lock: commit\nprompt: peer\n' >"$CD/meta"
+crun --take-commit p4 --for "$CR"
+[ "$RC" -eq 3 ] && grep -qx 'prompt: peer' "$CD/meta" \
+  && pass "take-commit: a mutex with no heartbeat is never stale -> 3, kept" \
+  || fail "take-commit: a mutex with no heartbeat is never stale -> 3, kept (rc=$RC out=$OUT)"
+rm -f "$CD/meta"
+crun --take-commit p4 --for "$CR"
+[ "$RC" -eq 3 ] && [ -d "$CD" ] && pass "take-commit: no meta (mid-acquire) -> 3, kept" \
+  || fail "take-commit: a mutex with no meta (mid-acquire) -> 3, kept (rc=$RC out=$OUT)"
+rm -rf "$CD"
+crun --take-commit p1 --for "$W/not-a-repo"
+[ "$RC" -eq 2 ] && pass "take-commit: --for outside git -> 2" || fail "take-commit: --for (rc=$RC)"
+crun --take-commit
+[ "$RC" -eq 2 ] && pass "take-commit: no prompt -> 2" || fail "take-commit: no prompt -> 2 (rc=$RC)"
+crun --for "$CR"
+[ "$RC" -eq 2 ] && pass "--for alone is no subcommand -> 2" || fail "--for alone (rc=$RC)"
+
 # --- usage errors ---
 run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
