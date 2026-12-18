@@ -46,7 +46,8 @@
 #
 # Exit codes: 0 done / equal, 1 held, not owner, not held, not landed, or claims.md differs,
 #             2 bad usage, no ledger, --for not in a git repository, or git could not say whether
-#             a released path landed, 3 a mutex (registry or commit) could not be taken.
+#             a released path landed, 3 a mutex (registry or commit) could not be taken, or no
+#             SHA-1 hasher gave a key (nothing is taken or removed with an empty key).
 # --check ends with a VERDICT line: verified | finding | could not check.
 
 set -uo pipefail
@@ -176,7 +177,18 @@ MUTEX_TTL=300
 now() { date +%s; }
 is_epoch() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac }
 sha1() { if command -v shasum >/dev/null 2>&1; then shasum; else sha1sum; fi; }
-key_of() { printf '%s' "$1" | sha1 | cut -c1-16; }
+# key_of <text>: the 16-hex key. With no SHA-1 hasher the key would be empty, `mkdir locks/file-`
+# would succeed, and no release could ever find that lock again: refuse instead (exit 3).
+key_of() {
+  local key
+  key="$(printf '%s' "$1" | sha1 2>/dev/null | cut -c1-16)"
+  case "$key" in
+    *[!0-9a-f]* | '') ;;
+    *) [ "${#key}" -eq 16 ] && printf '%s\n' "$key" && return 0 ;;
+  esac
+  echo "no SHA-1 hasher (shasum or sha1sum) gave a key; no lock taken or removed" >&2
+  return 3
+}
 meta_field() { awk -v k="$1:" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$2" 2>/dev/null; }
 
 # canon_path <ledger-root-relative path>: the CANONICAL path a lock is keyed on. A path spelled
@@ -224,9 +236,10 @@ set_heartbeat() {
 }
 
 do_take() {
-  local path dir holder
+  local path dir holder key
   path="$(canon_path "$TAKE")"
-  dir="$LOCKS/file-$(key_of "$path")"
+  key="$(key_of "$path")" || return 3
+  dir="$LOCKS/file-$key"
   if mkdir "$dir" 2>/dev/null; then
     printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' "$path" "$PROMPT" "$(now)" >"$dir/meta"
     echo "took $path ($PROMPT)"
@@ -256,9 +269,10 @@ landed_status() {
 }
 
 do_release() {
-  local path dir holder st
+  local path dir holder st key
   path="$(canon_path "$RELEASE")"
-  dir="$LOCKS/file-$(key_of "$path")"
+  key="$(key_of "$path")" || return 3
+  dir="$LOCKS/file-$key"
   [ -d "$dir" ] || {
     echo "not held: $path" >&2
     return 1
@@ -361,11 +375,12 @@ commit_target() {
 }
 
 do_take_commit() {
-  local t gd top dir holder
+  local t gd top dir holder key
   t="$(commit_target)" || return 2
   gd="$(sed -n 1p <<<"$t")"
   top="$(sed -n 2p <<<"$t")"
-  dir="$LOCKS/commit-$(key_of "$gd")"
+  key="$(key_of "$gd")" || return 3
+  dir="$LOCKS/commit-$key"
   holder="$(meta_field prompt "$dir/meta")"
   if [ -d "$dir" ] && [ "$holder" = "$TAKE_COMMIT" ]; then
     set_heartbeat "$dir/meta"
@@ -384,11 +399,12 @@ do_take_commit() {
 }
 
 do_release_commit() {
-  local t gd top dir holder
+  local t gd top dir holder key
   t="$(commit_target)" || return 2
   gd="$(sed -n 1p <<<"$t")"
   top="$(sed -n 2p <<<"$t")"
-  dir="$LOCKS/commit-$(key_of "$gd")"
+  key="$(key_of "$gd")" || return 3
+  dir="$LOCKS/commit-$key"
   [ -d "$dir" ] || {
     echo "not held: no commit mutex for $top; nothing released" >&2
     return 1
