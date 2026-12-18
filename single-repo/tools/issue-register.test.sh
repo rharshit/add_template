@@ -481,6 +481,134 @@ run --write "$W/empty.md"
 expect "write empty" 0
 contains "$(cat "$W/empty.md")" '| - | - | - | - |' && pass "placeholder has 4 dashes" || fail "placeholder dashes"
 
+# A frozen live-shaped register (NM-1, B 3-1): the shape the template was distilled from - banded
+# ### entries under ## Open issues, a Contents list, punctuated State words, a Products field, a
+# fenced ## skeleton, code fences in a body, a Fix locus column, a count line, a prefixed footer and
+# removal records. Frozen here so the tool cannot drift from it unnoticed: --check verifies it and
+# --write leaves it byte-for-byte as it is.
+cat >"$W/live.md" <<'LIVE'
+# Known issues
+
+The living register of cross-product defects and risks that are not yet fixed.
+
+ID prefix for this register: `X-NN`. IDs are stable and are never renumbered.
+
+Each entry here also carries a **`Products:`** field naming which products it spans.
+
+Contents:
+
+- **[High](#high)** - `X-74`, `X-137`
+- **[Medium](#medium)** - `X-13`
+- **[Low](#low)** - `X-08`, `X-09`
+
+## Open issues
+
+## High
+
+### X-74 - A node on the same machine as its cloud resolves it to loopback
+
+**Severity:** high
+**Status:** confirmed on 2026-09-09 by measurement; the two halves were separated by an
+experiment
+**State:** open - the installer half is built; the backend half remains
+**Products:** `backend`, `installer`
+
+**What it is.** The name resolves to `127.0.0.1` first and the client tries only that address.
+
+```text
+getent ahosts cloud.local
+127.0.0.1       STREAM cloud.local
+## X-99 - not an entry, inside a fence
+```
+
+**Evidence.** `SyncConfig.factory` (`backend/src/SyncConfig.java:41`).
+
+**Solution options.**
+1. Resolve every address and try each in turn. Recommended.
+
+### X-137 - The token cache outlives a key rotation
+
+**Severity:** high
+**Status:** confirmed
+**State:** fixed, by the rotation hook; kept pending the end-of-run confirmation
+**Products:** `auth`, `backend`
+
+**What it is.** x
+
+**Solution options.** none yet - needs investigation
+
+## Medium
+
+### X-13 - Nothing rate-limits the licence surfaces
+
+**Severity:** medium
+**Status:** confirmed, latent
+**State:** open; option 2 is the cheaper half
+**Products:** `license`, `deploy`
+
+**What it is.** x
+
+## Low
+
+### X-08 - A log line names the wrong file
+
+**Severity:** low
+**Status:** confirmed
+**State:** open: the second site is unreached
+**Products:** `backend`, `frontend`
+
+**What it is.** x
+
+### X-09 - A stale comment cites a moved symbol
+
+**Severity:** low
+**Status:** confirmed
+**State:** fixed,
+**Products:** `frontend`, `runner`
+
+**What it is.** x
+
+## Entry format
+
+```markdown
+## X-NN - <one-line title>
+
+**Severity:** critical | high | medium | low
+**Status:** confirmed
+**State:** open | fixed
+**Products:** `<product>`, `<product>`
+```
+
+## Summary
+
+5 entries are recorded: 0 critical, 2 high, 1 medium, 2 low; 3 open, 2 fixed.
+
+| ID | Title | Severity | Fix locus |
+|----|-------|----------|-----------|
+| X-74 | A node on the same machine as its cloud resolves it to loopback | high | `installer` |
+| X-137 | The token cache outlives a key rotation | high | auth / backend |
+| X-13 | Nothing rate-limits the licence surfaces | medium | license / deploy |
+| X-08 | A log line names the wrong file | low | backend |
+| X-09 | A stale comment cites a moved symbol | low |  |
+
+## Used ids
+
+Ids at or below `X-630` have been used and are never reused, even after their entry is removed.
+
+Removed entries (one line each: id, title, the commit the body is recoverable from):
+
+- X-564 - A pinned worktree could not prove device 1 - `203772b57`
+- X-96 - Two sessions contend for one daemon - `8b477b348`
+LIVE
+run --check "$W/live.md"
+expect "frozen live-shaped register" 0 "VERDICT: verified"
+cp "$W/live.md" "$W/live.orig"
+run --write "$W/live.md"
+expect "frozen live-shaped register: write" 0 "VERDICT: verified"
+if cmp -s "$W/live.md" "$W/live.orig"; then
+  pass "frozen live-shaped register: write changes nothing"
+else fail "frozen live-shaped register: write changes it ($(diff "$W/live.orig" "$W/live.md"))"; fi
+
 # Usage errors.
 run --check "$W/nonexistent.md"
 expect "missing file" 2 "VERDICT: could not check"
