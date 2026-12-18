@@ -42,7 +42,10 @@ cd "$TOP" || exit 2
 # TOUCHES: which template test reads which staged paths. Keep it in step with tools/tests/.
 touches() {
   case "$1" in
-    apply.sh | profiles.manifest | */.githooks/*) add tools/tests/test_apply.sh ;;
+    # gate.sh and gate.conf name optional tools; test_apply's census checks each one resolves.
+    apply.sh | profiles.manifest | */.githooks/* | */tools/gate.sh | */tools/gate.conf)
+      add tools/tests/test_apply.sh
+      ;;
   esac
   case "$1" in
     */.githooks/*) add tools/tests/test_hooks.sh ;;
