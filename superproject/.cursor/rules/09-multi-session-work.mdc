@@ -60,7 +60,10 @@ because it already exists (someone else holds it). That is atomic on every POSIX
 sessions cannot both acquire the same lock - it closes the check-then-act window that a shared
 Markdown file cannot. **The lock is the source of truth; `claims.md` and `prompts.md` are
 human-readable mirrors** that are updated after the lock is taken and before it is released, never
-consulted in its place.
+consulted in its place. **`./tools/ledger-claims.sh` is the one implementation of the protocol**:
+it takes, refreshes and releases every lock below, so never hand-roll one beside it - a paraphrase
+of a correct snippet is a new implementation, with bugs of its own. The one hand step is reclaiming
+a stale lock, after the owner checks in "Staleness and reclaim".
 
 There are three lock classes:
 
@@ -68,19 +71,18 @@ There are three lock classes:
 |------|------|----------|-----|
 | File-edit | `locks/file-<key>/` | the whole time you are editing a path, until its commit | 30 minutes (`FILE_LOCK_TTL`) |
 | Registry | `locks/registry/` | the seconds of one edit to `prompts.md` or `claims.md` | 5 minutes (`MUTEX_TTL`) |
-| Commit | `locks/commit/` | the seconds of one prompt's stage-and-commit | 5 minutes (`MUTEX_TTL`) |
+| Commit | `locks/commit-<key>/` | the seconds of one stage-and-commit in one worktree | 5 minutes (`MUTEX_TTL`) |
 
 `<key>` is the first 16 hex characters of the SHA-1 of the exact **ledger-root-relative** path, so a
 path maps to one lock deterministically. **In this superproject that path is the canonical product
 path**: a session in `<product>-<session-name>/` still locks `<product>/src/...`, so two sessions
 editing one logical file collide at the claim, not at the merge. `./tools/ledger-claims.sh` folds a
 product worktree's path onto the product itself, through the submodule's git directory and never a
-name prefix; a key computed by hand must do the same. The file need not exist yet - a key is an
-identity, not a file reference:
-
-```bash
-key="$(printf '%s' "src/auth/session.ts" | shasum | cut -c1-16)"   # sha1sum on Linux
-```
+name prefix - one more reason never to compute a key by hand. The file need not exist yet - a key is
+an identity, not a file reference. The tool hashes with `shasum` (`sha1sum` on Linux); with neither
+it exits 3 rather than make a keyless `locks/file-` that no release could ever find. A commit
+mutex's `<key>` is that of the worktree's absolute git directory: each worktree has its own index,
+so commits in two worktrees never wait for each other.
 
 Each lock directory holds a `meta` file recording its owner and a **heartbeat** - the real system
 clock in epoch seconds, used only for staleness math. (This is the one place a real timestamp is
@@ -88,47 +90,21 @@ written; the `no fabricated timestamps` rule bans inventing plausible times in t
 recording the actual clock for a TTL.)
 
 ```bash
-# Acquire the file-edit lock on a path (run from the ledger root).
-if mkdir ".cursor/ledger/locks/file-$key" 2>/dev/null; then
-  printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' \
-    "src/auth/session.ts" "refactor-auth-module-7f3k" "$(date +%s)" \
-    > ".cursor/ledger/locks/file-$key/meta"
-  # lock held: record it in claims.md (under the registry lock) and edit the file
-else
-  cat ".cursor/ledger/locks/file-$key/meta"   # held by someone else - read owner + heartbeat
-  exit 1                                      # STOP: never fall through to the edit
-fi
-```
-
-The held branch ends in `exit 1` (or `return 1` inside a function). A branch that only prints the
-owner and carries on edits a file another prompt holds - the one outcome the lock exists to stop.
-
-```bash
-# Refresh the heartbeat of EVERY lock your prompt holds (at every task step / before each edit).
-# Rewrites only the heartbeat line, keeps every other field, and adds the line if it is missing.
-# $1 is your prompt id. Run from the ledger root.
-refresh_heartbeats() {
-  prompt="$1"; now="$(date +%s)"
-  for meta in .cursor/ledger/locks/*/meta; do
-    [ -f "$meta" ] || continue
-    grep -qx "prompt: $prompt" "$meta" || continue
-    if grep -q '^heartbeat:' "$meta"; then
-      sed "s/^heartbeat:.*/heartbeat: $now/" "$meta" > "$meta.tmp" && mv "$meta.tmp" "$meta"
-    else
-      printf 'heartbeat: %s\n' "$now" >> "$meta"
-    fi
-  done
-}
-```
-
-Refresh every lock, not just the one being edited: a lock you hold but are not touching right now
-ages like any other, and a peer judging liveness reads all of them.
-
-```bash
-# Release the lock once its path has LANDED (committed, or the edit deliberately discarded); the
-# tool refuses while the path still differs from HEAD.
+# Take the file-edit lock. Held by another prompt: exit 1 and the holder - STOP, never edit.
+./tools/ledger-claims.sh --take src/auth/session.ts --prompt <prompt-id> || exit 1
+# Refresh the heartbeat of EVERY lock your prompt holds (at every task step, before each edit).
+./tools/ledger-claims.sh --beat <prompt-id>
+# Release once the path has LANDED (committed, or the edit deliberately discarded); the tool
+# refuses while the path still differs from HEAD.
 ./tools/ledger-claims.sh --release src/auth/session.ts --prompt <prompt-id>
 ```
+
+Bind `--take` with `||` or `if`. A take whose refusal is ignored edits a file another prompt holds -
+the one outcome the lock exists to stop. `--beat` refreshes every lock of the prompt, not just the
+one being edited: a lock you hold but are not touching ages like any other, and a peer judging
+liveness reads all of them. It never revives a lock already past its TTL, which a peer may have
+reclaimed: it names that lock and exits 1, and you re-take it or release it. `--check` lists stale
+and malformed locks (no `meta`, no heartbeat) without deleting any.
 
 **Staleness and reclaim.** An expired heartbeat is **evidence** that a session died, not proof of
 it. Before reclaiming, establish that the **owner** is gone - not merely that one of its locks went
@@ -145,7 +121,7 @@ quiet:
    acquisition, so locks taken in one batch share one value and expire together. Running `--beat`
    at every task step is what makes step 2 a comparison of observations rather than of one value
    copied twice.
-5. Only then `rm -rf` the stale lock and re-acquire.
+5. Only then `rm -rf` the stale lock directory `--check` named, and re-take it with `--take`.
 
 **`prompts.md`'s `updated:` is not a liveness check.** It is prose with no instant to compare
 against; step 4 is the check.
@@ -176,8 +152,9 @@ The file-edit lock is what guarantees two prompts never touch the same file at o
    [`13-api-and-contracts.mdc`](13-api-and-contracts.mdc)), treat it as a §1 coordination: **ask the
    user** how to sequence the two before you start, rather than racing file by file.
 2. **Before editing a path**, acquire its file-edit lock (above):
-   - **Acquired** - write the `meta`, then under the **registry lock** re-derive `claims.md` with
-     `./tools/ledger-claims.sh --write` and add the path to your ledger's `## Files in progress`,
+   - **Acquired** - re-derive `claims.md` with `./tools/ledger-claims.sh --write`, which
+     takes the registry lock itself, so never hold that lock around it (`--take <path> --prompt
+     <id> --write` does both in one call); add the path to your ledger's `## Files in progress`,
      then edit.
    - **Held by another active prompt** - do **not** edit it. Do the parts of your work that do not
      need that file first; if you cannot progress, **ask the user** (whose prompt holds it and how to
@@ -191,49 +168,30 @@ The file-edit lock is what guarantees two prompts never touch the same file at o
    commit by pathspec (rule 02):
 
    ```bash
-   if acquire_mutex commit refactor-auth-module-7f3k; then
+   if ./tools/ledger-claims.sh --take-commit refactor-auth-module-7f3k; then
      git add -- src/auth/session.ts src/auth/session_test.ts   # NEVER `git add -A`, `git add .`, or `git commit -a`
      git commit -m "<conventional message>" -- src/auth/session.ts src/auth/session_test.ts
-     rm -rf ".cursor/ledger/locks/commit"   # release on HOLDING the mutex, whatever the commit did
+     ./tools/ledger-claims.sh --release-commit refactor-auth-module-7f3k   # whatever the commit did
    else
      echo "commit lock still held by a live peer - not committing" >&2; exit 1
    fi
    ```
 
-   `acquire_mutex` is the bounded helper below. **Bind it with `if` or `||`, never as a bare
-   statement above the commit**: a bare acquire whose failure is ignored commits without the lock
-   and then deletes a lock that by then belongs to someone else.
-
-   ```bash
-   # Acquire a short mutex ("registry" or "commit"). $1 the name, $2 your prompt id.
-   # Returns 0 when held, 1 when a live peer still holds it after MUTEX_TRIES attempts.
-   acquire_mutex() {
-     name="$1"; prompt="$2"; dir=".cursor/ledger/locks/$name"; i=0; tries="${MUTEX_TRIES:-30}"
-     while [ "$i" -lt "$tries" ]; do
-       if mkdir "$dir" 2>/dev/null; then
-         printf 'lock: %s\nprompt: %s\nheartbeat: %s\n' "$name" "$prompt" "$(date +%s)" > "$dir/meta"
-         return 0
-       fi
-       hb="$(awk '/^heartbeat:/{print $2}' "$dir/meta" 2>/dev/null)"
-       # no meta (mid-acquire) or no heartbeat (malformed): age unknown, so never stale - wait
-       if [ -n "$hb" ] && [ "$(( $(date +%s) - hb ))" -gt 300 ]; then
-         rm -rf "$dir"; continue          # past MUTEX_TTL on a heartbeat that could be read
-       fi
-       sleep 1; i=$((i + 1))
-     done
-     return 1
-   }
-   ```
-
-   Only an expired, readable heartbeat is stale. A directory with no `meta` is an acquire caught
-   mid-way; a `meta` with no heartbeat is malformed and only its owner repairs it. Waiting on a dead
-   lock costs a session; deleting a live one costs the work behind it.
+   `--take-commit` takes the mutex of the worktree it runs in (`--for <worktree>` names another).
+   It waits up to `LEDGER_MUTEX_TRIES` seconds, reclaims only a readable heartbeat past `MUTEX_TTL`,
+   and exits 3 while a live peer still holds it; your own re-take refreshes it. **Bind it with `if`
+   or `||`, never as a bare statement above the commit**: a bare take whose failure is ignored
+   commits without the lock. `--release-commit` removes it only for its holder and says "not held",
+   exit 1, otherwise. A directory with no `meta` is an acquire caught mid-way, and a `meta` with no
+   heartbeat is malformed and only its owner repairs it (`--beat` adds the line): neither is ever
+   stale. Waiting on a dead lock costs a session; deleting a live one costs the work behind it.
 
    Path-scoped staging keeps another prompt's uncommitted edits out of your commit; the commit lock
-   serializes the one shared git index so two commits never interleave. Then release each file lock
+   serializes the commits into one git index so two never interleave. Then release each file lock
    with `./tools/ledger-claims.sh --release <path> --prompt <prompt-id>` - per path, so a path the
    commit did not carry keeps its lock - remove the released paths from your `## Files in progress`,
-   and, under the registry lock, re-derive `claims.md` with `./tools/ledger-claims.sh --write`. A path is never left `staged` after its commit.
+   and re-derive `claims.md` with `./tools/ledger-claims.sh --write` (it takes the registry lock
+   itself). A path is never left `staged` after its commit.
 5. **On `error` or `blocked` with uncommitted edits**, **keep the lock** and keep refreshing its
    heartbeat while the session lives - the file is still yours, half-edited - and record it so a
    resume can continue. Release it only once the work is committed or deliberately discarded.
@@ -274,7 +232,7 @@ With the locks above and the assumption that **only agents honoring this protoco
 `.cursor/ledger/`, the guarantees are:
 
 1. **No two prompts edit or commit the same file at once - guaranteed.** The atomic `mkdir`
-   file-edit lock closes the check-then-act race; the commit lock serializes the shared git index;
+   file-edit lock closes the check-then-act race; the commit lock serializes each git index;
    path-scoped staging (`git add -- <paths>`, never `-A`/`-a`) keeps each commit to its owner's
    files. Registry edits are serialized by the registry lock, so `prompts.md` and `claims.md` cannot
    lost-update.
