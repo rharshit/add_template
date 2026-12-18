@@ -41,7 +41,7 @@ The entry format, for reference:
 **Severity:** critical | high | medium | low
 **Status:** confirmed | confirmed-with-adjustment, plus reachability (latent, not-yet-reachable)
 **State:** open | fixed - the first word is the only machine-read lifecycle
-**Products:** `<<FILL: PRODUCT_A>>`, `<<FILL: PRODUCT_B>>`
+**Products:** `<product>`, `<product>`
 
 **What it is.** A precise, self-contained description of the defect or risk. A reader who has
 never seen the code should understand the failure mode.
