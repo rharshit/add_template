@@ -9,6 +9,7 @@
 #   format     the project's format CHECK (never a rewrite)       } commands from tools/gate.conf,
 #   lint       the project's linter                                } named in CODE_STYLE.md
 #   types      the project's type checker                         }
+#   multiarch  the build target check (rule 26), for example ./tools/multiarch-check.sh
 #   tests      the task's targeted tests                 (--tests or --full)
 #   self-tests every tracked *.test.sh under tools/ and .githooks/   (--tests or --full)
 #   guard-pack the enumerating guard tests              (--full)
@@ -178,6 +179,7 @@ if [ "$shell_fail" -eq 1 ]; then bad "shell ($shell_count)"; else ok "shell ($sh
 run_step format
 run_step lint
 run_step types
+run_step multiarch
 
 if [ "$LEVEL" = tests ] || [ "$LEVEL" = full ]; then
   run_step tests
