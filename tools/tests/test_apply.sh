@@ -469,6 +469,32 @@ contains "$(bash "$APPLY" --help 2>&1)" "product <path>" \
   && pass "product: usage names the mode" || fail "product: usage names the mode"
 rm -rf "$root"
 
+# --- Case 23: index rows that link an unchosen profile's rule are dropped, the rest kept --------
+for v in single-repo superproject; do
+  root="$(setup_project "$v")"
+  init_git "$root"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with interface 2>&1)"
+  for f in CLAUDE.md AGENTS.md; do
+    if grep -q '](\.cursor/rules/35-ai-and-llm-features\.mdc' "$root/$f" \
+      || grep -q '](\.cursor/rules/09-multi-session-work\.mdc' "$root/$f"; then
+      fail "$v $f: rows of unchosen profiles dropped"
+    else pass "$v $f: rows of unchosen profiles dropped"; fi
+    grep -q '](\.cursor/rules/20-ui-design\.mdc)' "$root/$f" \
+      && pass "$v $f: a chosen profile's row kept" || fail "$v $f: a chosen profile's row kept"
+    grep -q '](\.cursor/rules/23-time-and-timezones\.mdc)' "$root/$f" \
+      && pass "$v $f: a core row kept" || fail "$v $f: a core row kept"
+    want="$(grep -v -e '35-ai-and-llm' -e '09-multi-session' -e '08-roles' -e '24-service' \
+      -e '25-behaviour' -e '26-multi-arch' -e '31-operations' -e '33-multi-tenancy' \
+      -e '34-offline' "$root/template/$v/$f")"
+    [ "$want" = "$(cat "$root/$f")" ] && pass "$v $f: only those rows change" \
+      || fail "$v $f: only those rows change"
+  done
+  OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
+  contains "$OUT" "0 changed, 0 missing" \
+    && pass "$v: a dropped row is not drift" || fail "$v: a dropped row is not drift ($OUT)"
+  rm -rf "$root"
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (test_apply.sh)"
