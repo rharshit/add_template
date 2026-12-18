@@ -11,6 +11,9 @@ on:
     branches: [<<FILL: DEFAULT_BRANCH>>]
   pull_request:
     branches: [<<FILL: DEFAULT_BRANCH>>]
+  # Weekly, for the guard-faults job below; uncomment the two together.
+  # schedule:
+  #   - cron: "17 4 * * 1"   # Mondays 04:17 UTC
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -63,3 +66,19 @@ jobs:
 
       - name: Root register summary matches its entries
         run: ./tools/issue-register.sh --check issues.md
+
+  # Fault injection on the guards, weekly (uncomment with the schedule trigger above). A guard is
+  # proven only by the fault it stops: this plants each one - an attribution line on a merge, a
+  # revert or a fixup, a checker given nothing to read, a gate step whose tool is missing, an
+  # oversized or non-executable staged file - in scratch repositories built from this project's own
+  # hooks and tools, and fails when a guard lets one through.
+  # guard-faults:
+  #   name: Guard fault injection
+  #   if: github.event_name == 'schedule'
+  #   runs-on: ubuntu-latest
+  #   timeout-minutes: 10
+  #   steps:
+  #     - name: Check out
+  #       uses: actions/checkout@<<FILL: COMMIT_SHA>>
+  #     - name: Plant each guarded fault and expect its guard to refuse it
+  #       run: bash tools/guard-faults.test.sh
