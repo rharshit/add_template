@@ -182,6 +182,13 @@ for variant in single-repo superproject; do
     'git diff --quiet HEAD' 'git clean -x' 'scratch worktree' 'in one write' 'session: <id>'; do
     if grep -qF "$token" "$rule"; then pass "$variant: rule 09 says '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
+  # The coordinator may remove a stopped session's worktree once it holds no unlanded work.
+  for token in 'stopped session' 'coordinator' 'no unlanded work' 'merge-base --is-ancestor' \
+    'its tree is clean'; do
+    if grep -qF -- "$token" "$rule"; then
+      pass "$variant: rule 09 says '$token'"
+    else fail "$variant: rule 09 missing '$token'"; fi
+  done
   # The light core keeps path-scoped commits and leaves the lock protocol to 09.
   grep -qF 'git commit -- ' "$core" && pass "$variant: core 02 documents pathspec commits" || fail "$variant: core 02 documents pathspec commits"
   if grep -qE 'acquire_mutex|FILE_LOCK_TTL|locks/file-' "$core"; then
