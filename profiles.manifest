@@ -39,6 +39,8 @@ spec           docs/agents/packs/spec.md
 
 multi-session  .cursor/rules/08-roles-and-orchestration.mdc
 multi-session  .cursor/rules/09-multi-session-work.mdc
+multi-session  docs/agents/integrator.md
+multi-session  .claude/agents/integrator.md
 multi-session  tools/ledger-claims.sh
 multi-session  tools/ledger-claims.test.sh
 multi-session  tools/seat-worktree.sh
