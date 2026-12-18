@@ -398,10 +398,8 @@ conf 'migrations-dir: db/migrations\ndefault-branch: no-such-branch\n'
 printf 'create table b (id bigint);\n' >"$R/db/migrations/002.sql"
 G add db/migrations/002.sql
 mig refused "migrations: a default branch that does not exist falls back to HEAD"
-case "$OUT" in
-  *no-such-branch*HEAD*) pass "migrations: the fallback to HEAD is said, naming the missing branch" ;;
-  *) fail "migrations: the fallback to HEAD is said, naming the missing branch ($OUT)" ;;
-esac
+l="migrations: the fallback to HEAD is said, naming the missing branch"
+case "$OUT" in *no-such-branch*HEAD*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
 G checkout -q main
 G branch -q -D feature
 G rm -q -r db tools/gate.conf
@@ -421,7 +419,8 @@ VERDICT_FILE="$(git -C "$R" rev-parse --absolute-git-dir)/template-red-step"
 demo_test() {
   {
     printf '#!/usr/bin/env bash\n'
-    printf 'printf "%%s|%%s|%%s\\n" "$PWD" "${GIT_DIR-}" "${GIT_INDEX_FILE-}" >>"%s/demo.log"\n' "$W"
+    printf 'printf "%%s|%%s|%%s\\n" "$PWD" "${GIT_DIR-}" "${GIT_INDEX_FILE-}" '
+    printf '>>"%s/demo.log"\n' "$W"
     printf 'echo DEMO-%s\nexit %s\n' "$1" "$1"
   } >"$R/.githooks/demo.test.sh"
   chmod +x "$R/.githooks/demo.test.sh"
@@ -440,7 +439,8 @@ case "$RC:$OUT" in
 esac
 l="the hook's test ran from an export of the index, not the working tree"
 case "$(cat "$W/demo.log")" in "$R|"* | '') fail "$l ($(cat "$W/demo.log"))" ;; *) pass "$l" ;; esac
-[ -f "$VERDICT_FILE" ] && fail "a refused run records no red verdict" || pass "a refused run records no red verdict"
+l="a refused run records no red verdict"
+[ -f "$VERDICT_FILE" ] && fail "$l" || pass "$l"
 G reset -q
 G rm -q --cached .githooks/demo >/dev/null 2>&1
 rm -f "$R/.githooks/demo"
@@ -480,8 +480,12 @@ rm -f "$R/other.txt"
 # A real commit through both hooks.
 : >"$W/demo.log"
 HEAD0="$(G rev-parse HEAD)"
-OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "feat: add the demo" 2>&1 </dev/null)"
-RC=$?
+# hooked_commit <subject>: git commit through both hooks; sets OUT and RC.
+hooked_commit() {
+  OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "$1" 2>&1 </dev/null)"
+  RC=$?
+}
+hooked_commit "feat: add the demo"
 l="git commit: the red step under a feat subject is refused by commit-msg"
 if [ "$RC" -ne 0 ] && [ "$(G rev-parse HEAD)" = "$HEAD0" ]; then
   case "$OUT" in *"red step"*) pass "$l" ;; *) fail "$l, naming the red step ($OUT)" ;; esac
@@ -490,21 +494,136 @@ else
 fi
 l="git commit: the hook's test ran without git's hook variables"
 case "$(cat "$W/demo.log")" in *"||") pass "$l" ;; *) fail "$l ($(cat "$W/demo.log"))" ;; esac
-OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "test: the demo fails first" 2>&1 </dev/null)"
-RC=$?
+hooked_commit "test: the demo fails first"
 l="git commit: the red step under a test subject is committed"
-if [ "$RC" -eq 0 ] && [ "$(G rev-parse HEAD)" != "$HEAD0" ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
-[ -f "$VERDICT_FILE" ] && fail "git commit: commit-msg consumed the verdict" \
-  || pass "git commit: commit-msg consumed the verdict"
+if [ "$RC" -eq 0 ] && [ "$(G rev-parse HEAD)" != "$HEAD0" ]; then pass "$l"; else fail "$l $OUT"; fi
+l="git commit: commit-msg consumed the verdict"
+[ -f "$VERDICT_FILE" ] && fail "$l" || pass "$l"
 
 demo_test 0
 G add .githooks/demo.test.sh
-OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "fix: the demo passes" 2>&1 </dev/null)"
-RC=$?
+hooked_commit "fix: the demo passes"
 l="git commit: a passing hook test is committed under any type"
 if [ "$RC" -eq 0 ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
 G rm -q .githooks/demo.test.sh .githooks/commit-msg
 G commit -q -m "chore: drop the demo"
+
+# File locks of other sessions (multi-session, NM-3): with tools/ledger-claims.sh and a ledger at
+# the workspace root, a staged path whose file lock another prompt holds is refused when
+# LEDGER_PROMPT names this session's prompt; with LEDGER_PROMPT unset, the hook warns and lists the
+# locked staged paths. The lock key is ledger-claims.sh's own: the first 16 hex characters of the
+# SHA-1 of the workspace-relative path, a product's linked worktree folded onto the product. The
+# real ledger-claims.sh takes the locks when it ships beside this hook; otherwise the test makes
+# the lock directories itself and the hook only needs the file to exist.
+if [ -f "$HERE/../tools/workspace-root.sh" ]; then
+  REAL_CLAIMS=0
+  [ -f "$HERE/../tools/ledger-claims.sh" ] && REAL_CLAIMS=1
+  # lock_repo <repo>: give the repository the hook, workspace-root.sh and ledger-claims.sh.
+  lock_repo() {
+    mkdir -p "$1/tools" "$1/.githooks"
+    cp "$HERE/pre-commit" "$1/.githooks/pre-commit"
+    cp "$HERE/../tools/workspace-root.sh" "$1/tools/"
+    if [ "$REAL_CLAIMS" -eq 1 ]; then
+      cp "$HERE/../tools/ledger-claims.sh" "$1/tools/"
+    else
+      printf '#!/usr/bin/env bash\nexit 2\n' >"$1/tools/ledger-claims.sh"
+    fi
+    git -C "$1" add .githooks/pre-commit tools
+    git -C "$1" -c core.hooksPath=/dev/null commit -q -m "chore: the lock tools"
+  }
+  # take <workspace-relative path> <prompt>: lock the path in $R's ledger for the prompt.
+  take() {
+    mkdir -p "$R/.cursor/ledger/locks"
+    if [ "$REAL_CLAIMS" -eq 1 ]; then
+      bash "$HERE/../tools/ledger-claims.sh" --root "$R" --take "$1" --prompt "$2" >/dev/null 2>&1
+    else
+      if command -v shasum >/dev/null 2>&1; then k="$(printf '%s' "$1" | shasum)"; else
+        k="$(printf '%s' "$1" | sha1sum)"
+      fi
+      k="$(cut -c1-16 <<<"$k")"
+      mkdir -p "$R/.cursor/ledger/locks/file-$k"
+      printf 'path: %s\nprompt: %s\nstate: editing\nheartbeat: %s\n' "$1" "$2" "$(date +%s)" \
+        >"$R/.cursor/ledger/locks/file-$k/meta"
+    fi
+  }
+  # lockrun <expect ok|refused> <label> <repo> [LEDGER_PROMPT]: run the repo's hook; sets OUT.
+  lockrun() {
+    if [ $# -ge 4 ]; then
+      OUT="$(cd "$3" && LEDGER_PROMPT="$4" bash .githooks/pre-commit 2>&1 </dev/null)"
+    else
+      OUT="$(cd "$3" && env -u LEDGER_PROMPT bash .githooks/pre-commit 2>&1 </dev/null)"
+    fi
+    RC=$?
+    if { [ "$1" = ok ] && [ "$RC" -eq 0 ]; } || { [ "$1" = refused ] && [ "$RC" -ne 0 ]; }; then
+      pass "$2"
+    else
+      fail "$2 (rc=$RC out=$OUT)"
+    fi
+  }
+  lock_repo "$R"
+  take x.txt other
+  take sub/z.txt other
+  take mine.txt me
+  printf 'x\n' >"$R/x.txt"
+  G add x.txt
+  lockrun refused "locks: a staged path locked by another prompt is refused" "$R" me
+  case "$OUT" in
+    *x.txt*other*) pass "locks: the refusal names the path and the holding prompt" ;;
+    *) fail "locks: the refusal names the path and the holding prompt ($OUT)" ;;
+  esac
+  lockrun ok "locks: a path locked by this session's own prompt is accepted" "$R" other
+  lockrun ok "locks: LEDGER_PROMPT unset, a locked path is accepted" "$R"
+  l="locks: LEDGER_PROMPT unset, the warning lists the locked path"
+  case "$OUT" in *LEDGER_PROMPT*x.txt*other*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  G reset -q
+  mkdir -p "$R/sub"
+  printf 'z\n' >"$R/sub/z.txt"
+  printf 'm\n' >"$R/mine.txt"
+  G add sub/z.txt mine.txt
+  lockrun refused "locks: a nested path is keyed by its full path" "$R" me
+  l="locks: this prompt's own lock is not reported"
+  case "$OUT" in *mine.txt*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  G reset -q
+  printf 'y\n' >"$R/y.txt"
+  G add y.txt
+  lockrun ok "locks: an unlocked path is accepted" "$R" me
+  l="locks: an unlocked path draws no warning"
+  case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  G reset -q
+  rm -rf "$R/.cursor/ledger" "$R/x.txt" "$R/y.txt" "$R/mine.txt" "$R/sub"
+
+  # A product of a superproject, and a linked worktree of that product, key a path on the
+  # product's own checkout, as ledger-claims.sh folds it.
+  WSR="$W/ws"
+  PRD="$W/prd-origin"
+  git init -q -b main "$PRD"
+  printf 'a\n' >"$PRD/a.txt"
+  git -C "$PRD" add a.txt
+  git -C "$PRD" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
+  git init -q -b main "$WSR"
+  git -C "$WSR" -c protocol.file.allow=always submodule add -q "$PRD" prod >/dev/null 2>&1
+  git -C "$WSR" -c core.hooksPath=/dev/null commit -q -m "chore: add prod"
+  lock_repo "$WSR/prod"
+  git -C "$WSR/prod" worktree add -q -b seat "$WSR/prod-seat" >/dev/null 2>&1
+  R_SAVED="$R"
+  R="$WSR"
+  take prod/a.txt other
+  R="$R_SAVED"
+  printf 'a2\n' >"$WSR/prod/a.txt"
+  git -C "$WSR/prod" add a.txt
+  lockrun refused "locks: in a product, the path is keyed under the product's folder" "$WSR/prod" me
+  git -C "$WSR/prod" reset -q
+  printf 'a3\n' >"$WSR/prod-seat/a.txt"
+  git -C "$WSR/prod-seat" add a.txt
+  lockrun refused "locks: in a product's linked worktree, the path folds onto the product" \
+    "$WSR/prod-seat" me
+  git -C "$WSR/prod-seat" reset -q
+  rm -rf "$WSR/.cursor/ledger"
+  lockrun ok "locks: no ledger at the workspace root, no lock check" "$WSR/prod" me
+  G rm -q -r tools
+  G rm -q --cached .githooks/pre-commit
+  G commit -q -m "chore: drop the lock tools"
+fi
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then

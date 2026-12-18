@@ -573,6 +573,8 @@ fixture .githooks/pre-commit.test.sh -> tools/check-bridge-drift.sh
 fixture .githooks/pre-commit.test.sh -> tools/check-gitlinks.sh
 fixture product-template/.githooks/pre-commit.test.sh -> tools/check-bridge-drift.sh
 fixture product-template/.githooks/pre-commit.test.sh -> tools/check-gitlinks.sh
+fixture .githooks/pre-commit.test.sh -> tools/ledger-claims.sh
+fixture product-template/.githooks/pre-commit.test.sh -> tools/ledger-claims.sh
 guarded .githooks/pre-commit -> tools/check-gate.sh
 guarded product-template/.githooks/pre-commit -> tools/check-gate.sh
 guarded product-template/.githooks/pre-commit -> tools/gen-agents.sh
