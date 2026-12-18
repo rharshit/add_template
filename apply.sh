@@ -10,8 +10,9 @@
 # files (the core, plus any opt-in profiles named with --with) into that project, makes sure the
 # project ignores this template folder, writes .template-version, installs the git hooks,
 # best-effort installs the external plugin(s), then STAGES exactly the applied files by path and
-# prints the commit command - it never commits for you. In the copied CLAUDE.md and AGENTS.md it
-# drops the table rows that link a file of a profile not chosen, so no index row links nothing.
+# prints the commit command - it never commits for you. In the copied CLAUDE.md, AGENTS.md and
+# rule 00 it drops the index table rows that link a file of a profile not chosen, so no index row
+# links nothing.
 #
 # Portable bash (macOS bash 3.2 and typical Linux). No dependencies beyond git and coreutils.
 #
@@ -194,16 +195,23 @@ FILES="$(while IFS= read -r rel; do
 done <<<"$ALL_FILES")"
 LEFT_OUT="$(comm -23 <(printf '%s\n' "$ALL_FILES") <(printf '%s\n' "$FILES") | sed '/^$/d')"
 
-# The agent index files list every rule in a table. A row that links a file of a profile not
-# chosen would be a dead link, so it is dropped (not marked: a marked row still links nothing).
-# Only whole table rows go; prose that names such a rule stays as written.
+# The agent index files and rule 00's index list every rule in a table. A row that links a file
+# of a profile not chosen would be a dead link, so it is dropped (not marked: a marked row still
+# links nothing). Only whole table rows go; prose that names such a rule stays as written.
 filtered() { # <rel>: true when apply.sh rewrites <rel> rather than copying it byte for byte
   [ -n "$LEFT_OUT" ] || return 1
-  case "$1" in CLAUDE.md | AGENTS.md) return 0 ;; *) return 1 ;; esac
+  case "$1" in
+    CLAUDE.md | AGENTS.md | .cursor/rules/00-master-guidelines.mdc) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
+  local d
+  d="$(dirname "$2")/"
+  [ "$d" = ./ ] && d=""
   if filtered "$2"; then
-    LEFT_OUT="$LEFT_OUT" awk '
+    # A link is relative to the file, so a left-out path is matched with the file's folder cut.
+    LEFT_OUT="$(sed -n "s|^$d||p" <<<"$LEFT_OUT")" awk '
       BEGIN { n = split(ENVIRON["LEFT_OUT"], gone, "\n") }
       /^\|/ {
         for (i = 1; i <= n; i++) {
@@ -372,7 +380,7 @@ if [ "$DRY" -eq 1 ]; then
   printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
   printf 'install the git hooks, and stage the files above by path. Nothing was changed.\n'
   if filtered CLAUDE.md; then
-    printf 'CLAUDE.md and AGENTS.md would lose the table rows that link a file left out.\n'
+    printf 'CLAUDE.md, AGENTS.md and rule 00 would lose the index rows that link a file left out.\n'
   fi
   if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
     printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$TARGET"

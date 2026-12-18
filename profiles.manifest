@@ -46,6 +46,7 @@ multi-session  tools/seat-worktree.test.sh
 multi-session  tools/slot.sh
 multi-session  tools/slot.test.sh
 multi-session  tools/slot.conf
+multi-session  tools/usage.conf
 multi-session  tools/resource-lock.sh
 multi-session  tools/resource-lock.test.sh
 multi-session  tools/allocate-name.sh
