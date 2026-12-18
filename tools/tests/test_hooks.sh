@@ -190,8 +190,9 @@ for c in $COPIES; do
   if [ -f "$r/tools/issue-register.sh" ]; then
     pfx=R
     [ "$c" = superproject ] && pfx=X
-    # Fill the shipped placeholder prefix, so the case fails for drift, not for the placeholder.
-    sed "s/^\(ID prefix for this [^:]*: \`\)<[^>]*>-NN\`/\1$pfx-NN\`/" \
+    # Fill the shipped placeholder prefix (`<R>-NN` or `<<FILL: PREFIX>>-NN`), so the case fails
+    # for drift, not for the placeholder.
+    sed "s/^\(ID prefix for this [^:]*: \`\)<\{1,2\}[^<>]*>\{1,2\}-NN\`/\1$pfx-NN\`/" \
       "$TEMPLATE_ROOT/$c/issues.md" >"$r/issues.md"
     printf '\n## %s-01 - stray entry\n\n**Severity:** low\n**State:** open\n' "$pfx" >>"$r/issues.md"
     git -C "$r" add issues.md
