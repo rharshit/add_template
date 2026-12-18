@@ -591,12 +591,35 @@ ref_gaps() {
   done
 }
 
+# The census on a planted tree: a link from a rule two folders down resolves from the rule's own
+# folder, so `../../tools/<x>` is live when tools/<x> exists and dead when it does not; a
+# `../tools/<x>` command a product runs from its own root resolves one level above that root.
+root="$(mktemp -d "${TMPDIR:-/tmp}/apply-refs-self.XXXXXX")"
+init_git "$root"
+mkdir -p "$root/.cursor/rules" "$root/tools" "$root/product-template"
+printf 'x\n' >"$root/tools/README.md"
+printf 'x\n' >"$root/tools/here.sh"
+printf 'The [index](../../tools/README.md) and [gone](../../tools/gone.md).\n' \
+  >"$root/.cursor/rules/01-x.mdc"
+printf 'Run `../tools/here.sh` and `../tools/absent.sh` from the product.\n' \
+  >"$root/product-template/SETUP.md"
+tgit "$root" add -A
+got="$(ref_gaps "$root")"
+want="$(printf '%s\n' ".cursor/rules/01-x.mdc -> ../../tools/gone.md" \
+  "product-template/SETUP.md -> ../tools/absent.sh")"
+[ "$got" = "$want" ] && pass "refs: a ../ reference resolves from its file's own folder" \
+  || fail "refs: a ../ reference resolves from its file's own folder (got: $got)"
+rm -rf "$root"
+
 # Known dead references, one per line: <kind> <file> -> <reference>. An entry no apply below
 # produces fails as stale, so the list can only shrink. Kinds:
 #   fixture  a test names a file it writes in its own scratch tree; not a reference to ship
 #   guarded  the script tests that the file (or its profile) is present before it uses it
 #   gap      a real dead reference in a shipped doc or rule. The owner of that file fixes the
 #            text and deletes the line here; the check itself is never loosened to hide one.
+# Several gaps name a file that ships only with the multi-session profile (rule 11's slot.sh,
+# slot.conf and usage.conf; a product's ../tools/seat-worktree.sh): a core-only apply leaves the
+# file out while the text that names it stays, saying which profile carries it.
 KNOWN_DEAD_REFS="$(
   cat <<'EOF'
 fixture tools/gate.test.sh -> tools/broken.sh
@@ -657,7 +680,8 @@ gap .cursor/rules/03-doc-style.mdc -> 21-ui-layout.mdc
 gap .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
 gap .cursor/rules/06-git-and-version-control.mdc -> 09-multi-session-work.mdc
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
-gap .cursor/rules/13-api-and-contracts.mdc -> API.md
+gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
+gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/usage.conf
 gap .cursor/rules/16-delivery-and-ci.mdc -> tools/allocate-name.sh
 gap .cursor/rules/30-inclusive-wording.mdc -> 22-ui-accessibility-and-i18n.mdc
 gap CODE_STYLE.md -> .cursor/rules/20-ui-design.mdc
@@ -670,11 +694,7 @@ gap SETUP.md -> ./tools/seat-worktree.sh
 gap SETUP.md -> .cursor/rules/09-multi-session-work.mdc
 gap docs/decisions.md -> tools/allocate-name.sh
 gap docs/docs.md -> spec/README.md
-gap product-template/CODE_STYLE.md -> .cursor/rules/04-tdd-and-testing.mdc
-gap product-template/SECURITY.md -> .cursor/rules/14-security-and-secrets.mdc
-gap product-template/SETUP.md -> ./tools/seat-worktree.sh
-gap product-template/SETUP.md -> ./tools/tool-check.sh
-gap product-template/SETUP.md -> .cursor/rules/09-multi-session-work.mdc
+gap product-template/SETUP.md -> ../tools/seat-worktree.sh
 EOF
 )"
 ALL_PROFILES=interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai
