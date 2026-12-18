@@ -36,6 +36,11 @@ fail() { printf 'commit-msg: %s\n' "$1" >&2; }
 # never `printf | grep -q`: under pipefail an early-exiting grep can lose its match to SIGPIPE.
 SCISSORS='# ------------------------ >8 ------------------------'
 RAW="$(tr -d '\r' <"$MSG_FILE" | awk -v s="$SCISSORS" '$0 == s { exit } { print }')"
+# BELOW: what follows the scissors line. git drops it only when it edits the message (or with
+# --verbose); a message given with -F keeps it in history, so a line there that starts with an
+# attribution trailer is refused too. The diff --verbose appends never starts a line that way.
+BELOW="$(tr -d '\r' <"$MSG_FILE" | awk -v s="$SCISSORS" 'f { print } $0 == s { f = 1 }')"
+BELOW_RE='^(co-authored-by[[:space:]]*:|generated[[:space:]]+with)'
 MSG="$(grep -v '^#' <<<"$RAW")"
 SUBJECT="$(awk 'NF { print; exit }' <<<"$MSG")"
 
@@ -46,7 +51,8 @@ fi
 
 # 1. Attribution, before any exemption.
 ATTRIBUTION=0
-if grep -qiE '^[^[:alnum:]]*co-authored-by[[:space:]]*:' <<<"$RAW"; then
+if grep -qiE '^[^[:alnum:]]*co-authored-by[[:space:]]*:' <<<"$RAW" \
+  || grep -qiE "$BELOW_RE" <<<"$BELOW"; then
   fail "attribution: a Co-Authored-By trailer is not allowed; the commit is authored by its author"
   ATTRIBUTION=1
 fi
