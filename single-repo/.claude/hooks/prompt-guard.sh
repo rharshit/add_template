@@ -123,11 +123,13 @@ EOF
   fi
   lockstep=""
   if [ "$MULTI" -eq 1 ]; then
-    lockstep="  4. BEFORE editing any file, take its ATOMIC lock: \`mkdir .cursor/ledger/locks/file-<key>\` (<key>
-     = 16-hex sha1 of the ledger-root-relative path), or ./tools/ledger-claims.sh --take. If another
-     LIVE prompt holds it, do NOT edit - do independent work first, or ask. Re-derive claims.md with
-     ./tools/ledger-claims.sh --write (never by hand), work in your own worktree, and commit by
-     pathspec under the commit lock; release the file lock once its path has landed (09-multi-session-work.mdc).
+    lockstep="  4. BEFORE editing any file, take its lock with the ONE lock tool, never by hand:
+     ./tools/ledger-claims.sh --take <path> --prompt <id> (makes .cursor/ledger/locks/file-<key>).
+     Exit 1 means another LIVE prompt holds it: do NOT edit - do independent work first, or ask.
+     Refresh with --beat <id> at each task step; re-derive claims.md with --write (never by hand);
+     work in your own worktree; commit by pathspec between --take-commit <id> and
+     --release-commit <id>; release the file lock with --release <path> --prompt <id> once its
+     path has landed (09-multi-session-work.mdc).
 "
   fi
 
@@ -194,12 +196,13 @@ EOF
   if [ "$MULTI" -eq 1 ]; then
     cat <<'EOF'
 
-MULTI-SESSION (09-multi-session-work.mdc is present): work in your own git worktree; BEFORE editing
-any file take its ATOMIC lock - key = 16-hex sha1 of the ledger-root-relative path, then
-`mkdir .cursor/ledger/locks/file-$key` (or ./tools/ledger-claims.sh --take <path> --prompt <id>);
-write its meta with owner + heartbeat; re-derive claims.md with ./tools/ledger-claims.sh --write,
-never by hand; commit under the commit lock; release the file lock once its path has landed. Never
-edit a path another live prompt holds, and never run a tree-scope git command (stash, reset --hard,
+MULTI-SESSION (09-multi-session-work.mdc is present): work in your own git worktree. Every lock
+goes through ONE tool, never a hand mkdir. BEFORE editing any file:
+./tools/ledger-claims.sh --take <path> --prompt <id> (it makes .cursor/ledger/locks/file-<key>);
+exit 1 means another live prompt holds it - do NOT edit. Refresh with --beat <id> at each task
+step; re-derive claims.md with --write, never by hand; commit by pathspec between
+--take-commit <id> and --release-commit <id>; release the file lock with --release <path>
+--prompt <id> once its path has landed. Never run a tree-scope git command (stash, reset --hard,
 checkout/restore/add of the whole tree, clean).
 EOF
   fi
