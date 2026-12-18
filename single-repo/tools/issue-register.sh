@@ -12,9 +12,13 @@
 #
 # Default mode is --check; default path is issues.md in the current directory.
 #
+# Prefix: the register declares it on the line "ID prefix for this <register>: `R-NN`"; a prefix
+# is capitals and digits, starting with a capital. While that line is missing or its prefix is a
+# placeholder (`<<FILL: PREFIX>>-NN`), the tool cannot tell an entry from a heading, so it says
+# "could not check" (exit 2) and --write changes nothing.
+#
 # Entries: a heading "## <ID> - <title>" or "### <ID> - <title>" outside any ``` fenced block,
-# where <ID> is <PREFIX>-<digits>. The prefix is the one declared by the line
-# "ID prefix for this ...: `X-NN`" when X is plain capitals, otherwise any [A-Z]+.
+# where <ID> is <PREFIX>-<digits> with the declared prefix.
 # Each entry's **Severity:** and **State:** first words are read; a word ends at the first
 # character that is not a letter, so `fixed,` and `open;` read as fixed and open.
 #
@@ -26,7 +30,8 @@
 #   row with the same id, blank when new), raises the footer to the highest id (never lowers it),
 #   does NOT reorder entries, then runs the check.
 #
-# Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, missing file).
+# Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, missing file, no prefix
+# declared).
 # The last line printed is VERDICT: verified | finding | could not check.
 
 set -uo pipefail
@@ -60,14 +65,23 @@ if [ ! -f "$FILE" ]; then
   exit 2
 fi
 
+# The declared prefix: capitals and digits, starting with a capital; anything else is unset.
+PFX="$(sed -n 's/^ID prefix for this [^:]*: `\([^`]*\)-NN`.*/\1/p' "$FILE" | head -n 1)"
+if [ -z "$PFX" ]; then
+  echo "issue-register.sh: $FILE declares no ID prefix (a line \"ID prefix for this" \
+    "<register>: \`R-NN\`\")" >&2
+  echo "VERDICT: could not check"
+  exit 2
+fi
+if ! [[ "$PFX" =~ ^[A-Z][A-Z0-9]*$ ]]; then
+  echo "issue-register.sh: $FILE: the ID prefix \"$PFX\" is still a placeholder or not capitals" \
+    "and digits starting with a capital; set it on the \"ID prefix for this\" line" >&2
+  echo "VERDICT: could not check"
+  exit 2
+fi
+
 T="$(mktemp -d "${TMPDIR:-/tmp}/issue-register.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
-
-# The declared prefix, when it is plain capitals; otherwise any capitals.
-PFX="$(sed -n 's/^ID prefix for this .*: `\([^`]*\)-NN`.*/\1/p' "$FILE" | head -n 1)"
-case "$PFX" in
-  '' | *[!A-Z]*) PFX='[A-Z]+' ;;
-esac
 
 # parse: emit tagged records, fence-aware.
 #   E<TAB>id<TAB>title<TAB>severity<TAB>state   one per entry, in file order
