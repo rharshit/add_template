@@ -63,6 +63,7 @@ fresh() {
   for v in single-repo superproject; do
     stub "$v/tools/gate.sh"
     stub "$v/tools/gate.test.sh"
+    printf 'tests: x\n' >"$R/$v/tools/gate.conf"
     stub "$v/tools/ledger-claims.sh"
     stub "$v/tools/ledger-claims.test.sh"
     stub "$v/tools/issue-register.sh"
@@ -143,6 +144,11 @@ touch_and_stage single-repo/tools/gate.sh
 run_hook
 expect_ran "a tool runs the self-test beside it, and not the other variant's" \
   "single-repo/tools/gate.test.sh $SYNC"
+
+fresh
+touch_and_stage single-repo/tools/gate.conf
+run_hook
+expect_ran "a tool's .conf runs the self-test beside it" "single-repo/tools/gate.test.sh $SYNC"
 
 fresh
 touch_and_stage single-repo/.githooks/commit-msg
