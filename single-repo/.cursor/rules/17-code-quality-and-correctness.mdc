@@ -80,8 +80,12 @@ One gate, run identically **in the pre-commit hook, locally, and in CI**, in thi
 steps it could not run. **A gate failure the change caused is fixed in the same task**, never
 recorded in `issues.md` and deferred. **A pre-existing failure that this commit's gate or hook
 reaches is fixed too**, before the commit or in it: the gate that refuses the commit is the gate
-the commit must pass, and `--no-verify` stays banned. Only a pre-existing failure outside what the
-gate checks is recorded in `issues.md`, and said plainly rather than claimed green. Do not hand-run
+the commit must pass, and `--no-verify` stays banned. Two named exceptions remain: a pre-existing
+failure outside what the gate checks is recorded in `issues.md`, and said plainly rather than
+claimed green; and a red the session cannot make green - a correct test failing on a real defect
+whose fix needs a decision - is disabled against an open `issues.md` entry that states the
+condition for removing the disable
+([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc#a-red-the-session-cannot-make-green)). Do not hand-run
 a checker right before a commit whose hook runs it - that is the same check twice.
 
 **Never bypass the gate with `--no-verify`** ([`06-git-and-version-control.mdc`](06-git-and-version-control.mdc));
