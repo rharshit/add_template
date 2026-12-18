@@ -16,8 +16,9 @@
 #   8. No commit on a detached HEAD (outside a rebase or bisect in progress)
 #   9. No staged file above the size ceiling (95 MiB; PRECOMMIT_MAX_BYTES overrides)
 #  10. Run files are executable: tools/*.sh and the git hooks
-#  11. Forward-only migrations: no edit, rename or delete of a committed file under the
-#      `migrations-dir:` named in tools/gate.conf                 (16-delivery-and-ci.mdc)
+#  11. Forward-only migrations: no edit, rename or delete of a file under the `migrations-dir:`
+#      named in tools/gate.conf once it is on the default branch (`default-branch:`, else
+#      origin's HEAD branch, else main); `migrations-exempt:` skips a glob (16-delivery-and-ci.mdc)
 #  12. Shipped checkers, when present: the gate (tools/gate.sh --staged), register summaries
 #      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
 #      paths (tools/check-portable-paths.sh), agent wrappers generated from their briefs
@@ -81,7 +82,7 @@ fi
 # staged deletions.
 STAGED="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)"
 ALL_STAGED="$(git -c core.quotepath=off diff --cached --name-only --no-renames)"
-[ -z "$STAGED" ] && exit 0
+[ -z "$ALL_STAGED" ] && exit 0
 
 # Materialise each staged blob under $B, at its own path, so every check below reads exactly what
 # the commit would record.
@@ -296,17 +297,51 @@ $STAGED
 EOF
 
 # ---- 11. Forward-only migrations ---------------------------------------------------------------
-MIG_DIR=""
-[ -f tools/gate.conf ] && MIG_DIR="$(sed -n 's/^migrations-dir:[[:space:]]*//p' tools/gate.conf | head -1)"
+# A migration on the DEFAULT branch is never edited, renamed or deleted; one added on this branch
+# may still change until it merges, and restoring the default branch's content is accepted. The
+# default branch: `default-branch:` in tools/gate.conf, else origin's HEAD branch, else main (the
+# local branch, else origin's copy); none of those here, HEAD is compared with, and said. A path
+# matching the `migrations-exempt:` glob (where * also matches /) is skipped.
+conf_key() { # conf_key <key>: the value of `<key>: <value>` in tools/gate.conf, or nothing
+  [ -f tools/gate.conf ] || return 0
+  sed -n "s/^$1:[[:space:]]*//p" tools/gate.conf | head -1 | sed 's/[[:space:]]*$//'
+}
+MIG_DIR="$(conf_key migrations-dir)"
+MIG_TOUCHED=""
 if [ -n "$MIG_DIR" ]; then
   MIG_DIR="${MIG_DIR%/}/"
-  changed="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=MDR -- "$MIG_DIR" 2>/dev/null)"
+  MIG_TOUCHED="$(git -c core.quotepath=off diff --cached --name-only --no-renames -- "$MIG_DIR")"
+fi
+if [ -n "$MIG_TOUCHED" ]; then
+  MIG_EXEMPT="$(conf_key migrations-exempt)"
+  DEF="$(conf_key default-branch)"
+  if [ -z "$DEF" ]; then
+    DEF="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"
+    DEF="${DEF#origin/}"
+  fi
+  [ -n "$DEF" ] || DEF=main
+  MIG_BASE=""
+  for ref in "$DEF" "origin/$DEF"; do
+    if git rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
+      MIG_BASE="$ref"
+      break
+    fi
+  done
+  if [ -z "$MIG_BASE" ]; then
+    MIG_BASE=HEAD
+    warn "the default branch '$DEF' does not exist here, so migrations are compared with HEAD"
+  fi
   while IFS= read -r f; do
     [ -z "$f" ] && continue
-    fail "a committed migration is never edited, renamed or deleted - add a new one: $f"
+    # shellcheck disable=SC2254 # migrations-exempt is a glob by design
+    case "$f" in $MIG_EXEMPT) [ -n "$MIG_EXEMPT" ] && continue ;; esac
+    # Not on the default branch yet: still this branch's to change.
+    on_base="$(git rev-parse -q --verify "$MIG_BASE:$f" 2>/dev/null)" || continue
+    [ "$(git rev-parse -q --verify ":$f" 2>/dev/null)" = "$on_base" ] && continue
+    fail "a migration already on $MIG_BASE is never edited, renamed or deleted - add a new one: $f"
     STATUS=1
   done <<EOF
-$changed
+$MIG_TOUCHED
 EOF
 fi
 
