@@ -21,11 +21,24 @@
 #      origin's HEAD branch, else main); `migrations-exempt:` skips a glob (16-delivery-and-ci.mdc)
 #  12. Shipped checkers, when present: the gate (tools/gate.sh --staged), register summaries
 #      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
-#      paths (tools/check-portable-paths.sh), agent wrappers generated from their briefs
-#      (tools/gen-agents.sh --check), and, in a superproject root, each bumped product's gate
-#      (tools/check-gate.sh). A gate exit 1 refuses; exit 3 (incomplete: a step skipped for a
-#      missing tool) refuses with its own message naming the tool to install; exit 2 (could not
-#      run) warns and lets the commit through; any other code (a gate stopped part way) refuses.
+#      paths (tools/check-portable-paths.sh), the agent harness settings when one is staged
+#      (tools/check-hook-timeouts.sh, on an export of the index), agent wrappers generated from
+#      their briefs (tools/gen-agents.sh --check), and, in a superproject root, each bumped
+#      product's gate (tools/check-gate.sh), a staged gitlink against its product's checkout
+#      (tools/check-gitlinks.sh --index), and the products' rule bridges when an agent index file
+#      or a gitlink is staged (tools/check-bridge-drift.sh). A gate exit 1 refuses; exit 3
+#      (incomplete: a step skipped for a missing tool) refuses with its own message naming the
+#      tool to install; exit 2 (could not run) warns and lets the commit through; any other code
+#      (a gate stopped part way) refuses. Every other checker: 0 passes, 2 (could not check)
+#      warns, any other code refuses.
+#  13. A staged .githooks/<name> or <name>.test.sh runs .githooks/<name>.test.sh from an export
+#      of the index. When only tests are staged and only they fail, that is the red step of strict
+#      TDD: accepted, its verdict recorded in <git dir>/template-red-step for commit-msg, which
+#      refuses it unless the subject's type is test                (04-tdd-and-testing.mdc)
+#  14. Multi-session: with tools/ledger-claims.sh and a ledger at the workspace root, a staged
+#      path another prompt holds a file lock on is refused when LEDGER_PROMPT names this
+#      session's prompt, and listed in a warning when LEDGER_PROMPT is unset
+#                                                               (09-multi-session-work.mdc)
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
