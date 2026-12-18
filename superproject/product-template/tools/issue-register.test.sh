@@ -176,6 +176,16 @@ reg "$W/ph.md" 2 "| - | - | - |" "$E"
 run --check "$W/ph.md"
 expect "placeholder with entries" 1
 
+# The empty row is "-" cells; an em-dash row is named as such, and --write repairs it (NM-1).
+MD="$(printf '\342\200\224')"
+reg "$W/emdash.md" 0 "| $MD | $MD | $MD |" ""
+run --check "$W/emdash.md"
+expect "em-dash placeholder row" 1 "em-dash"
+run --write "$W/emdash.md"
+expect "write repairs the em-dash row" 0 "VERDICT: verified"
+contains "$(cat "$W/emdash.md")" '| - | - | - |' && pass "em-dash row rewritten as -" \
+  || fail "em-dash row rewritten as -"
+
 # Duplicate id.
 E="$(
   entry R-01 "one" high open
