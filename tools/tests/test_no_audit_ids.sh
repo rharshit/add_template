@@ -11,6 +11,10 @@
 # hit. A self-check plants an id in a scratch copy and proves the scan sees it, and a clean copy
 # proves it does not cry wolf.
 # Synthetic fixture ids (X-01 in a register fixture) are not matched.
+# The template's own tools, hooks and tests (apply.sh, .githooks/, tools/ at the template root) are
+# not shipped but are read by whoever maintains the template, so they state reasons in words too.
+# Their Markdown files (a README, a plan) record history and are not scanned, nor is this file,
+# which spells the forms it looks for.
 #
 # Run:  bash tools/tests/test_no_audit_ids.sh   (exits 0 on pass, 1 on fail)
 
@@ -43,6 +47,15 @@ scan() {
   done
 }
 
+# scan_root <root>: print file:line for each hit in the template's own files under <root>: every
+# text file outside the variants and .git, except Markdown, docs/plans/ and this file.
+scan_root() {
+  local root="$1"
+  grep -rIEn --exclude-dir=.git --exclude-dir=single-repo --exclude-dir=superproject \
+    --exclude='*.md' --exclude=test_no_audit_ids.sh -e "$PATTERN" "$root" \
+    | sed "s|^$root/||" | grep -v '^docs/plans/' | cut -d: -f1,2
+}
+
 echo "test_no_audit_ids.sh"
 
 # Self-check first: the scan must see a planted id, one of each form, and ignore a clean copy.
@@ -67,6 +80,25 @@ else
   fail "self-check: a clean file was flagged: $HITS"
 fi
 
+# The root scan: a planted id in a template hook, tool and test is seen; Markdown, docs/plans/,
+# this file and the variants (scanned above) are left to their own rules.
+mkdir -p "$SCRATCH/r/.githooks" "$SCRATCH/r/tools/tests" "$SCRATCH/r/docs/plans" \
+  "$SCRATCH/r/single-repo"
+printf '# a reason (NM-1)\n' >"$SCRATCH/r/.githooks/commit-msg"
+printf '# a reason (D-27)\n' >"$SCRATCH/r/tools/tests/test_x.sh"
+printf '# a reason (NA-23)\n' >"$SCRATCH/r/apply.sh"
+printf '# history (NA-23)\n' >"$SCRATCH/r/README.md"
+printf '# history (NA-23)\n' >"$SCRATCH/r/docs/plans/p.txt"
+printf '# the scanner (NA-23)\n' >"$SCRATCH/r/tools/tests/test_no_audit_ids.sh"
+printf '# a variant (NA-23)\n' >"$SCRATCH/r/single-repo/x.sh"
+HITS="$(scan_root "$SCRATCH/r" | sort)"
+want="$(printf '%s\n' .githooks/commit-msg:1 apply.sh:1 tools/tests/test_x.sh:1)"
+if [ "$HITS" = "$want" ]; then
+  pass "self-check: the root scan sees a template hook, tool and test, and skips the rest"
+else
+  fail "self-check: the root scan expected $want, got: $HITS"
+fi
+
 # The shipped tree.
 if [ ! -d "$TEMPLATE_ROOT/single-repo/tools" ] || [ ! -d "$TEMPLATE_ROOT/superproject/tools" ]; then
   fail "the template variants were not found under $TEMPLATE_ROOT"
@@ -78,6 +110,15 @@ else
     fail "shipped files carry $(grep -c . <<<"$REAL") audit ids:"
     printf '%s\n' "$REAL" | sed 's/^/    /'
   fi
+fi
+
+# The template's own tools, hooks and tests.
+ROOT_HITS="$(scan_root "$TEMPLATE_ROOT")"
+if [ -z "$ROOT_HITS" ]; then
+  pass "no template tool, hook or test carries an audit id or a retired register id"
+else
+  fail "template tools, hooks and tests carry $(grep -c . <<<"$ROOT_HITS") audit ids:"
+  printf '%s\n' "$ROOT_HITS" | sed 's/^/    /'
 fi
 
 echo
