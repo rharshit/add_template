@@ -3,7 +3,8 @@
 # check-bridge-drift.test.sh - behavioural tests for tools/check-bridge-drift.sh.
 #
 # Builds a scratch superproject root with three rules and two products, then breaks the product
-# bridges one way at a time.
+# bridges one way at a time. Then makes the check profile-aware (NA-27): an always-on rule of an
+# opt-in profile is required only of a product that declares that profile.
 #
 # Run:  bash tools/check-bridge-drift.test.sh   (exits 0 on pass, 1 on fail)
 
@@ -38,6 +39,7 @@ bridge() {
   mkdir -p "$R/$p"
   {
     printf '# %s\n\nIntro.\n\n## Workspace rules\n\n' "$f"
+    [ -z "${PROFILES_LINE:-}" ] || printf '%s\n\n' "$PROFILES_LINE"
     for r in "$@"; do printf -- '- [`%s`](../.cursor/rules/%s) - one line\n' "$r" "$r"; done
     printf '\n## Commands\n\nSee 99-after-section.mdc is not in the section.\n'
   } >"$R/$p/$f"
@@ -117,6 +119,97 @@ both prod-one 00-a.mdc 02-c.mdc
 # Back to clean.
 run
 [ "$RC" -eq 0 ] && pass "repaired: exit 0" || fail "repaired (rc=$RC out=$OUT)"
+
+# --- profiles (NA-27): an always-on rule of an opt-in profile binds only a product declaring it ---
+# 09 is multi-session's and always on; 20 is interface's and optional. The workspace applied
+# multi-session only (.template-version). No product declares a profile yet.
+printf -- '---\ndescription: ms\nalwaysApply: true\n---\n# ms\n' >"$R/.cursor/rules/09-ms.mdc"
+printf -- '---\ndescription: ui\nalwaysApply: false\n---\n# ui\n' >"$R/.cursor/rules/20-ui.mdc"
+printf 'template_sha: abc\nvariant: superproject\nprofiles: multi-session\n' >"$R/.template-version"
+run
+[ "$RC" -eq 0 ] && [ "$(last)" = "VERDICT: verified" ] \
+  && pass "profiles: an undeclared profile's always-on rule is not required" \
+  || fail "profiles: an undeclared profile's always-on rule is not required (rc=$RC out=$OUT)"
+PROFILES_LINE='Profiles: multi-session' both prod-two 00-a.mdc 01-b.mdc 02-c.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "prod-two" && contains "$OUT" "09-ms.mdc" \
+  && contains "$OUT" "multi-session"; } \
+  && pass "profiles: a declared profile's rule is required" \
+  || fail "profiles: a declared profile's rule is required (rc=$RC out=$OUT)"
+contains "$OUT" "prod-one: CLAUDE.md is missing 09" \
+  && fail "profiles: a product not declaring it is not asked for it ($OUT)" \
+  || pass "profiles: a product not declaring it is not asked for it"
+PROFILES_LINE='Profiles: multi-session' both prod-two 00-a.mdc 01-b.mdc 02-c.mdc 09-ms.mdc
+run
+[ "$RC" -eq 0 ] && pass "profiles: a declared profile listed in full is verified" \
+  || fail "profiles: a declared profile listed in full is verified (rc=$RC out=$OUT)"
+# A product lists rules of a profile it does not declare: allowed, like any optional rule.
+both prod-one 00-a.mdc 02-c.mdc 09-ms.mdc
+run
+[ "$RC" -eq 0 ] && pass "profiles: an undeclared profile's rule may still be listed" \
+  || fail "profiles: an undeclared profile's rule may still be listed (rc=$RC out=$OUT)"
+both prod-one 00-a.mdc 02-c.mdc
+# The core still binds a product that declares profiles.
+PROFILES_LINE='Profiles: multi-session' both prod-two 00-a.mdc 09-ms.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "prod-two: CLAUDE.md is missing 02-c.mdc"; } \
+  && pass "profiles: a core always-on rule is still required" \
+  || fail "profiles: a core always-on rule is still required (rc=$RC out=$OUT)"
+# A declared profile requires its optional rules too, once the workspace applied it.
+printf 'template_sha: abc\nprofiles: multi-session,interface\n' >"$R/.template-version"
+PROFILES_LINE='Profiles: multi-session, interface' both prod-two 00-a.mdc 02-c.mdc 09-ms.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "20-ui.mdc" && contains "$OUT" "interface"; } \
+  && pass "profiles: every rule of a declared profile is required" \
+  || fail "profiles: every rule of a declared profile is required (rc=$RC out=$OUT)"
+PROFILES_LINE='Profiles: multi-session, interface' both prod-two 00-a.mdc 02-c.mdc 09-ms.mdc \
+  20-ui.mdc
+run
+[ "$RC" -eq 0 ] && pass "profiles: a comma-and-space list is read" \
+  || fail "profiles: a comma-and-space list is read (rc=$RC out=$OUT)"
+# A profile the workspace did not apply: its rules are not at root to link.
+printf 'template_sha: abc\nprofiles: multi-session\n' >"$R/.template-version"
+rm -f "$R/.cursor/rules/20-ui.mdc"
+PROFILES_LINE='Profiles: multi-session interface' both prod-two 00-a.mdc 02-c.mdc 09-ms.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "interface" && contains "$OUT" "did not apply"; } \
+  && pass "profiles: a profile the workspace did not apply is a finding" \
+  || fail "profiles: a profile the workspace did not apply is a finding (rc=$RC out=$OUT)"
+PROFILES_LINE='Profiles: multi-session, bogus' both prod-two 00-a.mdc 02-c.mdc 09-ms.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "unknown profile" && contains "$OUT" "bogus"; } \
+  && pass "profiles: an unknown profile is a finding" \
+  || fail "profiles: an unknown profile is a finding (rc=$RC out=$OUT)"
+PROFILES_LINE='Profiles: multi-session' bridge prod-two CLAUDE.md 00-a.mdc 02-c.mdc 09-ms.mdc
+PROFILES_LINE='Profiles: none' bridge prod-two AGENTS.md 00-a.mdc 02-c.mdc 09-ms.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "prod-two" && contains "$OUT" "declare different profiles"; } \
+  && pass "profiles: the two files declaring different profiles is a finding" \
+  || fail "profiles: the two files declaring different profiles is a finding (rc=$RC out=$OUT)"
+PROFILES_LINE='Profiles: none' both prod-two 00-a.mdc 02-c.mdc
+run
+[ "$RC" -eq 0 ] && pass "profiles: 'none' declares nothing" \
+  || fail "profiles: 'none' declares nothing (rc=$RC out=$OUT)"
+# Without .template-version a declared profile is not compared with the workspace's.
+rm -f "$R/.template-version"
+PROFILES_LINE='Profiles: multi-session' both prod-two 00-a.mdc 02-c.mdc 09-ms.mdc
+run
+[ "$RC" -eq 0 ] && pass "profiles: no .template-version, the declaration alone counts" \
+  || fail "profiles: no .template-version, the declaration alone counts (rc=$RC out=$OUT)"
+both prod-two 00-a.mdc 01-b.mdc 02-c.mdc
+rm -f "$R/.cursor/rules/09-ms.mdc"
+
+# The tool's profile-to-rule map is the template's profiles.manifest, where that is at hand.
+MANIFEST="$HERE/../../profiles.manifest"
+if [ -f "$MANIFEST" ]; then
+  WANT="$(awk '!/^#/ && $2 ~ /^\.cursor\/rules\/[0-9][0-9]-/ {
+    sub(/^\.cursor\/rules\//, "", $2); print $1, substr($2, 1, 2) }' "$MANIFEST" | LC_ALL=C sort)"
+  GOT="$(bash "$TOOL" --profile-rules 2>&1 | LC_ALL=C sort)"
+  [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] && pass "--profile-rules matches profiles.manifest" \
+    || fail "--profile-rules matches profiles.manifest (want: $WANT got: $GOT)"
+else
+  pass "--profile-rules: no profiles.manifest beside this copy, nothing to compare"
+fi
 
 # Usage and environment errors.
 run --bogus
