@@ -60,7 +60,7 @@ before the build changes.
 - Inspect what was produced: the image manifest lists every platform (`docker buildx imagetools
   inspect`), and each binary's header names its target (`file`).
 - `tools/multiarch-check.sh` reads the matrix and checks that the build files name every target;
-  the gate runs it (its `multiarch` step in `tools/gate.conf`) when a build file changes.
+  the gate runs it on every run whenever its `multiarch` step is configured in `tools/gate.conf`.
 - Any target that cannot be produced is an entry in `issues.md` or `TODO.md` with the reason.
 
 ## Checklist
