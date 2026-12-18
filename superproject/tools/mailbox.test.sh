@@ -123,7 +123,7 @@ RC=$?
   || fail "hold with no mailbox folder: exit 2, nothing created (rc=$RC)"
 
 # 11. With MAILBOX_DIR unset, every checkout of one workspace meets in one mailbox, under the
-# primary checkout's ledger (NT-1): a linked worktree, a product submodule and the primary.
+# primary checkout's ledger: a linked worktree, a product submodule and the primary.
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
 WS="$W/ws"
 g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p

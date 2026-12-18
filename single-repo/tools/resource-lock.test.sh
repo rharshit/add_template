@@ -70,7 +70,7 @@ rc_is "outside git repo: exit 2" 2
 
 # From the root and from a product: one lock, stored at the workspace root.
 # The workspace for the shared-state cases: a superproject with one product submodule and a linked
-# worktree (NM-6: root and products share one state, under the workspace root's git directory).
+# worktree (root and products share one state, under the workspace root's git directory).
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always -c core.hooksPath=/dev/null "$@"; }
 WS="$W/ws"
 g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p

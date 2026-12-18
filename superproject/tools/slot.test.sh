@@ -27,7 +27,7 @@ export SLOT_FREE_MEM_PCT=90 # plenty of memory unless a test lowers it
 
 printf 'SLOTS=2\n' >"$W/slot.conf"
 CONF="$W/slot.conf"
-# The memory floors live in usage.conf (NA-5); the cases below name this one with --usage.
+# The memory floors live in usage.conf; the cases below name this one with --usage.
 printf 'WRAP_UP_PCT=90\nMIN_FREE_MEM_PCT=30\nHEAVY_MIN_FREE_MEM_PCT=50\n' >"$W/usage.conf"
 USAGE="$W/usage.conf"
 
@@ -46,7 +46,7 @@ echo "slot.test.sh"
 }
 [ -f "$HERE/slot.conf" ] && pass "slot.conf ships beside the tool" || fail "slot.conf ships beside the tool"
 
-# usage.conf is the one home of the usage thresholds (NA-5): every key once, a whole number, and a
+# usage.conf is the one home of the usage thresholds: every key once, a whole number, and a
 # comment line directly above it saying what it means.
 U="$HERE/usage.conf"
 [ -f "$U" ] && pass "usage.conf ships beside the tool" || fail "usage.conf ships beside the tool"
@@ -89,7 +89,7 @@ rc_is "outside git repo: exit 2" 2
 
 # From a product: the slot is taken at the workspace root, not inside the product's git directory.
 # The workspace for the shared-state cases: a superproject with one product submodule and a linked
-# worktree (NM-6: root and products share one state, under the workspace root's git directory).
+# worktree (root and products share one state, under the workspace root's git directory).
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always -c core.hooksPath=/dev/null "$@"; }
 WS="$W/ws"
 g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
@@ -214,7 +214,7 @@ printf 'SLOTS=abc\n' >"$W/bad.conf"
 run run --conf "$W/bad.conf" -- true
 rc_is "non-numeric conf value: exit 2" 2
 
-# Memory: the LOWEST of three readings counts (NM-6); the seam takes a comma list of readings.
+# Memory: the LOWEST of three readings counts; the seam takes a comma list of readings.
 SLOT_FREE_MEM_PCT=60,20,70 run run --conf "$CONF" --usage "$USAGE" --wait 0 -- true
 rc_is "one low reading of three blocks a normal run: exit 3" 3
 contains "$OUT" "only 20% memory free" && pass "the refusal names the lowest reading" \
@@ -229,7 +229,7 @@ contains "$OUT" "memory: 35% free" && pass "status shows the lowest reading" \
 SLOT_FREE_MEM_PCT=60,x,70 run run --conf "$CONF" --usage "$USAGE" -- true
 rc_is "a non-numeric reading in the seam: exit 2" 2
 
-# The heavy-waiting marker (NM-6): while a live heavy run waits for every slot, a light run takes
+# The heavy-waiting marker: while a live heavy run waits for every slot, a light run takes
 # no free slot, so a stream of light runs cannot starve it. The marker is
 # <state>/slots/heavy-wait.<pid>; it is fresh while its pid is alive.
 SD="$TOOL_STATE_DIR/slots"

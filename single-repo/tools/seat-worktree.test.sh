@@ -124,7 +124,7 @@ OUT="$(bash "$TOOL" --help 2>&1)"
 RC=$?
 { [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"
 
-# --- inside a product submodule (NT-3): the worktree sits beside the product's own checkout, never
+# --- inside a product submodule: the worktree sits beside the product's own checkout, never
 # under the superproject's .git/modules/, and the same holds when run from a product worktree.
 gg() { env -u GIT_DIR -u GIT_INDEX_FILE git -c core.hooksPath=/dev/null -c protocol.file.allow=always "$@"; }
 gg init -q -b main "$W/product-origin"
