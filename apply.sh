@@ -10,7 +10,8 @@
 # files (the core, plus any opt-in profiles named with --with) into that project, makes sure the
 # project ignores this template folder, writes .template-version, installs the git hooks,
 # best-effort installs the external plugin(s), then STAGES exactly the applied files by path and
-# prints the commit command - it never commits for you.
+# prints the commit command - it never commits for you. In the copied CLAUDE.md and AGENTS.md it
+# drops the table rows that link a file of a profile not chosen, so no index row links nothing.
 #
 # Portable bash (macOS bash 3.2 and typical Linux). No dependencies beyond git and coreutils.
 #
@@ -186,10 +187,35 @@ EOF
   [ "$hit" -eq 1 ] && [ "$keep" -eq 0 ]
 }
 
-# The variant's files to apply, relative to its root, one per line.
-FILES="$( (cd "$VARIANT_DIR" && find . -type f) | sed 's|^\./||' | sort | while IFS= read -r rel; do
+# The variant's files to apply, relative to its root, one per line; and the ones left out.
+ALL_FILES="$( (cd "$VARIANT_DIR" && find . -type f) | sed 's|^\./||' | sort)"
+FILES="$(while IFS= read -r rel; do
   excluded "$rel" || printf '%s\n' "$rel"
-done)"
+done <<<"$ALL_FILES")"
+LEFT_OUT="$(comm -23 <(printf '%s\n' "$ALL_FILES") <(printf '%s\n' "$FILES") | sed '/^$/d')"
+
+# The agent index files list every rule in a table. A row that links a file of a profile not
+# chosen would be a dead link, so it is dropped (not marked: a marked row still links nothing).
+# Only whole table rows go; prose that names such a rule stays as written.
+filtered() { # <rel>: true when apply.sh rewrites <rel> rather than copying it byte for byte
+  [ -n "$LEFT_OUT" ] || return 1
+  case "$1" in CLAUDE.md | AGENTS.md) return 0 ;; *) return 1 ;; esac
+}
+render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
+  if filtered "$2"; then
+    LEFT_OUT="$LEFT_OUT" awk '
+      BEGIN { n = split(ENVIRON["LEFT_OUT"], gone, "\n") }
+      /^\|/ {
+        for (i = 1; i <= n; i++) {
+          if (index($0, "](" gone[i] ")") || index($0, "](" gone[i] "#")) next
+        }
+      }
+      { print }
+    ' "$1"
+  else
+    cat "$1"
+  fi
+}
 
 # The template's own repository, when it has one. A template folder copied in without its history
 # sits inside the project's repository, ignored: that HEAD is the project's and holds no template
@@ -223,6 +249,18 @@ if [ "$DIFF" -eq 1 ]; then
     && git -C "$TEMPLATE_TOP" cat-file -e "$recorded^{commit}" 2>/dev/null; then
     base_ok=1
   fi
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/apply-diff.XXXXXX")" || die "cannot make a temporary folder" 2
+  trap 'rm -rf "$tmp"' EXIT
+  # as_applied <src> <rel> <name>: a path holding <src> as apply.sh would write it to <rel>; a
+  # rewritten one goes to the temporary folder under <name>, never beside <src>.
+  as_applied() {
+    if filtered "$2"; then
+      render "$1" "$2" >"$tmp/$3.applied"
+      printf '%s' "$tmp/$3.applied"
+    else
+      printf '%s' "$1"
+    fi
+  }
   if [ "$base_ok" -eq 0 ]; then
     same=0
     changed=0
@@ -235,7 +273,7 @@ if [ "$DIFF" -eq 1 ]; then
       if [ ! -f "$TARGET/$rel" ]; then
         printf '  missing %s\n' "$rel"
         missing=$((missing + 1))
-      elif cmp -s "$VARIANT_DIR/$rel" "$TARGET/$rel"; then
+      elif cmp -s "$(as_applied "$VARIANT_DIR/$rel" "$rel" theirs)" "$TARGET/$rel"; then
         same=$((same + 1))
       else
         printf '  changed %s\n' "$rel"
@@ -252,8 +290,6 @@ EOF
     exit 2
   fi
   base_dir="${TEMPLATE_PREFIX}${VARIANT_SUB}"
-  tmp="$(mktemp -d "${TMPDIR:-/tmp}/apply-diff.XXXXXX")" || die "cannot make a temporary folder" 2
-  trap 'rm -rf "$tmp"' EXIT
   # The base file list, filtered by the same profiles as the files of today.
   BASE_FILES="$(git -C "$TEMPLATE_TOP" ls-tree -r --name-only "$recorded" -- "$base_dir/" \
     | sed "s|^$base_dir/||" | sort | while IFS= read -r rel; do
@@ -266,13 +302,16 @@ EOF
     [ "$rel" = .gitignore ] && continue
     ours="$TARGET/$rel"
     theirs="$VARIANT_DIR/$rel"
+    [ -f "$theirs" ] && theirs="$(as_applied "$theirs" "$rel" theirs)"
     base="$tmp/base"
     have_base=0
-    if in_list "$rel" "$BASE_FILES"; then
-      git -C "$TEMPLATE_TOP" show "$recorded:$base_dir/$rel" >"$base" 2>/dev/null && have_base=1
+    if in_list "$rel" "$BASE_FILES" \
+      && git -C "$TEMPLATE_TOP" show "$recorded:$base_dir/$rel" >"$base" 2>/dev/null; then
+      have_base=1
+      base="$(as_applied "$base" "$rel" base)"
     fi
-    if [ ! -f "$theirs" ]; then
-      # Gone from the template since the recorded version.
+    if ! in_list "$rel" "$FILES"; then
+      # Gone from the template, or from the chosen profiles, since the recorded version.
       [ -f "$ours" ] || continue
       printf '  removed %s\n' "$rel"
       removed=$((removed + 1))
@@ -332,6 +371,9 @@ if [ "$DRY" -eq 1 ]; then
   [ "$VARIANT" = product ] || ign="ensure $TEMPLATE_NAME/ is in .gitignore, "
   printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
   printf 'install the git hooks, and stage the files above by path. Nothing was changed.\n'
+  if filtered CLAUDE.md; then
+    printf 'CLAUDE.md and AGENTS.md would lose the table rows that link a file left out.\n'
+  fi
   if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
     printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$TARGET"
   fi
@@ -352,6 +394,9 @@ while IFS= read -r rel; do
   [ -z "$rel" ] && continue
   mkdir -p "$TARGET/$(dirname "$rel")" && cp -p "$VARIANT_DIR/$rel" "$TARGET/$rel" \
     || die "copy failed: $rel" 1
+  if filtered "$rel"; then
+    render "$VARIANT_DIR/$rel" "$rel" >"$TARGET/$rel" || die "copy failed: $rel" 1
+  fi
 done <<EOF
 $FILES
 EOF
