@@ -311,17 +311,54 @@ expect "footer missing" 1 "Used ids"
 run --check "$W/fence.md"
 expect "fenced heading ignored" 0
 
-# Banded register: ### entries under a band heading.
-{
-  printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n## High\n\n'
-  entry R-01 "one" high open | sed 's/^## /### /'
-  printf '## Low\n\n'
-  entry R-02 "two" low open | sed 's/^## /### /'
-  printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n| R-01 | one | high |\n| R-02 | two | low |\n\n'
-  printf '## Used ids\n\nIds at or below `2` have been used.\n'
-} >"$W/band.md"
+# Banded register: ### entries under a band heading, and the Contents list the rule asks for.
+# banded <file> <contents-lines>: R-01 high, R-02 high, R-03 low under ## High and ## Low.
+banded() {
+  {
+    printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n'
+    [ -n "$2" ] && printf 'Contents:\n\n%s\n\n' "$2"
+    printf '## Open issues\n\n## High\n\n'
+    entry R-01 "one" high open | sed 's/^## /### /'
+    entry R-02 "two" high open | sed 's/^## /### /'
+    printf '## Low\n\n'
+    entry R-03 "three" low open | sed 's/^## /### /'
+    printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n'
+    printf '| R-01 | one | high |\n| R-02 | two | high |\n| R-03 | three | low |\n\n'
+    printf '## Used ids\n\nIds at or below `R-03` have been used.\n'
+  } >"$1"
+}
+CONTENTS='- **[High](#high)** - `R-01`, `R-02`
+- **[Low](#low)** - `R-03`'
+banded "$W/band.md" "$CONTENTS"
 run --check "$W/band.md"
-expect "banded register" 0
+expect "banded register" 0 "VERDICT: verified"
+
+# The Contents list is derived (NM-2): missing or stale in a banded register is a finding.
+banded "$W/band-nocont.md" ""
+run --check "$W/band-nocont.md"
+expect "banded register without Contents" 1 "Contents"
+banded "$W/band-stale.md" '- **[High](#high)** - `R-01`
+- **[Low](#low)** - `R-03`'
+run --check "$W/band-stale.md"
+expect "stale Contents list" 1 "Contents"
+contains "$OUT" '`R-01`, `R-02`' && pass "stale Contents: names the expected line" \
+  || fail "stale Contents: names the expected line ($OUT)"
+
+# --write regenerates a stale list in place and adds a missing one above ## Open issues.
+run --write "$W/band-stale.md"
+expect "write regenerates Contents" 0 "VERDICT: verified"
+if cmp -s "$W/band-stale.md" "$W/band.md"; then pass "write: Contents regenerated in place"; else
+  fail "write: Contents regenerated in place ($(diff "$W/band.md" "$W/band-stale.md"))"
+fi
+run --write "$W/band-nocont.md"
+expect "write adds Contents" 0 "VERDICT: verified"
+if cmp -s "$W/band-nocont.md" "$W/band.md"; then pass "write: Contents added"; else
+  fail "write: Contents added ($(diff "$W/band.md" "$W/band-nocont.md"))"
+fi
+
+# A flat register needs no Contents list.
+run --check "$W/ok.md"
+expect "flat register without Contents" 0
 
 # An entry sits in the band its Severity names; one under another band is a finding (NM-1).
 {
