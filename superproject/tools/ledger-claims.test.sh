@@ -328,6 +328,29 @@ crun --take-commit
 crun --for "$CR"
 [ "$RC" -eq 2 ] && pass "--for alone is no subcommand -> 2" || fail "--for alone (rc=$RC)"
 
+# --- the registry mutex for a hand edit of prompts.md: the same verbs, the same rules ---
+RG="$CR/.cursor/ledger/locks/registry"
+crun --take-registry p1
+[ "$RC" -eq 0 ] && grep -qx 'prompt: p1' "$RG/meta" && grep -q '^heartbeat: ' "$RG/meta" \
+  && pass "take-registry: exit 0, a meta with the prompt and a heartbeat" \
+  || fail "take-registry: exit 0, a meta with the prompt and a heartbeat (rc=$RC out=$OUT)"
+crun --take-registry p2
+[ "$RC" -eq 3 ] && contains "$OUT" "p1" && pass "take-registry: held by a live peer -> 3" \
+  || fail "take-registry: held by a live peer -> 3 (rc=$RC out=$OUT)"
+crun --release-registry p2
+[ "$RC" -eq 1 ] && [ -d "$RG" ] && contains "$OUT" "not held" \
+  && pass "release-registry: not the holder -> 1, 'not held', kept" \
+  || fail "release-registry: not the holder -> 1, 'not held', kept (rc=$RC out=$OUT)"
+crun --release-registry p1
+[ "$RC" -eq 0 ] && [ ! -d "$RG" ] && pass "release-registry: the holder releases it" \
+  || fail "release-registry: the holder releases it (rc=$RC out=$OUT)"
+crun --release-registry p1
+[ "$RC" -eq 1 ] && contains "$OUT" "not held" && pass "release-registry: nothing held -> 1" \
+  || fail "release-registry: nothing held -> 1 (rc=$RC out=$OUT)"
+crun --take-registry p1 --write
+[ "$RC" -eq 2 ] && [ ! -d "$RG" ] && pass "take-registry: never with --write (it waits for itself)" \
+  || fail "take-registry: never combined with --write (rc=$RC out=$OUT)"
+
 # --beat does not revive an expired commit mutex either (its TTL is 300 s).
 crun --take-commit p5 --for "$CR"
 sed 's/^heartbeat:.*/heartbeat: 1/' "$CD/meta" >"$W/m" && mv "$W/m" "$CD/meta"
