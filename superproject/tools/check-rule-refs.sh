@@ -20,6 +20,14 @@
 #   (d) a paragraph saying a rule "defers here" or rules "defer here", naming rule NN, where rule
 #       NN never points back ("rule MM" or a link to MM-*.mdc, MM being this rule's number)
 #
+# Profiles: a rule of an opt-in profile ships only with that profile, so in a project whose
+# <root>/.template-version has a "profiles:" line (apply.sh writes it), (a) or (b) for a missing
+# rule of a profile not on that line is printed as "NOTE: <file>:<line>: ..." instead: it does not
+# change the exit code or the verdict. Which rule belongs to which profile is read from the
+# template's profiles.manifest when the template folder .template-version names ("Written by
+# <folder>/apply.sh") holds one, else from the built-in map below. Without a .template-version, or
+# without its "profiles:" line, every missing rule is a finding.
+#
 # Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, the root missing or not a git
 # repository, no rule file to read). The last line is VERDICT: verified | finding | could not check.
 
@@ -55,6 +63,61 @@ fi
 [ -d "$ROOT" ] || cant "root not found: $ROOT"
 ROOT="$(cd "$ROOT" && pwd)"
 RULES="$ROOT/.cursor/rules"
+
+# profile_rules: "<profile> <NN>" for each rule of an opt-in profile, as the template's
+# profiles.manifest lists them. An applied project usually keeps the template folder it was applied
+# from; when that folder's manifest is at hand it is the map, else this copy of it is.
+profile_rules() {
+  if [ -n "$MANIFEST" ]; then
+    sed -nE 's|^([a-z-]+)[[:space:]]+\.cursor/rules/([0-9][0-9])-[^/]*\.mdc[[:space:]]*$|\1 \2|p' \
+      "$MANIFEST"
+    return
+  fi
+  cat <<'MAP'
+interface 20
+interface 21
+interface 22
+interface 29
+service 24
+service 31
+artifacts 26
+spec 25
+multi-session 08
+multi-session 09
+multi-tenant 33
+offline-sync 34
+ai 35
+MAP
+}
+
+# The applied profiles, from the "profiles:" line of .template-version; HAVE_WS=0 when there is
+# none, and every missing rule is then a finding.
+HAVE_WS=0 WS_PROFILES="" MANIFEST="" PROFILE_RULES=""
+VERSION_FILE="$ROOT/.template-version"
+if [ -f "$VERSION_FILE" ] && grep -q '^profiles:' "$VERSION_FILE"; then
+  HAVE_WS=1
+  WS_PROFILES=" $(awk -F': *' '$1 == "profiles" { print $2; exit }' "$VERSION_FILE" \
+    | tr ',' ' ') "
+  tpl="$(sed -nE 's|^# Written by ([A-Za-z0-9._-]+)/apply\.sh.*|\1|p' "$VERSION_FILE" | head -n 1)"
+  case "$tpl" in "" | . | ..) ;; *)
+    [ -f "$ROOT/$tpl/profiles.manifest" ] && MANIFEST="$ROOT/$tpl/profiles.manifest"
+    ;;
+  esac
+  PROFILE_RULES="$(profile_rules)"
+fi
+
+# unapplied NN: the profile rule NN belongs to, when the project applied none of its profiles;
+# empty for a core rule, an applied one, or when the project records no profiles.
+unapplied() {
+  local prof nn first=""
+  [ "$HAVE_WS" -eq 1 ] || return 0
+  while read -r prof nn; do
+    [ "$nn" = "$1" ] || continue
+    case "$WS_PROFILES" in *" $prof "*) return 0 ;; esac
+    [ -n "$first" ] || first="$prof"
+  done <<<"$PROFILE_RULES"
+  printf '%s' "$first"
+}
 
 FILES=""
 for f in "$RULES"/*.mdc "$ROOT/CLAUDE.md" "$ROOT/AGENTS.md"; do
@@ -187,10 +250,22 @@ code { next }
 END { close_para() }
 '
 
-FINDINGS=0
+FINDINGS=0 NOTES=0
 finding() {
   echo "FINDING: $1"
   FINDINGS=$((FINDINGS + 1))
+}
+# missing_rule <where> <NN> <what>: a finding, or a note when rule NN belongs to a profile the
+# project did not apply.
+missing_rule() {
+  local prof
+  prof="$(unapplied "$2")"
+  if [ -z "$prof" ]; then
+    finding "$1: $3"
+    return
+  fi
+  echo "NOTE: $1: $3; rule $2 ships with the $prof profile, not applied here (.template-version)"
+  NOTES=$((NOTES + 1))
 }
 
 while IFS= read -r file; do
@@ -202,7 +277,8 @@ while IFS= read -r file; do
   while IFS="$(printf '\t')" read -r kind line a b; do
     case "$kind" in
       R)
-        [ -n "$(rule_file "$a")" ] || finding "$rel:$line: rule $a names no rule file ($a-*.mdc)"
+        [ -n "$(rule_file "$a")" ] \
+          || missing_rule "$rel:$line" "$a" "rule $a names no rule file ($a-*.mdc)"
         ;;
       T)
         rf="$(rule_file "$a")"
@@ -216,7 +292,13 @@ while IFS= read -r file; do
         anchor=""
         case "$a" in *"#"*) anchor="${a#*#}" ;; esac
         if [ -n "$path" ] && [ ! -e "$dir/$path" ]; then
-          finding "$rel:$line: link target not found: $a"
+          case "${path##*/}" in
+            [0-9][0-9]-*.mdc)
+              missing_rule "$rel:$line" "$(cut -c1-2 <<<"${path##*/}")" \
+                "link target not found: $a"
+              ;;
+            *) finding "$rel:$line: link target not found: $a" ;;
+          esac
           continue
         fi
         [ -n "$anchor" ] || continue
@@ -243,6 +325,11 @@ if [ "$FINDINGS" -gt 0 ]; then
   echo "VERDICT: finding"
   exit 1
 fi
-echo "every rule reference resolves ($RULE_COUNT rule files read)"
+if [ "$NOTES" -gt 0 ]; then
+  echo "every rule reference resolves ($RULE_COUNT rule files read; $NOTES note(s) on rules of" \
+    "profiles not applied)"
+else
+  echo "every rule reference resolves ($RULE_COUNT rule files read)"
+fi
 echo "VERDICT: verified"
 exit 0
