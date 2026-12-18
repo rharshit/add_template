@@ -77,8 +77,10 @@ if ! git symbolic-ref -q HEAD >/dev/null 2>&1; then
   fi
 fi
 
-# Staged files that still exist, newline-separated (bash 3.2 has no mapfile).
+# Staged files that still exist, newline-separated (bash 3.2 has no mapfile); ALL_STAGED adds the
+# staged deletions.
 STAGED="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)"
+ALL_STAGED="$(git -c core.quotepath=off diff --cached --name-only --no-renames)"
 [ -z "$STAGED" ] && exit 0
 
 # Materialise each staged blob under $B, at its own path, so every check below reads exactly what
@@ -424,6 +426,25 @@ if [ -f tools/check-gate.sh ]; then
       ;;
     *) checker_verdict "$rc" "$out" "a bumped product's gate failed (tools/check-gate.sh)" ;;
   esac
+fi
+
+# A superproject root (D-27, NM-3). A staged gitlink (mode 160000 on the staged side) is a product
+# bump: its staged commit must match the product's checkout (check-gitlinks.sh --index). A bump, or
+# a staged agent index file (CLAUDE.md or AGENTS.md at any depth), can leave a product's rule
+# bridge out of step with the root rules (check-bridge-drift.sh).
+RAW="$(git -c core.quotepath=off diff --cached --raw --no-renames 2>/dev/null)"
+GITLINK_STAGED=0
+awk '$2 == "160000" { f = 1 } END { exit !f }' <<<"$RAW" && GITLINK_STAGED=1
+if [ -f tools/check-gitlinks.sh ] && [ "$GITLINK_STAGED" -eq 1 ]; then
+  out="$(bash tools/check-gitlinks.sh --index 2>&1 </dev/null)"
+  checker_verdict $? "$out" \
+    "a staged gitlink does not match its product's checkout (tools/check-gitlinks.sh --index)"
+fi
+if [ -f tools/check-bridge-drift.sh ] && { [ "$GITLINK_STAGED" -eq 1 ] \
+  || grep -qE '(^|/)(CLAUDE|AGENTS)\.md$' <<<"$ALL_STAGED"; }; then
+  out="$(bash tools/check-bridge-drift.sh 2>&1 </dev/null)"
+  checker_verdict $? "$out" "a product's rule bridge (## Workspace rules in CLAUDE.md and \
+AGENTS.md) is out of step with the root rules (tools/check-bridge-drift.sh)"
 fi
 
 if [ "$STATUS" -ne 0 ]; then
