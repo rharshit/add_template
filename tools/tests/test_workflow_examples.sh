@@ -44,6 +44,19 @@ has "root audit: checks out the products" "$SP/.github/workflows/dependency-audi
 has "product CI: an optional root checkout with the token" "$PT/.github/workflows/ci.yml.example" \
   "#     token: \${{ $TOKEN }}"
 
+# The root gate's shell step exits 3 without shellcheck and shfmt, so the root CI example shows how
+# to install them, commented, before the gate step.
+CI="$SP/.github/workflows/ci.yml.example"
+has "root CI: a commented shellcheck and shfmt install step" "$CI" \
+  "# - name: Install shellcheck and shfmt"
+i="$(grep -nF -- '# - name: Install shellcheck and shfmt' "$CI" | head -1 | cut -d: -f1)"
+g="$(grep -nF -- '- name: Verification gate' "$CI" | head -1 | cut -d: -f1)"
+if [ -n "$i" ] && [ -n "$g" ] && [ "$i" -lt "$g" ]; then
+  pass "root CI: the install step comes before the gate step"
+else
+  fail "root CI: the install step comes before the gate step (install '$i', gate '$g')"
+fi
+
 # The product bootstrap names a product audit example; product-template must ship it, and it is
 # the single-repo audit example (one project's own audit) byte for byte.
 if [ -f "$PT/.github/workflows/dependency-audit.yml.example" ]; then
