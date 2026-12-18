@@ -332,6 +332,36 @@ for v in single-repo superproject; do
   rm -rf "$root"
 done
 
+# --- Case 18b: the first commit of a core-only project and of a product passes its hooks --------
+# The frames ship their register prefix unfilled, so the staged hook test must fill that form
+# itself; it once filled only an older form and refused every such first commit.
+# first_commit <dir> <label>: install the hooks as the bootstrap says, stage everything, commit.
+first_commit() {
+  local d="$1" label="$2"
+  (cd "$d" && bash ./tools/install-git-hooks.sh) >/dev/null 2>&1
+  git -C "$d" add -A
+  OUT="$(git -C "$d" -c commit.gpgsign=false commit -q -m "chore: apply the project template" 2>&1)"
+  CODE=$?
+  [ "$CODE" -eq 0 ] && pass "$label first commit: passes its own hooks" \
+    || fail "$label first commit: passes its own hooks ($(grep -E 'FAIL|pre-commit:' <<<"$OUT"))"
+  [ -z "$(git -C "$d" status --porcelain)" ] && pass "$label first commit: clean tree" \
+    || fail "$label first commit: clean tree"
+}
+root="$(setup_project single-repo)"
+init_git "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
+first_commit "$root" "single-repo core-only"
+rm -rf "$root"
+root="$(setup_project superproject)"
+init_git "$root"
+init_template_repo "$root"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh superproject 2>&1)"
+mkdir -p "$root/prod"
+init_git "$root/prod"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod 2>&1)"
+first_commit "$root/prod" "product"
+rm -rf "$root"
+
 # --- Case 19: the recorded sha is the template's own, never the project's ---------------------
 # A template folder that is not its own repository sits inside the project's: its HEAD is the
 # project's, so recording it would give --diff a base that holds no template files.
