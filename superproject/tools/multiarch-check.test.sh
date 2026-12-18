@@ -5,6 +5,7 @@
 # Run:  bash tools/multiarch-check.test.sh   (exits 0 on pass, 1 on fail)
 
 set -uo pipefail
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/multiarch-check.sh"
@@ -86,6 +87,44 @@ printf '#!/bin/sh\ndocker buildx build \\\n  --platform linux/amd64,linux/arm64 
 run
 [ "$RC" -eq 0 ] && pass "buildx with --platform on a continuation line: ok" || fail "continuation line (rc=$RC out=$OUT)"
 rm "$R/scripts/nop.sh"
+
+# A "# multi-arch-exempt: <reason>" marker on the build line (rule 26: a local image that is
+# never pushed) is reported with its reason, not a finding; a marker with no reason is a finding.
+printf '#!/bin/sh\ndocker build -t lo . # multi-arch-exempt: local test image, never pushed\n' \
+  >"$R/scripts/local.sh"
+run
+{ [ "$RC" -eq 0 ] && contains "$OUT" "scripts/local.sh:2" && contains "$OUT" "exempt" \
+  && contains "$OUT" "local test image, never pushed" && ! contains "$OUT" "FINDING"; } \
+  && pass "exempt docker build: reported with its reason, not a finding" \
+  || fail "exempt docker build: reported with its reason, not a finding (rc=$RC out=$OUT)"
+printf '#!/bin/sh\ndocker buildx build \\\n  -t lo . # multi-arch-exempt: loaded locally only\n' \
+  >"$R/scripts/local.sh"
+run
+{ [ "$RC" -eq 0 ] && contains "$OUT" "scripts/local.sh:2" \
+  && contains "$OUT" "loaded locally only"; } \
+  && pass "exempt buildx without --platform, marker on a continuation line: ok" \
+  || fail "exempt buildx, marker on a continuation line (rc=$RC out=$OUT)"
+printf '#!/bin/sh\ndocker build -t local-img . # multi-arch-exempt:\n' >"$R/scripts/local.sh"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "scripts/local.sh:2" && contains "$OUT" "multi-arch-exempt" \
+  && contains "$OUT" "reason"; } \
+  && pass "exempt marker with an empty reason: finding" \
+  || fail "exempt marker with an empty reason: finding (rc=$RC out=$OUT)"
+printf '#!/bin/sh\ndocker build -t local-img . # multi-arch-exempt:   \n' >"$R/scripts/local.sh"
+run
+[ "$RC" -eq 1 ] && pass "exempt marker with a blank reason: finding" \
+  || fail "exempt marker with a blank reason: finding (rc=$RC out=$OUT)"
+printf '#!/bin/sh\n# multi-arch-exempt: local only\ndocker build -t lo .\n' >"$R/scripts/local.sh"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "scripts/local.sh:3"; } \
+  && pass "marker on another line does not exempt the build line" \
+  || fail "marker on another line does not exempt the build line (rc=$RC out=$OUT)"
+printf '#!/bin/sh\ndocker buildx build --platform linux/amd64,linux/arm64 . #multi-arch-exempt:\n' \
+  >"$R/scripts/local.sh"
+run
+[ "$RC" -eq 1 ] && pass "empty marker on a multi-platform build line: finding" \
+  || fail "empty marker on a multi-platform build line: finding (rc=$RC out=$OUT)"
+rm "$R/scripts/local.sh"
 
 # (d) a target named in no scanned file
 printf 'target linux/amd64\ntarget linux/arm64\ntarget linux/riscv64\n' >"$CONF"
