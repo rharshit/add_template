@@ -65,6 +65,9 @@ fresh() {
     stub "$v/tools/gate.test.sh"
     stub "$v/tools/ledger-claims.sh"
     stub "$v/tools/ledger-claims.test.sh"
+    stub "$v/tools/issue-register.sh"
+    stub "$v/tools/issue-register.test.sh"
+    printf 'x\n' >"$R/$v/issues.md"
     stub "$v/.githooks/commit-msg"
     stub "$v/.githooks/commit-msg.test.sh"
     mkdir -p "$R/$v/.claude/hooks" "$R/$v/.cursor/rules"
@@ -167,6 +170,17 @@ touch_and_stage single-repo/tools/ledger-claims.sh
 run_hook
 expect_ran "the lock tool runs its own test and test_ledger_locks" \
   "single-repo/tools/ledger-claims.test.sh $SYNC tools/tests/test_ledger_locks.sh"
+
+fresh
+touch_and_stage superproject/tools/issue-register.sh
+run_hook
+expect_ran "the register tool runs its own test and test_hooks" \
+  "superproject/tools/issue-register.test.sh $SYNC tools/tests/test_hooks.sh"
+
+fresh
+touch_and_stage single-repo/issues.md
+run_hook
+expect_ran "a shipped register frame runs test_hooks" "$SYNC tools/tests/test_hooks.sh"
 
 fresh
 touch_and_stage single-repo/.cursor/rules/03-doc-style.mdc
