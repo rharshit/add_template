@@ -116,6 +116,13 @@ grep -q '^#.*the one list of the tools this project needs' "$CONF_FILE" \
 run --conf "$W/nonexistent.conf"
 [ "$RC" -eq 2 ] && pass "missing conf: exit 2" || fail "missing conf: exit 2 (rc=$RC)"
 [ "$(last_line "$OUT")" = "VERDICT: could not check" ] && pass "missing conf verdict" || fail "missing conf verdict ($OUT)"
+# A conf with no tool line names nothing to check: could not check, never verified.
+printf '# only a comment\n\n' >"$W/empty.conf"
+run --conf "$W/empty.conf"
+[ "$RC" -eq 2 ] && pass "conf with no tool line: exit 2" || fail "conf with no tool line: exit 2 (rc=$RC)"
+[ "$(last_line "$OUT")" = "VERDICT: could not check" ] && contains "$OUT" "no tool listed" \
+  && pass "conf with no tool line: says no tool is listed" \
+  || fail "conf with no tool line: says no tool is listed ($OUT)"
 run --bogus
 [ "$RC" -eq 2 ] && pass "bad option: exit 2" || fail "bad option: exit 2 (rc=$RC)"
 run --conf

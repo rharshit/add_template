@@ -212,6 +212,7 @@ case_empty_inputs() {
   checker gen-agents.sh --check
   checker check-patch.sh
   checker audit.sh --conf comment-only.conf
+  checker tool-check.sh --conf comment-only.conf
   checker multiarch-check.sh --conf comment-only.conf
   checker check-gitlinks.sh
   checker check-gate-contract.sh --root empty-a
