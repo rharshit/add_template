@@ -372,6 +372,44 @@ expect "flat register without Contents" 0
 run --check "$W/band-wrong.md"
 expect "entry under the wrong band" 1 "R-02: severity low but filed under ## High"
 
+# The count line under ## Summary, when the register carries one, is derived (NM-2).
+# counted <file> <count-line> <entries>: a register with the count line above its table.
+counted() {
+  reg "$1" 3 "| R-01 | one | high |
+| R-02 | two | high |
+| R-03 | three | low |" "$3"
+  awk -v c="$2" '{ print } /^## Summary$/ { print ""; print c }' "$1" >"$1.tmp" && mv "$1.tmp" "$1"
+}
+E="$(
+  entry R-01 "one" high open
+  entry R-02 "two" high "fixed, by the lock"
+  entry R-03 "three" low open
+)"
+GOOD='3 entries are recorded: 0 critical, 2 high, 0 medium, 1 low; 2 open, 1 fixed.'
+counted "$W/count.md" "$GOOD" "$E"
+run --check "$W/count.md"
+expect "count line right" 0 "VERDICT: verified"
+STALE='3 entries are recorded: 0 critical, 3 high, 0 medium, 0 low; 3 open, 0 fixed.'
+counted "$W/count-stale.md" "$STALE" "$E"
+run --check "$W/count-stale.md"
+expect "count line stale" 1 "count line"
+contains "$OUT" "$GOOD" && pass "count line stale: names the expected line" \
+  || fail "count line stale: names the expected line ($OUT)"
+run --write "$W/count-stale.md"
+expect "write regenerates the count line" 0 "VERDICT: verified"
+if cmp -s "$W/count-stale.md" "$W/count.md"; then pass "write: count line regenerated"; else
+  fail "write: count line regenerated ($(diff "$W/count.md" "$W/count-stale.md"))"
+fi
+E1="$(entry R-01 "one" high open)"
+reg "$W/count1.md" 1 "| R-01 | one | high |" "$E1"
+awk '{ print } /^## Summary$/ { print ""; print "2 entries are recorded: x." }' "$W/count1.md" \
+  >"$W/count1.tmp" && mv "$W/count1.tmp" "$W/count1.md"
+run --write "$W/count1.md"
+expect "write: one entry" 0 "VERDICT: verified"
+ONE='1 entry is recorded: 0 critical, 1 high, 0 medium, 0 low; 1 open, 0 fixed.'
+contains "$(cat "$W/count1.md")" "$ONE" && pass "count line: one entry is singular" \
+  || fail "count line: one entry is singular"
+
 # --write fixes the table and the footer, then --check passes.
 E="$(
   entry R-01 "one" high open
