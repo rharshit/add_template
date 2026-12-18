@@ -16,7 +16,8 @@
 #     -h, --help     print this usage and exit 0
 #
 # Exit codes: 0 every mandatory tool found (a missing optional tool is only a warning row),
-#             1 a mandatory tool is missing, 2 bad usage or the conf is missing or unreadable.
+#             1 a mandatory tool is missing, 2 bad usage, the conf is missing or unreadable, or
+#             it lists no tool (a check that looked at nothing has verified nothing).
 # The last line is VERDICT: verified | finding | could not check.
 
 set -uo pipefail
@@ -72,6 +73,7 @@ done
 [ -f "$CONF" ] && [ -r "$CONF" ] || could_not_check "conf not found or not readable: $CONF"
 
 MISSING_MANDATORY=0
+LISTED=0
 
 # row <status> <command> <version> <purpose> <is-problem 0|1>
 row() {
@@ -86,6 +88,7 @@ while read -r level cmds purpose || [ -n "$level" ]; do
     *) could_not_check "unknown level '$level' in $CONF (use mandatory or optional)" ;;
   esac
   [ -n "${cmds:-}" ] || could_not_check "no command after '$level' in $CONF"
+  LISTED=$((LISTED + 1))
 
   found=""
   alts="${cmds//|/ }"
@@ -108,6 +111,7 @@ while read -r level cmds purpose || [ -n "$level" ]; do
   fi
 done <"$CONF"
 
+[ "$LISTED" -gt 0 ] || could_not_check "no tool listed in $CONF"
 if [ "$MISSING_MANDATORY" -gt 0 ]; then
   echo "$MISSING_MANDATORY mandatory tool(s) missing"
   echo "VERDICT: finding"
