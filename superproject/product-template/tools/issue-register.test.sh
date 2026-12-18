@@ -138,6 +138,22 @@ reg "$W/dup.md" 1 "| R-01 | one | high |
 run --check "$W/dup.md"
 expect "duplicate id" 1 "duplicate"
 
+# The State and Severity word ends at the first non-letter (NM-1): `fixed,` reads as fixed.
+E="$(
+  entry R-01 "one" "high," "fixed, by the change that added the lock"
+  entry R-02 "two" "low." "open; the second half remains"
+)"
+reg "$W/punct.md" 2 "| R-01 | one | high |
+| R-02 | two | low |" "$E"
+run --check "$W/punct.md"
+expect "punctuated state and severity words" 0 "VERDICT: verified"
+
+# A value that does not start with a letter is still refused, not read as empty.
+E="$(entry R-01 "one" high '`fixed`')"
+reg "$W/tick.md" 1 "| R-01 | one | high |" "$E"
+run --check "$W/tick.md"
+expect "state not starting with a letter" 1 'state "`fixed`"'
+
 # Bad state word.
 E="$(entry R-01 "one" high pending)"
 reg "$W/state.md" 1 "| R-01 | one | high |" "$E"
