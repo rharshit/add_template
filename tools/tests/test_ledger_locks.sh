@@ -183,8 +183,9 @@ for variant in single-repo superproject; do
     if grep -qF "$token" "$rule"; then pass "$variant: rule 09 says '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
   # The coordinator may remove a stopped session's worktree once it holds no unlanded work.
+  # Who may remove one is rule 07's to say; 09 keeps the coordinator's conditions.
   for token in 'stopped session' 'coordinator' 'no unlanded work' 'merge-base --is-ancestor' \
-    'its tree is clean'; do
+    'its tree is clean' 'Who may remove a worktree is set by'; do
     if grep -qF -- "$token" "$rule"; then
       pass "$variant: rule 09 says '$token'"
     else fail "$variant: rule 09 missing '$token'"; fi
