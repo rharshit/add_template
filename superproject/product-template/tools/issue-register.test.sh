@@ -11,6 +11,9 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/issue-register.sh"
 FRAME="$HERE/../issues.md"
+# The start of the template's fill marker, built in two pieces so this file carries no marker of
+# its own: check-placeholders.sh lists every one left in a project, and one here could never go.
+FILL='<<''FILL:'
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
@@ -98,7 +101,7 @@ expect "prefix with digits" 0 "VERDICT: verified"
 
 # A placeholder prefix, an old-style one, a bad one, or none at all: could not check.
 reg "$W/ph-pfx.md" 0 "| - | - | - |" ""
-sed 's/`R-NN`/`<<FILL: PREFIX>>-NN`/' "$W/ph-pfx.md" >"$W/fill-pfx.md"
+sed "s/\`R-NN\`/\`$FILL PREFIX>>-NN\`/" "$W/ph-pfx.md" >"$W/fill-pfx.md"
 run --check "$W/fill-pfx.md"
 expect "placeholder prefix" 2 "VERDICT: could not check"
 contains "$OUT" "placeholder" && pass "placeholder prefix: says why" \
@@ -275,7 +278,7 @@ run --check "$W/low.md"
 expect "footer too low" 1 "Used ids"
 
 # Footer FILL with entries present is a finding.
-reg "$W/fill.md" '<<FILL: highest>>' "| R-01 | one | high |
+reg "$W/fill.md" "$FILL highest>>" "| R-01 | one | high |
 | R-05 | five | low |" "$E"
 run --check "$W/fill.md"
 expect "footer placeholder with entries" 1 "Used ids"
@@ -458,7 +461,7 @@ E="$(
   entry R-01 "one" high open
   entry R-03 "three" low open
 )"
-reg "$W/w.md" '<<FILL: x>>' "| R-99 | stale | low |" "$E"
+reg "$W/w.md" "$FILL x>>" "| R-99 | stale | low |" "$E"
 run --check "$W/w.md"
 expect "before write" 1
 run --write "$W/w.md"

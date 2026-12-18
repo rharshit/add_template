@@ -8,6 +8,9 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$HERE/allocate-name.sh"
+# The start of the template's fill marker, built in two pieces so this file carries no marker of
+# its own: check-placeholders.sh lists every one left in a project, and one here could never go.
+FILL='<<''FILL:'
 
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
@@ -94,7 +97,7 @@ check "floor-from above floor: the higher wins" "42" 0
 run seq11 --prefix Q- --floor-from "$W/reg.md"
 [ "$RC" -eq 2 ] && pass "footer prefix differs from --prefix: exit 2" \
   || fail "footer prefix differs from --prefix: exit 2 (rc=$RC out=$OUT)"
-footer "$W/fill.md" '<<FILL: PREFIX-N, the highest id ever issued; PREFIX-0 at start>>'
+footer "$W/fill.md" "$FILL PREFIX-N, the highest id ever issued; PREFIX-0 at start>>"
 run seq11 --floor-from "$W/fill.md"
 [ "$RC" -eq 2 ] && pass "placeholder footer: exit 2" || fail "placeholder footer: exit 2 (rc=$RC)"
 case "$OUT" in

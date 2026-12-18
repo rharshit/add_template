@@ -14,8 +14,9 @@
 #
 # Prefix: the register declares it on the line "ID prefix for this <register>: `R-NN`"; a prefix
 # is capitals and digits, starting with a capital. While that line is missing or its prefix is a
-# placeholder (`<<FILL: PREFIX>>-NN`), the tool cannot tell an entry from a heading, so it says
-# "could not check" (exit 2) and --write changes nothing.
+# placeholder (the template's fill marker in place of the prefix, as the frames ship it), the tool
+# cannot tell an entry from a heading, so it says "could not check" (exit 2) and --write changes
+# nothing.
 #
 # Entries: a heading "## <ID> - <title>" or "### <ID> - <title>" outside any ``` fenced block,
 # where <ID> is <PREFIX>-<digits> with the declared prefix.
