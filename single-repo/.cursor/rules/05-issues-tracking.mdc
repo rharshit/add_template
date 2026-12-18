@@ -90,7 +90,10 @@ removing others - a stale reference to `R-07` in a commit message or review comm
 resolving. The two bullet fields come first, then the narrative fields render as **bold run-in
 lead-ins**, not `###` headings, in this order:
 
-- **ID and title** - the section heading: a short stable identifier plus a one-line title.
+- **ID and title** - the section heading: a short stable identifier plus a one-line title,
+  written exactly `<ID> - <title>` with a plain hyphen. Anything else straight after the id (a
+  colon, an em-dash, a parenthesis) is a finding, and so is a `##` entry heading in a banded
+  register, where entries are `###` under their band.
 - **Severity:** - exactly one of `critical`, `high`, `medium`, `low`. No qualifiers in this
   value; reachability and latency nuance go in `Status:`. Tools read its first word, which ends at
   the first character that is not a letter.
@@ -127,8 +130,8 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
 
 - **ID scheme.** Pick one prefix for this repository - capitals and digits, starting with a
   capital - declared at the top of `issues.md`, and use it consistently: for example `R-01`,
-  `R-02`. When an issue migrates from another register, preserve traceability as
-  `R-NN (was <old-id>)`.
+  `R-02`. When an issue migrates from another register, preserve traceability at the end of
+  its title: `R-NN - <title> (was <old-id>)`, never between the id and the hyphen.
 - **Entry order.** Order entries by **severity descending** - `critical`, `high`, `medium`,
   `low` - and by **ID ascending** within the same severity. Re-sort on every change that adds an
   entry or changes a severity, in the same change set.

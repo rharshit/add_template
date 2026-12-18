@@ -35,8 +35,8 @@ cross-reference the root register when that is useful. When the level is genuine
 (§1).
 
 **ID scheme across levels.** Each product register uses its own prefix. The **root cross-product**
-register uses `X-NN (was <old-id>)` when an issue migrates up from a product, so traceability
-survives the move.
+register records an issue that migrates up from a product at the end of its title,
+`X-NN - <title> (was <old-id>)`, so traceability survives the move.
 
 ## What belongs here
 
@@ -110,7 +110,10 @@ removing others - a stale reference to `R-07` in a commit message or review comm
 resolving. The two bullet fields come first, then the narrative fields render as **bold run-in
 lead-ins**, not `###` headings, in this order:
 
-- **ID and title** - the section heading: a short stable identifier plus a one-line title.
+- **ID and title** - the section heading: a short stable identifier plus a one-line title,
+  written exactly `<ID> - <title>` with a plain hyphen. Anything else straight after the id (a
+  colon, an em-dash, a parenthesis) is a finding, and so is a `##` entry heading in a banded
+  register, where entries are `###` under their band.
 - **Severity:** - exactly one of `critical`, `high`, `medium`, `low`. No qualifiers in this
   value; reachability and latency nuance go in `Status:`. Tools read its first word, which ends at
   the first character that is not a letter.
@@ -149,7 +152,8 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
 - **ID scheme.** Pick one prefix per repository - capitals and digits, starting with a capital -
   declared at the top of its `issues.md`, and use it consistently: for example `R-01` for one
   product, `M2-01` for another, `X-01` at root. When
-  an issue migrates between registers, preserve traceability as `X-NN (was <old-id>)`.
+  an issue migrates between registers, preserve traceability at the end of its title:
+  `X-NN - <title> (was <old-id>)`, never between the id and the hyphen.
 - **Root register columns.** The root cross-product register adds a **`Products:`** field to each
   entry, naming which products the issue spans, and may add a `Fix locus` column to the summary
   table.

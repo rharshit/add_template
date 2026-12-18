@@ -17,8 +17,8 @@ Planned work belongs in [`TODO.md`](TODO.md), not here. Accepted architectural l
 [`ARCHITECTURE.md`](ARCHITECTURE.md) under `## Caveats and known limits`.
 
 ID prefix for this register: `X-NN`. IDs are stable and are **never renumbered** when an entry is
-added or removed. An issue that migrates up from a product keeps its provenance as
-`X-NN (was <old-id>)`.
+added or removed. An issue that migrates up from a product keeps its provenance at the end
+of its title: `X-NN - <title> (was <old-id>)`.
 
 Each entry here also carries a **`Products:`** field naming which products it spans. A bare
 `ARCHITECTURE.md:N` citation here means the workspace root's file; a product's is written with its
