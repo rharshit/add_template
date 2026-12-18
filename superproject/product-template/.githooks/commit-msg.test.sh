@@ -7,6 +7,10 @@
 
 set -uo pipefail
 
+# Run from inside a git hook, git exports GIT_DIR and GIT_INDEX_FILE; they would point every git
+# command below at the outer repository instead of the scratch one.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HERE/commit-msg"
 FAILS=0
@@ -21,7 +25,7 @@ trap 'rm -rf "$W"' EXIT
 # expect <rc-kind: ok|refused> <label> <message>
 expect() {
   printf '%s\n' "$3" >"$W/msg"
-  bash "$HOOK" "$W/msg" >/dev/null 2>&1
+  (cd "${CWD:-$W}" && bash "$HOOK" "$W/msg") >/dev/null 2>&1
   rc=$?
   if { [ "$1" = ok ] && [ "$rc" -eq 0 ]; } || { [ "$1" = refused ] && [ "$rc" -ne 0 ]; }; then pass "$2"; else fail "$2 (rc=$rc)"; fi
 }
@@ -69,6 +73,52 @@ expect ok "amend! subject exempt" "amend! fix: a thing"
 expect refused "a CRLF message still has its trailing period found" "$(printf 'fix: add a thing.\r\n')"
 expect ok "a 90-character subject of multibyte characters is accepted" \
   "fix: $(printf '\303\251%.0s' $(seq 1 85))"
+
+# The red step (NM-3): pre-commit records in <git dir>/template-red-step that the staged tree is
+# failing tests only; commit-msg consumes that verdict and refuses it unless the subject's type is
+# test. A verdict for another tree is stale and ignored.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.test GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.test
+R="$W/r"
+git init -q -b main "$R"
+mkdir "$R/.githooks"
+cp "$HOOK" "$R/.githooks/commit-msg"
+cp "$HERE/pre-commit" "$R/.githooks/pre-commit"
+printf 'seed\n' >"$R/seed.txt"
+git -C "$R" add -A
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
+V="$(git -C "$R" rev-parse --absolute-git-dir)/template-red-step"
+mkdir -p "$R/t"
+printf 'x\n' >"$R/t/a.test.sh"
+git -C "$R" add t/a.test.sh
+red() { printf 'tree: %s\ntests: t/a.test.sh\n' "${1:-$(git -C "$R" write-tree)}" >"$V"; }
+red
+CWD="$R" expect refused "red verdict: a feat subject is refused" "feat: add a"
+l="red verdict: consumed by the run that read it"
+[ -f "$V" ] && fail "$l" || pass "$l"
+red
+CWD="$R" expect ok "red verdict: a test subject is accepted" "test(a): a fails first"
+red
+CWD="$R" expect ok "red verdict: a scoped breaking test subject is accepted" \
+  "$(printf 'test(a)!: a fails first\n\nBREAKING CHANGE: none')"
+red 0123456789abcdef0123456789abcdef01234567
+CWD="$R" expect ok "red verdict for another tree: stale, ignored" "feat: add a"
+red
+CWD="$R" expect refused "red verdict: a merge subject does not slip past it" "Merge branch 'x'"
+
+# A real commit through both hooks: the staged failing test is the red step.
+printf '#!/usr/bin/env bash\nexit 1\n' >"$R/.githooks/demo.test.sh"
+git -C "$R" add .githooks/demo.test.sh
+git -C "$R" reset -q -- t/a.test.sh
+H0="$(git -C "$R" rev-parse HEAD)"
+commit_through_hooks() {
+  git -C "$R" -c core.hooksPath=.githooks commit -q -m "$1" </dev/null >/dev/null 2>&1
+}
+commit_through_hooks "feat: add the demo"
+l="git commit: a failing test alone under feat is refused"
+[ "$(git -C "$R" rev-parse HEAD)" = "$H0" ] && pass "$l" || fail "$l"
+commit_through_hooks "test: the demo fails first"
+l="git commit: a failing test alone under test is committed; the verdict is consumed"
+if [ "$(git -C "$R" rev-parse HEAD)" != "$H0" ] && [ ! -f "$V" ]; then pass "$l"; else fail "$l"; fi
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then

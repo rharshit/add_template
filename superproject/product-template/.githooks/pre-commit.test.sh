@@ -7,6 +7,10 @@
 
 set -uo pipefail
 
+# Run from inside a git hook, git exports GIT_DIR and GIT_INDEX_FILE; they would point every git
+# command below at the outer repository instead of the scratch one.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FAILS=0
 pass() { printf '  ok   - %s\n' "$1"; }
@@ -402,6 +406,105 @@ G checkout -q main
 G branch -q -D feature
 G rm -q -r db tools/gate.conf
 G commit -q -m "chore: drop the migrations"
+
+# A staged hook runs its own test (NM-3): a staged .githooks/<name> or .githooks/<name>.test.sh
+# runs .githooks/<name>.test.sh from an export of the index, stdin closed. When every staged path
+# is a test and only those tests fail, that is the red step of strict TDD: the hook accepts it and
+# records its verdict in <git dir>/template-red-step, and commit-msg refuses that verdict unless
+# the subject's type is test.
+cp "$HERE/commit-msg" "$R/.githooks/commit-msg"
+G add .githooks/commit-msg
+G commit -q -m "chore: the commit-msg hook"
+VERDICT_FILE="$(git -C "$R" rev-parse --absolute-git-dir)/template-red-step"
+# demo_test <exit code>: write .githooks/demo.test.sh, which logs where it ran and git's hook
+# variables, then exits with the code.
+demo_test() {
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf 'printf "%%s|%%s|%%s\\n" "$PWD" "${GIT_DIR-}" "${GIT_INDEX_FILE-}" >>"%s/demo.log"\n' "$W"
+    printf 'echo DEMO-%s\nexit %s\n' "$1" "$1"
+  } >"$R/.githooks/demo.test.sh"
+  chmod +x "$R/.githooks/demo.test.sh"
+}
+: >"$W/demo.log"
+demo_test 1
+printf '#!/usr/bin/env bash\nexit 0\n' >"$R/.githooks/demo"
+chmod +x "$R/.githooks/demo"
+G add .githooks/demo .githooks/demo.test.sh
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+case "$RC:$OUT" in
+  0:*) fail "a staged hook whose test fails is refused ($OUT)" ;;
+  *DEMO-1*) pass "a staged hook whose test fails is refused, showing the test's output" ;;
+  *) fail "a staged hook whose test fails is refused, showing the test's output ($OUT)" ;;
+esac
+l="the hook's test ran from an export of the index, not the working tree"
+case "$(cat "$W/demo.log")" in "$R|"* | '') fail "$l ($(cat "$W/demo.log"))" ;; *) pass "$l" ;; esac
+[ -f "$VERDICT_FILE" ] && fail "a refused run records no red verdict" || pass "a refused run records no red verdict"
+G reset -q
+G rm -q --cached .githooks/demo >/dev/null 2>&1
+rm -f "$R/.githooks/demo"
+
+demo_test 0
+G add .githooks/demo.test.sh
+demo_test 1
+: >"$W/demo.log"
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+l="the staged copy of a hook test runs, not the tree copy"
+if [ "$RC" -eq 0 ] && [ -s "$W/demo.log" ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
+G reset -q
+
+demo_test 1
+G add .githooks/demo.test.sh
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+l="only a failing test staged: accepted as the red step"
+case "$RC:$OUT" in 0:*"red step"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+l="the red step records its verdict: the staged tree and the failing test"
+if grep -qx "tree: $(git -C "$R" write-tree)" "$VERDICT_FILE" 2>/dev/null \
+  && grep -q '^tests:.*\.githooks/demo\.test\.sh' "$VERDICT_FILE"; then
+  pass "$l"
+else
+  fail "$l ($(cat "$VERDICT_FILE" 2>/dev/null))"
+fi
+printf 'fine\n' >"$R/other.txt"
+G add other.txt
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+l="a failing test staged with other paths is refused, not the red step"
+if [ "$RC" -ne 0 ] && [ ! -f "$VERDICT_FILE" ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
+G reset -q -- other.txt
+rm -f "$R/other.txt"
+
+# A real commit through both hooks.
+: >"$W/demo.log"
+HEAD0="$(G rev-parse HEAD)"
+OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "feat: add the demo" 2>&1 </dev/null)"
+RC=$?
+l="git commit: the red step under a feat subject is refused by commit-msg"
+if [ "$RC" -ne 0 ] && [ "$(G rev-parse HEAD)" = "$HEAD0" ]; then
+  case "$OUT" in *"red step"*) pass "$l" ;; *) fail "$l, naming the red step ($OUT)" ;; esac
+else
+  fail "$l (rc=$RC $OUT)"
+fi
+l="git commit: the hook's test ran without git's hook variables"
+case "$(cat "$W/demo.log")" in *"||") pass "$l" ;; *) fail "$l ($(cat "$W/demo.log"))" ;; esac
+OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "test: the demo fails first" 2>&1 </dev/null)"
+RC=$?
+l="git commit: the red step under a test subject is committed"
+if [ "$RC" -eq 0 ] && [ "$(G rev-parse HEAD)" != "$HEAD0" ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
+[ -f "$VERDICT_FILE" ] && fail "git commit: commit-msg consumed the verdict" \
+  || pass "git commit: commit-msg consumed the verdict"
+
+demo_test 0
+G add .githooks/demo.test.sh
+OUT="$(git -C "$R" -c core.hooksPath=.githooks commit -q -m "fix: the demo passes" 2>&1 </dev/null)"
+RC=$?
+l="git commit: a passing hook test is committed under any type"
+if [ "$RC" -eq 0 ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
+G rm -q .githooks/demo.test.sh .githooks/commit-msg
+G commit -q -m "chore: drop the demo"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
