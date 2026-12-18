@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+#
+# check-rule-refs.test.sh - behavioural tests for tools/check-rule-refs.sh.
+#
+# Each case writes a small set of rule files and an agent index into a scratch folder, plants one
+# kind of broken or misleading reference, and checks the verdict.
+#
+# Run:  bash tools/check-rule-refs.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOL="$HERE/check-rule-refs.sh"
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
+
+W="$(mktemp -d "${TMPDIR:-/tmp}/rule-refs-test.XXXXXX")"
+trap 'rm -rf "$W"' EXIT
+
+echo "check-rule-refs.test.sh"
+[ -f "$TOOL" ] && pass "tool exists" || {
+  fail "tool exists"
+  echo "FAIL: 1"
+  exit 1
+}
+
+R="$W/r"
+D="$R/.cursor/rules"
+# fresh: three rules that reference each other correctly, and an agent index.
+fresh() {
+  rm -rf "$R"
+  mkdir -p "$D"
+  cat >"$D/04-tdd.mdc" <<'M'
+# 04 - TDD
+
+## Guard tests
+
+A guard test enumerates the whole surface. Time handling follows rule 23.
+M
+  cat >"$D/19-data.mdc" <<'M'
+# 19 - Data
+
+Timestamp columns follow [`23-time.mdc`](23-time.mdc).
+M
+  cat >"$D/23-time.mdc" <<'M'
+# 23 - Time
+
+Rules [`19-data.mdc`](19-data.mdc) (timestamp
+columns) defer here for time. A scan (rule 04, "Guard tests") finds the avoided types.
+
+## Clocks
+
+Clock leeway is stated.
+M
+  printf '# Agents\n\nRead [rule 04](.cursor/rules/04-tdd.mdc#guard-tests) first.\n' >"$R/CLAUDE.md"
+}
+run() {
+  OUT="$(bash "$TOOL" --root "$R" 2>&1)"
+  RC=$?
+}
+last() { printf '%s\n' "$OUT" | tail -n 1; }
+
+fresh
+run
+[ "$RC" -eq 0 ] && pass "clean references: exit 0" || fail "clean references: exit 0 (rc=$RC $OUT)"
+[ "$(last)" = "VERDICT: verified" ] && pass "clean references: verdict verified, printed last" \
+  || fail "clean references: verdict verified, printed last ($(last))"
+
+fresh
+printf '\nSee rule 42 for the rest.\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "19-data.mdc:5" && contains "$OUT" "rule 42"; } \
+  && pass "rule NN with no rule file: finding, named with its line" \
+  || fail "rule NN with no rule file: finding, named with its line (rc=$RC $OUT)"
+[ "$(last)" = "VERDICT: finding" ] && pass "finding: verdict finding, printed last" \
+  || fail "finding: verdict finding, printed last ($(last))"
+
+fresh
+printf '\nSee [the other](07-missing.mdc).\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "07-missing.mdc"; } \
+  && pass "broken relative link: finding" \
+  || fail "broken relative link: finding (rc=$RC $OUT)"
+
+fresh
+printf '# Agents\n\nRead [rule 04](.cursor/rules/04-tdd.mdc#no-such-part) first.\n' >"$R/CLAUDE.md"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "CLAUDE.md:3" && contains "$OUT" "no-such-part"; } \
+  && pass "link to a missing section of a rule: finding" \
+  || fail "link to a missing section of a rule: finding (rc=$RC $OUT)"
+
+fresh
+printf '# Agents\n\nRead [rule 07](.cursor/rules/07-flow.mdc) first.\n' >"$R/AGENTS.md"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "AGENTS.md:3"; } \
+  && pass "index file link to a missing rule: finding" \
+  || fail "index file link to a missing rule: finding (rc=$RC $OUT)"
+
+fresh
+printf '\nAn edge clock is trusted within a window (rule 23, "Version skew").\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "19-data.mdc:5" && contains "$OUT" "Version skew"; } \
+  && pass "rule NN, \"topic\" where rule NN never mentions it: finding" \
+  || fail "rule NN, \"topic\" where rule NN never mentions it: finding (rc=$RC $OUT)"
+
+fresh
+printf '\nA leeway applies (rule 23 (clock leeway)).\n' >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "rule NN (topic), topic present in another case: ok" \
+  || fail "rule NN (topic), topic present in another case: ok (rc=$RC $OUT)"
+
+# The topic's words are matched one by one, so a phrase the rule words differently still counts.
+fresh
+printf '\nA scan runs ([`04-tdd.mdc`](04-tdd.mdc) (surface guard)).\n' >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "topic words present apart: ok" \
+  || fail "topic words present apart: ok (rc=$RC $OUT)"
+fresh
+printf '\nA scan runs ([`04-tdd.mdc`](04-tdd.mdc) (surface coverage)).\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "surface coverage"; } \
+  && pass "one topic word absent: finding" \
+  || fail "one topic word absent: finding (rc=$RC $OUT)"
+
+fresh
+printf '\nA leeway applies (rule 23 (wire names)).\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "wire names"; } \
+  && pass "rule NN (topic), topic absent: finding" \
+  || fail "rule NN (topic), topic absent: finding (rc=$RC $OUT)"
+
+fresh
+printf '\nNames follow [`23-time.mdc`](23-time.mdc) (wire names).\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "wire names"; } \
+  && pass "rule link (topic), topic absent: finding" \
+  || fail "rule link (topic), topic absent: finding (rc=$RC $OUT)"
+
+# A "defer here" claim must be reciprocated: the rule said to defer has to point back.
+fresh
+printf '# 19 - Data\n\nTimestamp columns are instants.\n' >"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "23-time.mdc:3" && contains "$OUT" "19"; } \
+  && pass "one-way \"defer here\" claim: finding" \
+  || fail "one-way \"defer here\" claim: finding (rc=$RC $OUT)"
+printf '# 19 - Data\n\nTimestamp columns follow rule 23.\n' >"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "\"defer here\" reciprocated by a rule NN mention: ok" \
+  || fail "\"defer here\" reciprocated by a rule NN mention: ok (rc=$RC $OUT)"
+
+# Not references: a fenced code block, a single-digit item number, a web link, a placeholder.
+fresh
+{
+  printf '\n```\nrule 42 and [x](missing.md)\n```\n\nItem rule 4 above.\n'
+  printf '[site](https://example.test/x.md) [p](<path>) [q](#local)\n'
+  printf 'Links look like `[text](path)` in prose.\n'
+} >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "code blocks and spans, item numbers, web links, placeholders: ignored" \
+  || fail "code blocks and spans, item numbers, web links, placeholders: ignored (rc=$RC $OUT)"
+
+# Could not check: nothing to read, a bad root, bad usage, no repository.
+rm -rf "$R"
+mkdir -p "$R"
+run
+{ [ "$RC" -eq 2 ] && [ "$(last)" = "VERDICT: could not check" ]; } \
+  && pass "no rule files: could not check, exit 2" \
+  || fail "no rule files: could not check, exit 2 (rc=$RC $OUT)"
+OUT="$(bash "$TOOL" --root "$W/none" 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && pass "missing --root folder: exit 2" \
+  || fail "missing --root folder: exit 2 (rc=$RC)"
+OUT="$(bash "$TOOL" --bogus 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
+mkdir -p "$W/plain"
+OUT="$(cd "$W/plain" && bash "$TOOL" 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && pass "not a repository, no --root: exit 2" \
+  || fail "not a repository, no --root: exit 2 (rc=$RC)"
+OUT="$(bash "$TOOL" --help 2>&1)"
+RC=$?
+{ [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (check-rule-refs.test.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (check-rule-refs.test.sh)"
+  exit 1
+fi
