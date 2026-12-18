@@ -238,6 +238,35 @@ RC=$?
 [ "$RC" -eq 1 ] && [ -d "$(key_dir product/m.ts)" ] \
   && pass "release: a dirty path inside a product is asked of the product and kept" \
   || fail "release: a dirty path inside a product is asked of the product and kept (rc=$RC out=$OUT)"
+# The landed check asks the CALLER's checkout: a session in a linked worktree edits its own copy,
+# and the primary's clean copy of the same path says nothing about it.
+OUT="$(cd "$W/ws-seat" && bash "$TOOL" --take docs/w.md --prompt pw 2>&1)"
+mkdir -p "$W/ws-seat/docs" && printf 'seat draft\n' >"$W/ws-seat/docs/w.md"
+OUT="$(cd "$W/ws-seat" && bash "$TOOL" --release docs/w.md --prompt pw 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && [ -d "$(key_dir docs/w.md)" ] && contains "$OUT" "differs from HEAD" \
+  && pass "release: an edit left in a linked worktree keeps its lock" \
+  || fail "release: an edit left in a linked worktree keeps its lock (rc=$RC out=$OUT)"
+g -C "$W/ws-seat" add -- docs/w.md && g -C "$W/ws-seat" commit -q -m w -- docs/w.md
+OUT="$(cd "$W/ws-seat" && bash "$TOOL" --release docs/w.md --prompt pw 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ ! -d "$(key_dir docs/w.md)" ] \
+  && pass "release: committed in the linked worktree, it is released" \
+  || fail "release: committed in the linked worktree, it is released (rc=$RC out=$OUT)"
+# A path folded onto a product is asked of the product worktree it was spelled through.
+OUT="$(cd "$WS/product-seat" && bash "$TOOL" --take product-seat/src/f.ts --prompt pj 2>&1)"
+mkdir -p "$WS/product-seat/src" && printf 'f\n' >"$WS/product-seat/src/f.ts"
+OUT="$(cd "$WS/product-seat" && bash "$TOOL" --release product-seat/src/f.ts --prompt pj 2>&1)"
+RC=$?
+[ "$RC" -eq 1 ] && [ -d "$(key_dir product/src/f.ts)" ] \
+  && pass "release: a folded path dirty in the product worktree keeps its lock" \
+  || fail "release: a folded path dirty in the product worktree keeps its lock (rc=$RC out=$OUT)"
+g -C "$WS/product-seat" add -- src/f.ts && g -C "$WS/product-seat" commit -q -m f -- src/f.ts
+OUT="$(cd "$WS/product-seat" && bash "$TOOL" --release product-seat/src/f.ts --prompt pj 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && [ ! -d "$(key_dir product/src/f.ts)" ] \
+  && pass "release: a folded path committed in the product worktree is released" \
+  || fail "release: a folded path committed in the product worktree is released (rc=$RC out=$OUT)"
 mkdir -p "$W/plain/.cursor/ledger"
 bash "$TOOL" --root "$W/plain" --take a.txt --prompt pi >/dev/null 2>&1
 OUT="$(GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" --root "$W/plain" --release a.txt --prompt pi 2>&1)"
