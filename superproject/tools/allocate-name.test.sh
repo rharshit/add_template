@@ -61,6 +61,20 @@ check "peek honours floor" "6" 0
 run seq5
 check "peek did not store the floor" "1" 0
 
+# --floor takes a register footer's value as written, prefix and all (NM-2): `R-41`.
+run seq6 --prefix R- --width 2 --floor R-41
+check "prefixed floor" "R-42" 0
+run seq7 --floor R-07 --peek
+check "prefixed floor without --prefix" "8" 0
+run seq8 --prefix Q- --floor R-41
+[ "$RC" -eq 2 ] && pass "floor prefix differs from --prefix: exit 2" \
+  || fail "floor prefix differs from --prefix: exit 2 (rc=$RC out=$OUT)"
+run seq8 --floor R-x
+[ "$RC" -eq 2 ] && pass "floor neither a number nor prefixed: exit 2" \
+  || fail "floor neither a number nor prefixed: exit 2 (rc=$RC out=$OUT)"
+[ ! -e "$TOOL_STATE_DIR/allocations/seq8" ] && pass "refused floor reserves nothing" \
+  || fail "refused floor reserves nothing"
+
 run
 [ "$RC" -eq 2 ] && pass "no sequence: exit 2" || fail "no sequence: exit 2 (rc=$RC)"
 run 'bad name'
