@@ -234,6 +234,31 @@ reg "$W/fill.md" '<<FILL: highest>>' "| R-01 | one | high |
 run --check "$W/fill.md"
 expect "footer placeholder with entries" 1 "Used ids"
 
+# The footer may carry the prefix (NM-1): `R-05` is the form rule 05 ships.
+reg "$W/pfoot.md" R-05 "| R-01 | one | high |
+| R-05 | five | low |" "$E"
+run --check "$W/pfoot.md"
+expect "prefixed footer" 0 "VERDICT: verified"
+reg "$W/pfoot-low.md" R-3 "| R-01 | one | high |
+| R-05 | five | low |" "$E"
+run --check "$W/pfoot-low.md"
+expect "prefixed footer too low" 1 "below the highest"
+reg "$W/pfoot-other.md" Q-09 "| R-01 | one | high |
+| R-05 | five | low |" "$E"
+run --check "$W/pfoot-other.md"
+expect "footer with another register's prefix" 1 "prefix"
+reg "$W/pfoot-bad.md" R-x "| R-01 | one | high |
+| R-05 | five | low |" "$E"
+run --check "$W/pfoot-bad.md"
+expect "footer neither a number nor prefixed" 1 "is not a number"
+
+# The frame as bootstrap leaves it: prefix set and the footer at <PREFIX>-0.
+sed "s/Ids at or below \`[^\`]*\`/Ids at or below \`$P-0\`/" "$W/frame.md" >"$W/frame0.md"
+run --check "$W/frame0.md"
+expect "frame with prefix and footer filled" 0 "VERDICT: verified"
+contains "$(cat "$W/frame0.md")" "at or below \`$P-0\`" && pass "frame0: footer filled" \
+  || fail "frame0: footer filled"
+
 # Footer line missing.
 grep -v 'Ids at or below' "$W/ok.md" >"$W/nofoot.md"
 run --check "$W/nofoot.md"
@@ -272,10 +297,24 @@ expect "before write" 1
 run --write "$W/w.md"
 expect "write then check" 0 "VERDICT: verified"
 contains "$(cat "$W/w.md")" '| R-03 | three | low |' && pass "write: row regenerated" || fail "write: row regenerated"
-contains "$(cat "$W/w.md")" 'at or below `3`' && pass "write: footer raised to 3" || fail "write: footer raised"
+contains "$(cat "$W/w.md")" 'at or below `R-03`' && pass "write: placeholder footer set to R-03" \
+  || fail "write: placeholder footer set to R-03"
 contains "$(cat "$W/w.md")" 'R-99' && fail "write: stale row removed" || pass "write: stale row removed"
 run --check "$W/w.md"
 expect "check after write" 0
+
+# --write raises a footer in the form it has: prefixed stays prefixed, bare stays bare.
+reg "$W/wp.md" R-1 "| R-01 | one | high |
+| R-03 | three | low |" "$E"
+run --write "$W/wp.md"
+expect "write prefixed footer" 0
+contains "$(cat "$W/wp.md")" 'at or below `R-03`' && pass "write: prefixed footer raised" \
+  || fail "write: prefixed footer raised"
+reg "$W/wb.md" 1 "| R-01 | one | high |
+| R-03 | three | low |" "$E"
+run --write "$W/wb.md"
+contains "$(cat "$W/wb.md")" 'at or below `3`' && pass "write: bare footer raised, bare" \
+  || fail "write: bare footer raised, bare"
 
 # --write never lowers the footer.
 reg "$W/nolower.md" 40 "| R-01 | one | high |
