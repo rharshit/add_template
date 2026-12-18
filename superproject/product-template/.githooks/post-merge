@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+#
+# post-merge - after a merge, re-run the checkers whose inputs the merge changed, and warn.
+#
+# Two branches that each change a derived file can merge cleanly into a file no build produced:
+# nothing conflicts and the tests stay green, and pre-commit only notices at the next commit that
+# stages it. With several sessions merging each other's work (multi-session profile) that window is
+# a whole phase wide. This hook closes it at the merge itself.
+#
+# WARNING ONLY: it prints to stderr and always exits 0. It never rewrites a file; the repair is a
+# rebuild the author runs and commits as its own task.
+#
+# Each check runs only when the merge changed its inputs, and only when the project ships its
+# tool. A project adds its own derived artefacts to CHECKS below: one line each,
+#   "<path prefix>|<tool and arguments>"
+# The tool follows the checker contract in tools/README.md (0 verified, 1 a finding, 2 could not
+# check); a verified check prints nothing.
+#
+# Portability: bash 3.2 (macOS default). Install once per clone:  ./tools/install-git-hooks.sh
+
+set -uo pipefail
+
+CHECKS="
+issues.md|tools/issue-register.sh --check
+docs/agents/|tools/gen-agents.sh --check
+.claude/agents/|tools/gen-agents.sh --check
+"
+
+YEL=''
+RST=''
+if [ -t 2 ]; then
+  YEL=$'\033[33m'
+  RST=$'\033[0m'
+fi
+warn() { printf '%spost-merge: warning: %s%s\n' "$YEL" "$1" "$RST" >&2; }
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$ROOT" || exit 0
+
+# What the merge brought in. A squash merge ($1 = 1) leaves its changes staged, not committed.
+if [ "${1:-0}" = 1 ]; then
+  CHANGED="$(git diff --cached --name-only 2>/dev/null)"
+elif git rev-parse --verify --quiet ORIG_HEAD >/dev/null; then
+  CHANGED="$(git diff --name-only ORIG_HEAD HEAD 2>/dev/null)"
+else
+  exit 0
+fi
+[ -n "$CHANGED" ] || exit 0
+
+touched() { # <path prefix>: true when the merge changed a path under it
+  printf '%s\n' "$CHANGED" | awk -v p="$1" 'index($0, p) == 1 { f = 1 } END { exit !f }'
+}
+
+ran=""
+while IFS='|' read -r prefix cmd; do
+  [ -n "$prefix" ] || continue
+  touched "$prefix" || continue
+  case " $ran " in *" $cmd|"*) continue ;; esac
+  ran="$ran $cmd|"
+  tool="${cmd%% *}"
+  [ -x "$tool" ] || continue
+  # shellcheck disable=SC2086 # the arguments are a word list by design
+  out="$($cmd 2>&1)"
+  rc=$?
+  [ "$rc" -eq 0 ] && continue
+  warn "the merge changed $prefix and '$cmd' exited $rc:"
+  printf '%s\n' "$out" | sed 's/^/  /' >&2
+  warn "rebuild or fix it, and commit the repair as its own task"
+done <<EOF_CHECKS
+$CHECKS
+EOF_CHECKS
+
+rules="$(printf '%s\n' "$CHANGED" | grep '^\.cursor/rules/' || true)"
+if [ -n "$rules" ]; then
+  warn "the merge changed rules; re-read them before the next task:"
+  printf '%s\n' "$rules" | sed 's/^/  /' >&2
+fi
+exit 0
