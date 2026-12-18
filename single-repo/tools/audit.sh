@@ -7,30 +7,41 @@
 # the skeleton: the checks themselves live in audit.conf, one line each, so the script never
 # changes per ecosystem.
 #
-# Usage:  audit.sh [--conf <file>]        (default conf: audit.conf beside this script)
-#   -h, --help   this text
+# Usage:  audit.sh [--conf <file>] [--require-tools]   (default conf: audit.conf beside this script)
+#   --require-tools  a scanner that is not installed is a FINDING, not a skip (what CI passes)
+#   -h, --help       this text
 #
 # Conf lines:  <name>: <command line>      (# comments and blank lines ignored)
 #
 # For each active line: when the command's first word is not on PATH, print
-# "skipped <name> (<cmd> not installed)"; otherwise run it through sh -c and print "ok <name>" or
-# "FINDING <name> (exit <rc>)" followed by the last 20 lines of its output.
+# "skipped <name> (<cmd> not installed)", or with --require-tools
+# "FINDING <name> (<cmd> not installed, --require-tools)"; otherwise run it through sh -c and print
+# "ok <name>" or "FINDING <name> (exit <rc>)" followed by the last 20 lines of its output.
 #
-# Exit codes: 0 every check that ran was clean, 1 at least one FINDING, 2 nothing could run (no
-# active line, or every command missing) or bad usage. Last line: VERDICT: verified | finding |
-# could not check.
+# A scanner that did not run did not scan: a security check that reports nothing because it never
+# ran looks exactly like a clean tree. So a skip is never a pass (the gate's contract, NM-7).
+#
+# Exit codes: 0 every check ran and was clean, 1 at least one FINDING, 2 bad usage or nothing to
+# check (no conf, no active line), 3 incomplete - no FINDING, but a scanner was skipped because it
+# is not installed. A finding outranks incomplete. Last line: VERDICT: verified | finding |
+# could not check | incomplete.
 
 set -uo pipefail
 
-usage() { sed -n '2,/^# could not check/p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^# could not check | incomplete/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="$HERE/audit.conf"
+REQUIRE_TOOLS=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help)
       usage
       exit 0
+      ;;
+    --require-tools)
+      REQUIRE_TOOLS=1
+      shift
       ;;
     --conf)
       [ $# -ge 2 ] || {
@@ -78,8 +89,13 @@ while IFS= read -r line || [ -n "$line" ]; do
     break
   done
   if [ -z "$first" ] || ! command -v "$first" >/dev/null 2>&1; then
-    echo "skipped $name (${first:-?} not installed)"
-    SKIPPED=$((SKIPPED + 1))
+    if [ "$REQUIRE_TOOLS" -eq 1 ]; then
+      echo "FINDING $name (${first:-?} not installed, --require-tools)"
+      FINDINGS=$((FINDINGS + 1))
+    else
+      echo "skipped $name (${first:-?} not installed)"
+      SKIPPED=$((SKIPPED + 1))
+    fi
     continue
   fi
   RAN=$((RAN + 1))
@@ -98,6 +114,10 @@ echo "ran $RAN, skipped $SKIPPED, findings $FINDINGS"
 if [ "$FINDINGS" -gt 0 ]; then
   echo "VERDICT: finding"
   exit 1
+fi
+if [ "$SKIPPED" -gt 0 ]; then
+  echo "VERDICT: incomplete"
+  exit 3
 fi
 if [ "$RAN" -eq 0 ]; then
   echo "VERDICT: could not check"
