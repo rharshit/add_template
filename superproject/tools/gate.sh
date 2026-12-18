@@ -4,7 +4,8 @@
 #
 # Steps, in order (rule 17, "The verification gate"):
 #   shell      the repository's own shell scripts: bash -n always; shellcheck and shfmt -d when
-#              installed (tracked *.sh files and the git hooks)
+#              installed (*.sh files and the git hooks, tracked or untracked but not ignored;
+#              with --staged, the staged ones). It prints how many files it read.
 #   format     the project's format CHECK (never a rewrite)       } commands from tools/gate.conf,
 #   lint       the project's linter                                } named in CODE_STYLE.md
 #   types      the project's type checker                         }
@@ -92,14 +93,24 @@ run_step() {
 }
 
 # ---- shell: the repository's own scripts ----
+# Untracked, non-ignored files are read too: a new script is untracked until it is staged, and
+# that is when its author runs the gate, so a list of tracked files alone would pass a file it never
+# read. An ignored file is not this repository's code.
+SHELL_RE='\.sh$|^\.githooks/[^/.]+$'
 if [ "$STAGED" -eq 1 ]; then
-  SHELL_FILES="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR | grep -E '\.sh$|^\.githooks/[^/.]+$' || true)"
+  SHELL_FILES="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR \
+    | grep -E "$SHELL_RE" || true)"
 else
-  SHELL_FILES="$(git -c core.quotepath=off ls-files | grep -E '\.sh$|^\.githooks/[^/.]+$' || true)"
+  SHELL_FILES="$({
+    git -c core.quotepath=off ls-files
+    git -c core.quotepath=off ls-files --others --exclude-standard
+  } | grep -E "$SHELL_RE" || true)"
 fi
 shell_fail=0
+shell_read=0
 while IFS= read -r f; do
   [ -z "$f" ] || [ ! -f "$f" ] && continue
+  shell_read=$((shell_read + 1))
   if ! bash -n "$f" 2>/dev/null; then
     printf '        bash -n: %s\n' "$f"
     shell_fail=1
@@ -129,7 +140,8 @@ for t in shellcheck shfmt; do
 $SHELL_FILES
 EOF
 done
-if [ "$shell_fail" -eq 1 ]; then bad "shell"; else ok "shell"; fi
+if [ "$shell_read" -eq 1 ]; then shell_count="1 file"; else shell_count="$shell_read files"; fi
+if [ "$shell_fail" -eq 1 ]; then bad "shell ($shell_count)"; else ok "shell ($shell_count)"; fi
 
 # ---- project steps ----
 run_step format
