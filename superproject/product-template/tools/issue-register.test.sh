@@ -60,16 +60,62 @@ echo "issue-register.test.sh"
   exit 1
 }
 
-# The shipped empty frame is clean.
+# The shipped frame: "could not check" while its prefix is a placeholder, else verified.
 cp "$FRAME" "$W/frame.md"
+FPFX="$(sed -n 's/^ID prefix for this [^:]*: `\([^`]*\)-NN`.*/\1/p' "$FRAME" | head -n 1)"
 run --check "$W/frame.md"
-expect "clean frame" 0 "VERDICT: verified"
+if [[ "$FPFX" =~ ^[A-Z][A-Z0-9]*$ ]]; then
+  expect "shipped frame, prefix $FPFX" 0 "VERDICT: verified"
+else
+  expect "shipped frame, prefix not yet set" 2 "VERDICT: could not check"
+fi
+
+# The frame with its prefix filled in, as bootstrap does, is clean.
+P="${FPFX}"
+[[ "$P" =~ ^[A-Z][A-Z0-9]*$ ]] || P=R
+sed "s/^\(ID prefix for this [^:]*: \`\)[^\`]*-NN\`/\1$P-NN\`/" "$FRAME" >"$W/frame.md"
+run --check "$W/frame.md"
+expect "frame with its prefix filled" 0 "VERDICT: verified"
 [ "$(last_line)" = "VERDICT: verified" ] && pass "clean frame: verdict is last line" || fail "clean frame: verdict last ($OUT)"
 
 # Default mode is --check and default path is issues.md in the current directory.
 OUT="$(cd "$W" && cp frame.md issues.md && bash "$TOOL" 2>&1)"
 RC=$?
 expect "default args" 0
+
+# A prefix may carry digits after its first capital (NM-1).
+{
+  printf '# Known issues\n\nID prefix for this repository: `A2-NN`.\n\n'
+  entry A2-01 "one" high open
+  printf '## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n'
+  printf '| A2-01 | one | high |\n\n'
+  printf '## Used ids\n\nIds at or below `1` have been used.\n'
+} >"$W/digits.md"
+run --check "$W/digits.md"
+expect "prefix with digits" 0 "VERDICT: verified"
+
+# A placeholder prefix, an old-style one, a bad one, or none at all: could not check.
+reg "$W/ph-pfx.md" 0 "| - | - | - |" ""
+sed 's/`R-NN`/`<<FILL: PREFIX>>-NN`/' "$W/ph-pfx.md" >"$W/fill-pfx.md"
+run --check "$W/fill-pfx.md"
+expect "placeholder prefix" 2 "VERDICT: could not check"
+contains "$OUT" "placeholder" && pass "placeholder prefix: says why" \
+  || fail "placeholder prefix: says why ($OUT)"
+sed 's/`R-NN`/`<R>-NN`/' "$W/ph-pfx.md" >"$W/old-pfx.md"
+run --check "$W/old-pfx.md"
+expect "old-style prefix placeholder" 2 "VERDICT: could not check"
+sed 's/`R-NN`/`2R-NN`/' "$W/ph-pfx.md" >"$W/bad-pfx.md"
+run --check "$W/bad-pfx.md"
+expect "prefix starting with a digit" 2 "VERDICT: could not check"
+grep -v '^ID prefix' "$W/ph-pfx.md" >"$W/no-pfx.md"
+run --check "$W/no-pfx.md"
+expect "no prefix line" 2 "VERDICT: could not check"
+cp "$W/fill-pfx.md" "$W/fill-pfx.orig"
+run --write "$W/fill-pfx.md"
+expect "write with a placeholder prefix" 2 "VERDICT: could not check"
+if cmp -s "$W/fill-pfx.md" "$W/fill-pfx.orig"; then
+  pass "write with a placeholder prefix: file untouched"
+else fail "write with a placeholder prefix: file untouched"; fi
 
 # Two entries, in order, table and footer right.
 E2="$(
@@ -263,7 +309,9 @@ contains "$(cat "$W/col.md")" '| X-02 | two | low |  |' && pass "new id gets bla
 
 # --write on no entries writes the placeholder with one dash per column.
 {
-  printf '# Known issues\n\n## Summary\n\n| ID | Title | Severity | Fix locus |\n|----|-------|----------|-----------|\n| X-01 | gone | high | a |\n\n'
+  printf '# Known issues\n\nID prefix for this register: `X-NN`.\n\n'
+  printf '## Summary\n\n| ID | Title | Severity | Fix locus |\n'
+  printf '|----|-------|----------|-----------|\n| X-01 | gone | high | a |\n\n'
   printf '## Used ids\n\nIds at or below `1` have been used.\n'
 } >"$W/empty.md"
 run --write "$W/empty.md"
