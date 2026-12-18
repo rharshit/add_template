@@ -29,7 +29,10 @@
 #                     and a commit in one never waits for a commit in another. Same rules as the
 #                     registry mutex: LEDGER_MUTEX_TRIES tries 1 s apart, and only a readable
 #                     heartbeat older than 300 s is stale and reclaimed. Already yours: refresh
-#                     it, exit 0. Still held by a live peer: name it, exit 3.
+#                     it, exit 0. Still held by a live peer: name it, exit 3. A reclaim is atomic:
+#                     the stale directory is renamed to a dot-named tombstone, so of several
+#                     reclaimers only one rename wins, and a mutex retaken after the staleness
+#                     check is put back, never taken.
 #   --release-commit <prompt>
 #                     remove the commit mutex, whatever the commit did; only its holder may. Not
 #                     held, or held by another prompt: say "not held", keep it, exit 1.
@@ -57,6 +60,10 @@
 # The key is the first 16 hex characters of the SHA-1 of the ledger-root-relative path, with a path
 # spelled through a product's linked worktree folded onto the product's own path first.
 # Rows carry no age: a relative "since" would make --check drift with the clock.
+#
+# Test only: LEDGER_TEST_RECLAIM_GATE=<file> pauses a mutex reclaim between its staleness check and
+# its rename: the tool creates <file>.waiting, then waits up to 10 s for <file> to exist, so a
+# test can order a second reclaimer inside that window. Never set it outside a test.
 #
 # Exit codes: 0 done / equal, 1 held, not owner, not held, not landed, an expired lock not
 #             beaten, or claims.md differs,
@@ -450,21 +457,78 @@ HDR
   fi
 }
 
+# test_pause: the test-only pause point between a reclaim's staleness check and its rename
+# (LEDGER_TEST_RECLAIM_GATE, in the header). Unset, it does nothing.
+test_pause() {
+  local gate="${LEDGER_TEST_RECLAIM_GATE:-}" n=0
+  [ -n "$gate" ] || return 0
+  : >"$gate.waiting"
+  while [ ! -e "$gate" ] && [ "$n" -lt 100 ]; do
+    sleep 0.1
+    n=$((n + 1))
+  done
+}
+
+# reclaim_stale <dir> <heartbeat judged stale>: remove a stale lock so the next mkdir can take it.
+# Removing it in place is check-then-act: a reclaimer that judged it stale could remove the lock
+# another reclaimer had just taken, and both would hold it. So the directory is renamed to a
+# tombstone first - one rename succeeds, and a caller whose rename failed takes nothing on this
+# pass - and the tombstone is then judged, not the path: a caller delayed between its check and its
+# rename may have renamed a lock retaken meanwhile. Its heartbeat is the one judged stale: removed.
+# It holds a newer meta: a live lock, put back. It holds no meta: an acquire caught mid-way,
+# removed, because that acquirer's own meta write then fails and it tries again (acquire_mutex).
+# The tombstone's name starts with a dot, so no lock glob (*/, */meta, file-*/meta) walks it, and
+# it carries this process id, so no live peer shares it.
+# Returns 0 when the stale lock is gone, 1 when a peer moved first (re-check at once), 2 when the
+# stale lock could not be renamed (a failed try).
+reclaim_stale() {
+  local dir="$1" hb="$2" tomb name
+  name=".reclaim-$(basename "$dir").$$"
+  tomb="$(dirname "$dir")/$name"
+  rm -rf "$tomb" # left by a dead process that had this id; renaming onto it would nest the lock
+  if ! mv "$dir" "$tomb" 2>/dev/null; then
+    [ "$(meta_field heartbeat "$dir/meta")" != "$hb" ] || return 2
+    return 1
+  fi
+  if [ "$(meta_field heartbeat "$tomb/meta")" = "$hb" ] || [ ! -f "$tomb/meta" ]; then
+    rm -rf "$tomb"
+    return 0
+  fi
+  if [ ! -e "$dir" ] && mv "$tomb" "$dir" 2>/dev/null; then
+    [ -e "$dir/$name" ] || return 1
+    mv "$dir/$name" "$tomb" # a lock taken in between: mv nested the tombstone inside it
+  fi
+  echo "the lock $(basename "$dir") was retaken by '$(meta_field prompt "$tomb/meta")' after it" \
+    "was judged stale, and was taken again before it could be put back; that holder has lost it" >&2
+  rm -rf "$tomb"
+  return 1
+}
+
 # acquire_mutex <dir> <meta lines>: a bounded mkdir mutex (LEDGER_MUTEX_TRIES tries, default 30,
 # 1 s apart). Stale only on a readable heartbeat older than MUTEX_TTL: a directory with no meta is
 # an acquire caught mid-way, and a meta with no heartbeat is malformed; both are waited on, never
-# deleted, because deleting a live lock costs the work behind it.
+# deleted, because deleting a live lock costs the work behind it. A stale one is reclaimed by
+# reclaim_stale. The meta is created exclusively (noclobber) and read back: a write into a
+# directory a reclaimer renamed away, or into one a peer made at the same path, is not a take.
 acquire_mutex() {
-  local dir="$1" meta="$2" i=0 tries="${LEDGER_MUTEX_TRIES:-30}" hb
+  local dir="$1" meta="$2" i=0 tries="${LEDGER_MUTEX_TRIES:-30}" hb body="" rc
   while [ "$i" -lt "$tries" ]; do
     if mkdir "$dir" 2>/dev/null; then
-      printf '%s\nheartbeat: %s\n' "$meta" "$(now)" >"$dir/meta"
-      return 0
+      body="$(printf '%s\nheartbeat: %s' "$meta" "$(now)")"
+      if (set -C && printf '%s\n' "$body" >"$dir/meta") 2>/dev/null \
+        && [ "$(cat "$dir/meta" 2>/dev/null)" = "$body" ]; then
+        return 0
+      fi
+      continue
     fi
+    # Our own meta, put back by a reclaimer that renamed it before the read-back: held.
+    [ -z "$body" ] || [ "$(cat "$dir/meta" 2>/dev/null)" != "$body" ] || return 0
     hb="$(meta_field heartbeat "$dir/meta")"
     if is_epoch "$hb" && [ "$(($(now) - hb))" -gt "$MUTEX_TTL" ]; then
-      rm -rf "$dir"
-      continue
+      test_pause
+      reclaim_stale "$dir" "$hb"
+      rc=$?
+      [ "$rc" -eq 2 ] || continue
     fi
     sleep 1
     i=$((i + 1))
