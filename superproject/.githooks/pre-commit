@@ -425,6 +425,9 @@ fi
 if [ -f tools/issue-register.sh ]; then
   while IFS= read -r f; do
     case "$f" in issues.md | */issues.md) ;; *) continue ;; esac
+    # product-template/ at a superproject root is the seed every new product is copied from; its
+    # register keeps the placeholder prefix on purpose, so it is not a live register.
+    case "$f" in product-template/*) continue ;; esac
     [ -f "$B/$f" ] || continue
     out="$(bash tools/issue-register.sh --check "$B/$f" 2>&1 </dev/null)"
     checker_verdict $? "$out" \

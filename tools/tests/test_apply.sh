@@ -584,7 +584,9 @@ done
 # whose target is missing. Three kinds are read: a `tools/<x>` path, a `.github/workflows/<x>`
 # path (in any file), and a relative Markdown link (in *.md and *.mdc, code spans skipped, the
 # #anchor dropped). A tool path resolves from the file's own root (product-template/ for a file
-# under it), `../tools/<x>` from the project root (where a product's `..` leads). A workflow
+# under it). A `../` path resolves from the file's own folder, as a link does (a rule's
+# `../../tools/<x>` is the project's tools/<x>); failing that, as a command run from a product,
+# one level below the project root, so `../tools/<x>` is the project's tools/<x>. A workflow
 # ships as <name>.example, inactive until renamed, so either name satisfies it.
 ref_gaps() {
   local root="$1" f home dir ref t tab pat
@@ -598,7 +600,10 @@ ref_gaps() {
     {
       grep -oE "$pat" "$root/$f" | sed -E 's|^[^.t]||' | while IFS= read -r ref; do
         case "$ref" in
-          ../*) t="$root/${ref#../}" ;;
+          ../*)
+            t="$dir/$ref"
+            [ -e "$t" ] || [ ! -e "$root/${ref#../}" ] || t="$root/${ref#../}"
+            ;;
           ./*) t="$home/${ref#./}" ;;
           *) t="$home/$ref" ;;
         esac
