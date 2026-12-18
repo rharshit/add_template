@@ -153,7 +153,10 @@ untracked file that was never committed, and a dirty file inside a product asked
 
 ## Editing a file without colliding
 
-The file-edit lock is what guarantees two prompts never touch the same file at once. Around it:
+The file-edit lock is what guarantees two prompts never touch the same file at once. Each session
+exports `LEDGER_PROMPT=<prompt id>`: the pre-commit hook then refuses a staged path whose file lock
+another prompt holds, and with `LEDGER_PROMPT` unset it only warns, listing the locked paths. Around
+the lock:
 
 1. **Declare scope up front.** When you create the ledger, list the files or directories you intend
    to touch in your `prompts.md` `scope:` line. If that scope overlaps another **active** prompt's
