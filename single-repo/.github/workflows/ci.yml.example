@@ -51,6 +51,15 @@ jobs:
       - name: Install dependencies
         run: <<FILL: REPRODUCIBLE_INSTALL_COMMAND>>
 
+      # The gate's shell step reads every script with shellcheck and shfmt; without them it exits
+      # 3, incomplete, and this job fails. Install the versions CODE_STYLE.md names first, for
+      # example (uncomment and pin):
+      # - name: Install shellcheck and shfmt
+      #   run: |
+      #     sudo apt-get update && sudo apt-get install -y shellcheck
+      #     go install mvdan.cc/sh/v3/cmd/shfmt@<<FILL: SHFMT_VERSION>>
+      #     echo "$(go env GOPATH)/bin" >>"$GITHUB_PATH"
+
       # The one gate, the same command a developer runs (rule 17): shell checks, format check,
       # lint, type check, targeted tests, the shipped self-tests, the guard pack and the full suite.
       # A step not configured in tools/gate.conf is printed as SKIPPED, never passed silently.
