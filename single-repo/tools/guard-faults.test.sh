@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+#
+# guard-faults.test.sh - plant each guarded fault and expect its guard to refuse it.
+#
+# Why: a guard is proven only by the fault it exists to stop. A hook whose own tests all pass can
+# still let that fault through, when no test ever planted it: an attribution line on a merge, a
+# checker that read nothing and called it verified. This builds scratch repositories from this
+# project's own hooks and tools, plants one fault in each, and checks the answer: a refusal that
+# names the fault, or the checker contract's "could not check". It also commits something clean
+# through the same hooks first, so a refusal is the fault's and not the scratch repository's.
+#
+# A future guard is one more case: write a case_<name> function that calls new_repo and the
+# expect_* helpers, and add <name> to CASES. A checker that must say "could not check" when it has
+# nothing to read is one more line in case_empty_inputs.
+#
+# Never touches the real tree: every repository is under mktemp -d and removed on exit. A tool
+# this project does not ship (another variant's, or an opt-in profile's) is reported as skipped.
+#
+# Run:  bash tools/guard-faults.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+# A hook or caller may export these; they would point every git call below at another repository.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/guard-faults.XXXXXX")"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+skip() { printf '  skip - %s\n' "$1"; }
+contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac }
+
+# The planted attribution lines, built from parts so this file is never read as carrying one.
+TRAILER="Co-Authored""-By: Someone <someone@example.test>"
+GENLINE="Generated"" with some tool"
+SCISSORS='# ------------------------ >8 ------------------------'
+
+echo "guard-faults.test.sh"
+
+# g <git args...>: git in the current repository, with no signing from the caller's config.
+g() { git -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+
+# new_repo <name> [<tool file>...]: a fresh repository at $SCRATCH/<name>, on branch main, holding
+# this project's git hooks (untracked: no commit below records them) and the
+# named files from tools/, with the hooks installed by install-git-hooks.sh. It commits one clean
+# file through the hooks; when the hooks refuse that, the case cannot be judged, which is a FAIL.
+# Sets REPO; returns 1 when a named tool is not shipped here or the clean commit was refused.
+new_repo() {
+  local name="$1" t out
+  shift
+  REPO="$SCRATCH/$name"
+  mkdir -p "$REPO/.githooks" "$REPO/tools" || return 1
+  for t in "$@"; do
+    if [ ! -f "$SRC/tools/$t" ]; then
+      skip "$name: $t is not shipped in this project"
+      return 1
+    fi
+    cp -p "$SRC/tools/$t" "$REPO/tools/$t"
+  done
+  for t in pre-commit commit-msg; do cp -p "$SRC/.githooks/$t" "$REPO/.githooks/$t"; done
+  for t in .shellcheckrc .editorconfig; do [ -f "$SRC/$t" ] && cp -p "$SRC/$t" "$REPO/$t"; done
+  cp -p "$SRC/tools/install-git-hooks.sh" "$REPO/tools/"
+  cd "$REPO" || return 1
+  g init -q && g symbolic-ref HEAD refs/heads/main \
+    && g config user.email guard@example.test && g config user.name "Guard Test" || return 1
+  bash tools/install-git-hooks.sh >/dev/null 2>&1 || {
+    fail "$name: install-git-hooks.sh installs the hooks"
+    return 1
+  }
+  printf 'base\n' >base.txt
+  g add base.txt
+  if out="$(g commit -q -m "chore: base" 2>&1)"; then
+    return 0
+  fi
+  fail "$name: a clean commit passes the hooks, so a refusal below is the fault's ($out)"
+  return 1
+}
+
+# expect_refused <label> <words the guard prints> <command...>: the command fails, prints the
+# words, and HEAD has not moved.
+expect_refused() {
+  local label="$1" words="$2" before out rc
+  shift 2
+  before="$(g rev-parse HEAD)"
+  out="$("$@" 2>&1 </dev/null)"
+  rc=$?
+  if [ "$rc" -ne 0 ] && contains "$out" "$words" && [ "$(g rev-parse HEAD)" = "$before" ]; then
+    pass "$label: refused"
+  else
+    fail "$label: refused, naming '$words' (exit $rc, HEAD moved: \
+$([ "$(g rev-parse HEAD)" = "$before" ] && echo no || echo yes)): $(tail -3 <<<"$out")"
+  fi
+}
+
+# expect_accepted <label> <command...>: the command succeeds and HEAD moves.
+expect_accepted() {
+  local label="$1" before out rc
+  shift
+  before="$(g rev-parse HEAD)"
+  out="$("$@" 2>&1 </dev/null)"
+  rc=$?
+  if [ "$rc" -eq 0 ] && [ "$(g rev-parse HEAD)" != "$before" ]; then
+    pass "$label: accepted"
+  else
+    fail "$label: accepted (exit $rc): $(tail -3 <<<"$out")"
+  fi
+}
+
+# expect_cannot_check <label> <command...>: exit 2 and the last line VERDICT: could not check.
+expect_cannot_check() {
+  local label="$1" out rc
+  shift
+  out="$("$@" 2>&1 </dev/null)"
+  rc=$?
+  if [ "$rc" -eq 2 ] && [ "$(tail -n 1 <<<"$out")" = "VERDICT: could not check" ]; then
+    pass "$label: could not check (exit 2)"
+  else
+    fail "$label: could not check, never a pass (exit $rc, last: $(tail -n 1 <<<"$out"))"
+  fi
+}
+
+# stage_change: a new staged file, so the next commit has something to record.
+N=0
+stage_change() {
+  N=$((N + 1))
+  printf 'change %s\n' "$N" >"change-$N.txt"
+  g add "change-$N.txt"
+}
+
+# (a) A merge subject is exempt from the format rules, never from the attribution rule.
+case_merge_trailer() {
+  new_repo merge-trailer || return 0
+  g checkout -q -b side && stage_change && g commit -q -m "feat: side work"
+  g checkout -q main && stage_change && g commit -q -m "feat: main work"
+  printf "Merge branch 'side'\n\n%s\n" "$TRAILER" >"$SCRATCH/msg"
+  expect_refused "merge with a co-author trailer" "no attribution lines" \
+    g merge --no-ff -q -F "$SCRATCH/msg" side
+  g merge --abort >/dev/null 2>&1
+}
+
+# (b) A revert subject is exempt from the format rules, never from the attribution rule.
+case_revert_generated() {
+  new_repo revert-generated || return 0
+  stage_change
+  printf 'Revert "feat: x"\n\nThis reverts an earlier commit.\n\n%s\n' "$GENLINE" >"$SCRATCH/msg"
+  expect_refused "revert with a generated-with line" "no attribution lines" \
+    g commit -q -F "$SCRATCH/msg"
+}
+
+# (c) Git drops everything below the scissors line of a message it edits, so a trailer there never
+# reaches history and is accepted; the same trailer above it is part of the message and refused.
+# Git cuts at the scissors line only when the message is edited, so the commit edits it, with an
+# editor that changes nothing.
+case_fixup_scissors() {
+  new_repo fixup-scissors || return 0
+  stage_change
+  printf 'fixup! chore: base\n\n%s\n%s\n' "$SCISSORS" "$TRAILER" >"$SCRATCH/msg"
+  expect_accepted "fixup with the trailer below the scissors line" \
+    env GIT_EDITOR=true git -c commit.gpgsign=false commit -q -e --cleanup=scissors \
+    -F "$SCRATCH/msg"
+  if contains "$(g log -1 --format=%B)" "Someone"; then
+    fail "fixup below the scissors: the trailer reached history"
+  else
+    pass "fixup below the scissors: the trailer did not reach history"
+  fi
+  stage_change
+  printf 'fixup! chore: base\n\n%s\n%s\n' "$TRAILER" "$SCISSORS" >"$SCRATCH/msg"
+  expect_refused "fixup with the trailer above the scissors line" "no attribution lines" \
+    env GIT_EDITOR=true git -c commit.gpgsign=false commit -q -e --cleanup=scissors \
+    -F "$SCRATCH/msg"
+}
+
+# plain_repo <name>: a fresh repository at $SCRATCH/<name> with no commit, no hooks and nothing
+# tracked: nothing for a checker to read. Sets REPO.
+plain_repo() {
+  REPO="$SCRATCH/$1"
+  mkdir -p "$REPO/tools" && cd "$REPO" && g init -q || return 1
+  [ -f "$SRC/tools/workspace-root.sh" ] && cp -p "$SRC/tools/workspace-root.sh" tools/
+  return 0
+}
+
+# (d) A checker given nothing to read says "could not check", never "verified".
+# checker <tool file> <args...>: run it from the case repository, if this project ships it.
+checker() {
+  local t="$1"
+  shift
+  if [ ! -f "$SRC/tools/$t" ]; then
+    skip "empty input: $t is not shipped in this project"
+    return 0
+  fi
+  cp -p "$SRC/tools/$t" "$REPO/tools/$t"
+  expect_cannot_check "empty input: $(printf '%s' "$t $*" | sed 's/ *$//')" bash "tools/$t" "$@"
+}
+case_empty_inputs() {
+  plain_repo empty-inputs || return 0
+  mkdir -p .cursor/rules empty-a empty-b
+  : >empty.md
+  printf '# nothing but a comment\n' >comment-only.conf
+  checker issue-register.sh --check empty.md
+  checker check-portable-paths.sh
+  checker check-rule-refs.sh --root .
+  checker check-placeholders.sh
+  checker check-rule-budget.sh --rules .cursor/rules
+  checker check-hook-timeouts.sh .
+  checker check-current-state.sh --root .
+  checker compare-test-counts.sh empty-a empty-b
+  checker gen-agents.sh --check
+  checker check-patch.sh
+  checker audit.sh --conf comment-only.conf
+  checker multiarch-check.sh --conf comment-only.conf
+  checker check-gitlinks.sh
+  checker check-gate-contract.sh --root empty-a
+}
+
+# (e) A gate step whose tool is missing makes the run incomplete (exit 3), and pre-commit refuses.
+case_gate_missing_tool() {
+  new_repo gate-missing-tool gate.sh || return 0
+  printf 'lint: guard-faults-no-such-linter --check\n' >tools/gate.conf
+  local out rc
+  out="$(bash tools/gate.sh 2>&1 </dev/null)"
+  rc=$?
+  if [ "$rc" -eq 3 ] && [ "$(tail -n 1 <<<"$out")" = "VERDICT: incomplete" ]; then
+    pass "gate with a missing step tool: incomplete (exit 3)"
+  else
+    fail "gate with a missing step tool: incomplete (exit $rc, last: $(tail -n 1 <<<"$out"))"
+  fi
+  stage_change
+  expect_refused "pre-commit on an incomplete gate" "verification gate is incomplete" \
+    g commit -q -m "chore: a change the gate cannot fully check"
+}
+
+# (f) A staged file over the size ceiling, and a tool script staged without its run bit.
+case_staged_files() {
+  new_repo staged-files || return 0
+  head -c 200 /dev/zero | tr '\0' 'x' >big.txt
+  printf '\n' >>big.txt
+  g add big.txt
+  expect_refused "a staged file over the size ceiling" "above the size ceiling" \
+    env PRECOMMIT_MAX_BYTES=100 git -c commit.gpgsign=false commit -q -m "chore: add a big file"
+  g rm -q --cached big.txt
+  local run="plain-run.sh"
+  printf '#!/usr/bin/env bash\necho hi\n' >"tools/$run"
+  chmod 644 "tools/$run"
+  g add "tools/$run"
+  expect_refused "a tool script without its run bit" "run file is not executable" \
+    g commit -q -m "chore: add a tool"
+}
+
+CASES="merge_trailer revert_generated fixup_scissors empty_inputs gate_missing_tool staged_files"
+for c in $CASES; do
+  "case_$c"
+  cd "$SCRATCH" || exit 1
+done
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (guard-faults.test.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (guard-faults.test.sh)"
+  exit 1
+fi
