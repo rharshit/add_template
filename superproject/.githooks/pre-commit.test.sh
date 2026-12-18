@@ -68,9 +68,10 @@ git -C "$R" checkout -q main
 
 # The gate's verdict (NT-8, X-240): exit 1 refuses the commit; 3, incomplete (a step skipped for a
 # missing tool), refuses too, with its own message naming the skipped tools and how to install them;
-# 2, could not run, warns and lets it through.
+# 2, could not run, warns and lets it through; any other code (a gate killed by a signal: 130, 137)
+# refuses, because a gate that stopped part way checked nothing it can vouch for.
 mkdir -p "$R/tools"
-for grc in 1 3 2; do
+for grc in 1 3 2 130 137; do
   printf '#!/usr/bin/env bash\necho "SKIPPED lint (x not installed)"\nexit %s\n' "$grc" >"$R/tools/gate.sh"
   git -C "$R" add tools/gate.sh
   git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: gate $grc"
@@ -82,6 +83,10 @@ for grc in 1 3 2; do
   case "$grc:$RC:$OUT" in
     1:0:*) fail "gate exit 1: commit refused" ;;
     1:*) pass "gate exit 1: commit refused" ;;
+    130:0:* | 137:0:*) fail "gate exit $grc: a gate that stopped part way refuses the commit" ;;
+    130:*"exit $grc"* | 137:*"exit $grc"*)
+      pass "gate exit $grc: a gate that stopped part way refuses the commit, naming the code"
+      ;;
     3:0:*) fail "gate exit 3: incomplete refuses the commit" ;;
     3:*"x not installed"*install*) pass "gate exit 3: incomplete refuses, naming the tool and the install" ;;
     2:0:*"could not run"*) pass "gate exit 2: warns could not run, commit goes through" ;;
