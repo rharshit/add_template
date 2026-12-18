@@ -15,7 +15,8 @@
 # Entries: a heading "## <ID> - <title>" or "### <ID> - <title>" outside any ``` fenced block,
 # where <ID> is <PREFIX>-<digits>. The prefix is the one declared by the line
 # "ID prefix for this ...: `X-NN`" when X is plain capitals, otherwise any [A-Z]+.
-# Each entry's **Severity:** and **State:** first words are read.
+# Each entry's **Severity:** and **State:** first words are read; a word ends at the first
+# character that is not a letter, so `fixed,` and `open;` read as fixed and open.
 #
 # --check findings (one per line, then the verdict): duplicate id; missing Severity or State; State
 #   not open|fixed; Severity not critical|high|medium|low; entries out of order (severity, then
@@ -80,7 +81,13 @@ parse() {
       id = ""
     }
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
-    function first(s) { s = trim(s); sub(/[ \t].*/, "", s); return s }
+    # The first word ends at the first non-letter (`fixed,` reads as fixed); a value that does not
+    # start with a letter keeps its first token, so the check names it rather than calling it empty.
+    function first(s) {
+      s = trim(s)
+      if (match(s, /^[A-Za-z]+/)) return substr(s, 1, RLENGTH)
+      sub(/[ \t].*/, "", s); return s
+    }
     /^```/ { fence = !fence; next }
     fence { next }
     /^#+ / {
