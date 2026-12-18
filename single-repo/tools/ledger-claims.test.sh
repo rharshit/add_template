@@ -154,6 +154,53 @@ for round in 1 2 3; do
 done
 [ "$WINS" -eq 3 ] && pass "race: exactly one concurrent take wins (3 rounds)" || fail "race: exactly one winner ($WINS/3)"
 
+# Several sessions reclaiming one stale mutex at once: exactly one may win. A check-then-act
+# reclaim (remove the directory, then mkdir) lets a reclaimer that judged the lock stale remove the
+# lock another reclaimer has just taken, so two of them report the mutex as theirs. The reclaimers
+# start at once, round after round, so the lost update shows; the paused-reclaimer case below
+# makes the same window deterministic.
+# entries <dir>: the names directly in <dir>, dot names included, sorted, space-separated.
+entries() { find "$1" -mindepth 1 -maxdepth 1 | sed 's|.*/||' | LC_ALL=C sort | tr '\n' ' '; }
+SR="$W/stale-race"
+SRL="$SR/.cursor/ledger/locks"
+mkdir -p "$SRL"
+NREC=10
+GOOD=0
+SEEN=""
+for round in 1 2 3 4 5; do
+  rm -rf "$SRL/registry" "$W"/rr.*
+  mkdir -p "$SRL/registry"
+  printf 'lock: registry\nprompt: dead\nheartbeat: 1\n' >"$SRL/registry/meta"
+  for i in $(seq 1 "$NREC"); do
+    (
+      LEDGER_MUTEX_TRIES=1 bash "$TOOL" --root "$SR" --take-registry "r$i" >/dev/null 2>&1
+      echo $? >"$W/rr.$i"
+    ) &
+  done
+  wait
+  ZEROS=0 REFUSED=0 WINNER=""
+  for i in $(seq 1 "$NREC"); do
+    case "$(cat "$W/rr.$i" 2>/dev/null)" in
+      0)
+        ZEROS=$((ZEROS + 1))
+        WINNER="r$i"
+        ;;
+      3) REFUSED=$((REFUSED + 1)) ;;
+    esac
+  done
+  ENTRIES="$(entries "$SRL")"
+  if [ "$ZEROS" -eq 1 ] && [ "$REFUSED" -eq $((NREC - 1)) ] \
+    && grep -qx "prompt: $WINNER" "$SRL/registry/meta" \
+    && [ "$ENTRIES" = "registry " ] && [ "$(entries "$SRL/registry")" = "meta " ]; then
+    GOOD=$((GOOD + 1))
+  else
+    SEEN="$SEEN [round $round: $ZEROS won, $REFUSED refused, locks: $ENTRIES]"
+  fi
+done
+[ "$GOOD" -eq 5 ] \
+  && pass "reclaim race: of $NREC concurrent reclaimers exactly one wins, one meta, no tombstone" \
+  || fail "reclaim race: of $NREC concurrent reclaimers exactly one wins ($GOOD/5 rounds;$SEEN)"
+
 # --- the workspace root: no --root, from a linked worktree and from a product submodule ---
 # Every checkout of one workspace must meet in one ledger, at the primary checkout.
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
@@ -350,6 +397,40 @@ crun --take-commit p4 --for "$CR"
 [ "$RC" -eq 3 ] && [ -d "$CD" ] && pass "take-commit: no meta (mid-acquire) -> 3, kept" \
   || fail "take-commit: a mutex with no meta (mid-acquire) -> 3, kept (rc=$RC out=$OUT)"
 rm -rf "$CD"
+# A reclaimer delayed between its staleness check and its reclaim must not take the mutex another
+# reclaimer took in that delay. LEDGER_TEST_RECLAIM_GATE is the tool's test-only pause point there:
+# the slow reclaimer judges the mutex stale and waits; a fast one reclaims and takes it; then the
+# slow one goes on, and must find the mutex live and be refused, leaving the fast one's meta.
+mkdir -p "$CD"
+printf 'lock: commit\nprompt: dead\nheartbeat: 1\n' >"$CD/meta"
+GATE="$W/reclaim-gate"
+rm -f "$GATE" "$GATE.waiting" "$W/slow.rc"
+(
+  LEDGER_TEST_RECLAIM_GATE="$GATE" LEDGER_MUTEX_TRIES=1 \
+    bash "$TOOL" --root "$CR" --take-commit pslow --for "$CR" >"$W/slow.out" 2>&1
+  echo $? >"$W/slow.rc"
+) &
+n=0
+while [ ! -e "$GATE.waiting" ] && [ "$n" -lt 50 ]; do
+  sleep 0.1
+  n=$((n + 1))
+done
+PAUSED=no
+[ -e "$GATE.waiting" ] && PAUSED=yes
+crun --take-commit pfast --for "$CR"
+FAST_RC=$RC
+: >"$GATE"
+wait
+SLOW_RC="$(cat "$W/slow.rc" 2>/dev/null)"
+WHY="paused=$PAUSED fast=$FAST_RC slow=$SLOW_RC meta=$(cat "$CD/meta" 2>/dev/null)"
+WHY="$WHY locks=$(entries "$CR/.cursor/ledger/locks") slow out=$(cat "$W/slow.out")"
+[ "$PAUSED" = yes ] && [ "$FAST_RC" -eq 0 ] && [ "$SLOW_RC" = 3 ] \
+  && grep -qx 'prompt: pfast' "$CD/meta" \
+  && [ "$(entries "$CR/.cursor/ledger/locks")" = "$(basename "$CD") " ] \
+  && [ "$(entries "$CD")" = "meta " ] \
+  && pass "reclaim: a reclaimer paused after its check is refused the mutex retaken meanwhile" \
+  || fail "reclaim: a reclaimer paused after its check is refused the mutex retaken ($WHY)"
+rm -rf "$CD"
 crun --take-commit p1 --for "$W/not-a-repo"
 [ "$RC" -eq 2 ] && pass "take-commit: --for outside git -> 2" || fail "take-commit: --for (rc=$RC)"
 crun --take-commit
@@ -418,6 +499,22 @@ contains "$OUT" "file-0123456789abcdef" && contains "$OUT" "no meta" \
   && pass "check: notes keep the mirror's verdict and delete nothing" \
   || fail "check: notes keep the mirror's verdict and delete nothing (rc=$RC out=$OUT)"
 rm -rf "$CL"/file-*
+# A reclaim tombstone (a dot-named directory a crashed reclaimer could leave) is no lock: --write,
+# --check and --beat walk none of it, so it never shows as a claim, a note or a beaten lock.
+TB="$CL/.reclaim-file-0123456789abcdee.99999"
+mkdir -p "$TB"
+printf 'path: src/tomb.ts\nprompt: pt\nstate: editing\nheartbeat: 1\n' >"$TB/meta"
+crun --write
+W_OUT="$OUT"
+crun --check
+C_OUT="$OUT" C_RC=$RC
+crun --beat pt
+! contains "$(cat "$CR/.cursor/ledger/claims.md")" "src/tomb.ts" && [ "$C_RC" -eq 0 ] \
+  && ! contains "$C_OUT" "tomb" && [ "$RC" -eq 0 ] && contains "$OUT" "beat 0 lock(s)" \
+  && grep -qx 'heartbeat: 1' "$TB/meta" \
+  && pass "a reclaim tombstone is walked by no --write, --check or --beat" \
+  || fail "a reclaim tombstone is walked by none (write=$W_OUT check=$C_OUT beat=$OUT rc=$RC)"
+rm -rf "$TB"
 
 # --- the empty-key guard: no SHA-1 hasher, no lock ---
 # With no hasher the key would be empty, `mkdir locks/file-` would succeed, and no release could
