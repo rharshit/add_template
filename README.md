@@ -56,10 +56,14 @@ profiles the project needs with `--with` (see "Profiles" below), for example
 - stages exactly the applied files by path and prints the `git commit` command - it **never
   commits for you**.
 
-Re-running against a project that already has a rule set requires `--force`. `--dry-run` prints
-what would happen and changes nothing. Later, `./template/apply.sh --diff` reads
-`.template-version` and lists the files that differ from the template and the template commits
-since the version applied - the way to bring a project forward.
+Re-running against a project that already has a rule set requires `--force`, and `--force`
+re-records `.template-version`: the profiles recorded become the `--with` given now, none when it
+is left out, so pass the profiles again to keep them. `--dry-run` prints what would happen and
+changes nothing. Later, `./template/apply.sh --diff` compares the project with the template three
+ways, against the template at the sha `.template-version` records: an update to a file the project
+left untouched, a file the template added or removed, and a file both sides changed (a merge), with
+the template commits since. It exits 1 when there is something to take - the way to bring a
+project forward.
 
 For a superproject, after `apply.sh superproject`, add each product:
 
@@ -69,6 +73,13 @@ git submodule add <PRODUCT_REMOTE_URL> <product_path>
 
 ```bash
 cp -R product-template/. <product_path>/ && ( cd <product_path> && ./tools/install-git-hooks.sh )
+```
+
+Or stamp the product from the template in one step, which also writes the product's own
+`.template-version` so `--diff` can bring it forward later:
+
+```bash
+cd /path/to/workspace/template && ./apply.sh product <product_path> --with <profiles>
 ```
 
 `product-template/` stays in the workspace as the scaffold for every later product; keep it. It is
@@ -283,7 +294,9 @@ These six differ by design:
 The template root (not the variants) holds the machinery that applies and maintains it:
 
 ```text
-apply.sh                  Copies a variant and its chosen profiles into a project and wires it up
+apply.sh                  Copies a variant and its chosen profiles into a project and wires it up;
+                          product <path> stamps one product; --diff is three-way against the
+                          recorded sha; --force re-records the profiles
 profiles.manifest         Which files each opt-in profile adds
 tools/check-variant-sync.sh   Asserts rule and enforcement-file parity across the variants
 tools/tests/              Self-tests, portable bash, no dependencies

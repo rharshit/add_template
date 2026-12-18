@@ -26,7 +26,10 @@
 #               submodule first). `product <path> --diff` later brings that product forward.
 #   --with      opt-in profiles from profiles.manifest: interface, service, artifacts, spec,
 #               multi-session, multi-tenant, offline-sync, ai. Without it, only the core is applied.
-#   --force     overwrite an existing rule set (a project that already has .cursor/rules/)
+#   --force     overwrite an existing rule set (a project that already has .cursor/rules/), and
+#               re-record .template-version: the profiles recorded become the --with given now,
+#               none when --with is left out. Pass the profiles again to keep them; files of a
+#               profile dropped this way stay on disk, untracked by the record.
 #   --dry-run   print what would be copied and written; change nothing
 #   --diff      compare the project with this template three ways, against the template at the
 #               sha recorded in .template-version: an update (the template changed a file the
@@ -75,7 +78,9 @@ folder ($PROJECT_ROOT).
   product <path> stamp one product checkout (relative to the project root) from
                  superproject/product-template/, so --diff can bring it forward later
   --with LIST    comma-separated opt-in profiles: $(known_profiles | tr '\n' ' ')
-  --force        overwrite an existing rule set (project already has .cursor/rules/)
+  --force        overwrite an existing rule set (project already has .cursor/rules/) and
+                 re-record .template-version: the profiles recorded become the --with given now,
+                 none when --with is left out
   --dry-run      print what would happen; change nothing
   --diff         three-way drift against the template version recorded at apply time;
                  exit 1 when the template moved under the project; change nothing
