@@ -93,8 +93,10 @@ committed to this repository deliberately.
 **Proceed without asking** when the choice is routine inside an agreed design, has an obvious
 convention, or is trivially reversible. State the assumption in your response and continue.
 
-**Ask one question at a time**, with concrete options and a recommendation. Do not present a
-survey of alternatives you have no intention of pursuing.
+**Ask a blocking question one at a time**, with concrete options and a recommendation. **Batch
+the non-blocking ones** into one message, each with its decision id (`D-n`), the options with a
+recommendation, whether the choice can be reversed, and how many questions remain. Do not present
+a survey of alternatives you have no intention of pursuing.
 
 When a question arises mid-task, first do everything that does not depend on the answer, then
 ask. Reserve fully blocking questions for cases where proceeding under any assumption would be
@@ -127,6 +129,18 @@ are claims like any other. Run the same instrument on something known to be pres
 search that cannot find a known hit proves nothing about the missing one (a wrong path, a pattern
 that never matches, a search that skips hidden or untracked files all return an honest-looking
 zero).
+
+**Know what a check may conclude:**
+
+- **A check that compares two copies verifies consistency, never validity.** Two files can agree
+  by both being wrong. Where a source of truth exists - a manifest, a lockfile, a migration -
+  compare against it. If satisfying a check makes a document less true, the check is wrong.
+- **Two checks that share a blind spot are one check**, and their agreement is not corroboration.
+  Ask what each one reads, not what each one concludes.
+- **A measurement names its tree**: the branch, the sha, and whether the tree was clean. A result
+  read on another tree is not evidence for this one.
+- **A prediction confirmed for the wrong reason is not confirmed.** An expected exit code can come
+  from a different failure; read the output for the thing you predicted, by name.
 
 Three tools turn these checks into commands whose output is the sentence to write:
 `tools/run-checked.sh --expect <code> -- <cmd>` states an exit code only when it matches an
@@ -188,6 +202,8 @@ different task.
   benchmark, or a citation. If you do not know, find out or say so.
 - **Verify before recommending.** Confirm that a file, function, flag, or endpoint still exists
   before telling the user to use it - notes and memory go stale.
+- **An owner instruction that outlives the task goes to `docs/decisions.md`** in the same sitting,
+  never only to agent memory or private notes. Memory holds method lessons, not rulings.
 - **Do not trust another agent's or tool's report at face value** when it contradicts what you
   can check directly. Check.
 - **Correct errors plainly.** State the correction in a sentence and continue. Do not apologize

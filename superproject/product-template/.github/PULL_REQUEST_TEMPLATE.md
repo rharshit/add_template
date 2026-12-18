@@ -29,7 +29,7 @@ something went wrong after merge? If the answer is genuinely "nothing", say so.>
 ## Definition of Done
 
 - [ ] Tests were written first, seen failing, and now pass - positive, negative, and exception cases for every path the unit actually has
-- [ ] The full suite passes locally and in CI, and the output was read
+- [ ] The task's targeted tests pass (`./tools/gate.sh --tests`); the guard pack and the full suite passed in the batch run on exactly what merges, and in CI where it runs; the output was read
 - [ ] Format, lint, type check, and security scan are clean
 - [ ] Every doc the change invalidated is updated in this change set: `README.md`, root and nested `ARCHITECTURE.md`, `CODE_STYLE.md`, `SETUP.md`, `TODO.md`, `issues.md`, `CHANGELOG.md`, `LAYOUT.md`, `DESIGN.md`
 - [ ] `issues.md` reflects any issue introduced, changed, or - with explicit confirmation - fixed

@@ -6,7 +6,9 @@ alwaysApply: false
 # AI and LLM features
 
 Present when the project was applied with the **ai** profile. Extends
-[`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc) (evaluation is the test),
+[`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc) (test first; a model's output is not
+deterministic, so the evaluation in "Evaluation is the test" below stands in for an exact-output
+test),
 [`12-errors-logging-observability.mdc`](12-errors-logging-observability.mdc),
 [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc) (untrusted input),
 [`18-performance-and-efficiency.mdc`](18-performance-and-efficiency.mdc) (budgets) and

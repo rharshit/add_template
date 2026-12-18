@@ -12,6 +12,9 @@ application, a mobile app, a frontend, a command-line tool, or a library.
 They are also **agent-agnostic**. The canonical rules live once in `.cursor/rules/*.mdc`, which
 Cursor loads natively; `CLAUDE.md` and `AGENTS.md` are thin indexes that point Claude Code, Codex,
 Copilot, Gemini, Aider, and anything else at the same files. There is one copy of every rule.
+The git hooks are agent-agnostic too. The two guards under `.claude/` (the prompt guard and the
+command guard) are Claude Code hooks: another agent gets the rules and the git hooks, but not those
+two guards.
 
 ## Choose a variant
 
@@ -105,14 +108,17 @@ silently omit `.cursor/`, `.claude/`, `.githooks/`, and `.gitignore` - the parts
 
 Every placeholder is written as `<<FILL: NAME>>` or `<<FILL: descriptive phrase>>`, a marker no
 real prose uses (an older `<UPPER_SNAKE>` form also matched ordinary text such as `<PEM>` or
-`<METHOD>`). Find them all:
+`<METHOD>`). Find them all with the checker, which reads every tracked file, `.example` and `.conf`
+files included:
 
 ```bash
-grep -rn '<<FILL:' . --include='*.md' --include='*.mdc' --include='*.json' --include='*.yml'
+./tools/check-placeholders.sh
 ```
 
 A few short examples in tables (`<path>`, `<shape>`) are left as plain angle brackets; replace them
-as you fill the row they sit in.
+as you fill the row they sit in. Prose that only mentions the convention writes it as
+`<<FILL: ...>>`, with a literal `...`; the checker ignores that exact form and counts every other
+marker.
 
 Work through them in this order:
 
@@ -124,12 +130,17 @@ Work through them in this order:
 4. **`SETUP.md`** - every command, actually run on a clean machine. A setup guide written from
    memory is a guess.
 5. **`ARCHITECTURE.md`** - topology, module layout, and any contract that crosses a boundary.
-6. **`.env.example`** - every variable, with a comment and a non-secret placeholder.
+6. **`.env.example`** - every variable, with a comment and a non-secret placeholder. In a
+   superproject each product carries its own; the root reads no variables and has none.
 7. **`.gitignore`** - the dependency directory and build output for your ecosystem.
 8. **`.github/workflows/ci.yml.example`** - fill in and rename to `ci.yml`.
 9. **`SECURITY.md`** - the reporting contact and supported versions.
-10. Delete what does not apply: the interface rules (`20-`, `21-`, `22-`) and `LAYOUT.md` /
-    `DESIGN.md` for a project with no user interface.
+10. Nothing to delete: a profile you did not choose was never copied (`apply.sh --with`). To add
+    one later, re-run `apply.sh --force` with the full profile list. **It overwrites the files you
+    have already filled in**, so review the diff it leaves and restore those files before
+    committing. It also re-creates files you had deleted: delete `bootstrap.md` again, and any
+    frame file it brought back (an `issues.md` frame you had replaced, for example). Never copy a
+    rule file in by hand.
 
 ## What is in a variant
 
@@ -157,7 +168,7 @@ SECURITY.md             Vulnerability reporting
 CLAUDE.md, AGENTS.md    Thin agent indexes into .cursor/rules/
 .editorconfig           Whitespace baseline
 .gitattributes          Line-ending normalization
-.env.example            Every variable, with placeholders
+.env.example            Every variable, with placeholders (each product's, in a superproject)
 ```
 
 ### The rule set
@@ -232,7 +243,9 @@ Three layers, deliberately, because a rule nobody reads is not a rule.
 | Every merge | `.github/workflows/ci.yml` | Format, lint, types, tests, coverage, security scan, build |
 
 The hooks are portable bash with no dependencies beyond `git`, `awk`, and `perl` - all present on
-macOS and typical Linux. They degrade with a warning rather than failing when `perl` is missing,
+macOS and typical Linux. [`tools/tool-check.conf`](single-repo/tools/tool-check.conf) is the one
+list of what a machine needs, and `./tools/tool-check.sh` reads it; `python3` is mandatory
+wherever `.claude/` ships, because the command guard runs on it. They degrade with a warning rather than failing when `perl` is missing,
 and always exit 0 from the prompt hook so a hook problem can never block work.
 
 Install them per clone, and **per submodule** - git hooks are not inherited:
@@ -245,7 +258,7 @@ Install them per clone, and **per submodule** - git hooks are not inherited:
 
 [`docs/agents/`](single-repo/docs/agents/README.md) holds one **harness-neutral brief** per role -
 planner, tdd-builder, gate-fixer, code-reviewer, test-reviewer, error-handling-reviewer,
-security-reviewer, doc-sync, commit-reviewer, verifier, and an optional explorer - and the stack
+security-reviewer, doc-sync, commit-reviewer, verifier, integrator, and an optional explorer - and the stack
 **packs** (java, go, typescript, react, rust, python, postgres, interface, spec, publish) the
 generic reviewer and gate-fixer read when a project names them in `CODE_STYLE.md`. Rule 07 names
 the brief for each step. `tools/gen-agents.sh --write` generates each harness's wrapper files
@@ -277,7 +290,7 @@ one variant carries is allowed.
 **Run it after editing any rule.** When you change a shared rule, change it in both variants in
 the same edit.
 
-These six differ by design:
+These differ by design:
 
 | File | Why |
 |------|-----|
@@ -285,6 +298,7 @@ These six differ by design:
 | `03-doc-style.mdc` | The document map: one level versus root-and-product levels |
 | `05-issues-tracking.mdc` | Which register an issue belongs in |
 | `06-git-and-version-control.mdc` | Submodule commit and push order |
+| `09-multi-session-work.mdc` | Product worktrees made from inside the product, and lock keys folded onto the product a worktree belongs to |
 | `10-architecture-and-modularity.mdc` | Product boundaries and ADR level |
 | `13-api-and-contracts.mdc` | Root as canonical contract source, and deployment skew |
 | `tools/install-git-hooks.sh` (superproject root only) | Also sets `push.recurseSubmodules=check` and `submodule.recurse=false`; product-template keeps the single-repo copy |
@@ -300,17 +314,26 @@ apply.sh                  Copies a variant and its chosen profiles into a projec
 profiles.manifest         Which files each opt-in profile adds
 tools/check-variant-sync.sh   Asserts rule and enforcement-file parity across the variants
 tools/tests/              Self-tests, portable bash, no dependencies
+.githooks/                The template repository's own gate (commit-msg, pre-commit); not shipped
 ```
 
-Three self-tests guard the enforcement machinery. Run them after editing `apply.sh`, either
-variant's `.claude/hooks/prompt-guard.sh` or `.claude/settings.json`, or the lock protocol in
-`.cursor/rules/02-ledger-tracking.mdc`:
+**The template repository is gated by its own `.githooks/`**, separate from the hooks each variant
+ships. Set it up once per clone with `git config core.hooksPath .githooks`. `commit-msg` refuses
+any attribution line on every subject, merges and reverts included, then checks Conventional
+Commits. `pre-commit` runs `tools/check-variant-sync.sh`, where drift between the variants always
+blocks, and the self-tests the staged paths touch. A commit that stages only tests is treated as
+the failing-test step of strict TDD: its red tests are reported, not refused.
+
+The self-tests in `tools/tests/` guard the enforcement machinery, beside each shipped tool's own
+`<tool>.test.sh`. Run them all after editing `apply.sh`, a hook, `.claude/settings.json`, or the
+lock protocol in the multi-session rules:
 
 ```bash
 for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
 ```
 
-`test_hooks.sh` drives each copy of the git hooks and installers; `test_variant_sync.sh` plants
+`test_command_guard.sh` drives the command guard with commands it must block and commands it
+must allow. `test_hooks.sh` drives each copy of the git hooks and installers; `test_variant_sync.sh` plants
 drift and checks the sync check catches it; each shipped tool has a sibling `<tool>.test.sh`.
 
 `test_prompt_guard.sh` asserts the single consolidated guard emits both the ledger and

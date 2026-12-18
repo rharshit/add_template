@@ -12,8 +12,11 @@ state**. Choosing the stack is a `§1` decision - it is architectural and expens
 
 1. **Confirm the stack.** Ask the user for the language(s), framework(s), and versions; the
    application kind (backend, frontend, desktop, mobile, CLI, library, service); and whether it has
-   a user interface - that gates the `20`/`21`/`22` interface rules and `LAYOUT.md` / `DESIGN.md`.
-   Do not guess.
+   a user interface. `apply.sh` already chose the profile rules (`.template-version` names them);
+   if an answer here contradicts that choice, stop and ask. Re-applying with `--force` overwrites
+   every file filled in so far, so it is done before the fill-in steps, or its diff is reviewed and
+   the filled files restored. A later re-apply also re-creates this `bootstrap.md` and any frame
+   file already replaced or removed: delete them again before committing. Do not guess.
 2. **Confirm the project identity.** Name, one-line purpose and who it serves, remote URL, and
    default branch.
 
@@ -44,9 +47,13 @@ Each step below is its own task and its own commit - the task-execution workflow
    `SKIPPED`.
 9. **Activate CI**: rename `.github/workflows/ci.yml.example` to `ci.yml`, pin its actions to
    commit shas, and fill its placeholders; it runs the same gate. Do the same for
-   `dependency-audit.yml.example` once `tools/audit.conf` names a scanner.
+   `dependency-audit.yml.example` once `tools/audit.conf` names a scanner. If the owner decides to
+   keep CI off for now, record that in `docs/decisions.md` and leave the `.example` files as they
+   are. Either way, fill the "Current state" block of rule 16 to match.
    Fill `.github/CODEOWNERS` with the user or team that reviews each path.
-10. **Prove bootstrapping is complete**: `./tools/check-placeholders.sh` passes - no `<<FILL: ...>>`
+10. **Prove bootstrapping is complete**: choose the register prefix in `issues.md` (replace its
+   PREFIX placeholder, capitals and digits) and set its used-ids footer to `<PREFIX>-0`; then
+   `./tools/check-placeholders.sh` passes - no `<<FILL: ...>>`
    marker remains outside the template files that keep them on purpose.
 11. **Delete this file** (`bootstrap.md`) - the project is initialized.
 

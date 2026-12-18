@@ -6,9 +6,16 @@
 
 ## Inputs
 
-- A named range `<base>..<sha>`; never "the working tree". Read the diff, the full handlers and
+- A named range `<base>..<sha>`; never "the working tree", and every file read at `<sha>`. Read the diff, the full handlers and
   the code they call, plus new or changed dependency and configuration files.
 - `SECURITY.md`, `ARCHITECTURE.md` (the data inventory) and `.env.example`.
+
+## Allowed tools
+
+Read and search only, every file at `<sha>` (`git show <sha>:<path>`, `git diff <base>..<sha>`).
+No edit, no build, no test run, and no checkout, reset or worktree change: the range is the
+evidence, and a run here would test some other tree. Name a check you would have run as a
+finding for the session that owns the task.
 
 ## Untrusted input
 

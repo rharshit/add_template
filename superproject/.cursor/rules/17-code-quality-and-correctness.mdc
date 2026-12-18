@@ -57,6 +57,13 @@ unawaited promise, a shadowed variable, an unsafe call).
 3. **Enable the rule families that find defects**, not only style: unhandled errors and
    unawaited asynchronous calls, unchecked indexing, unsafe casts, and the language's security
    rules ([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
+4. **The configuration is a committed file**, not a set of invocation flags: one config at the
+   project root, applying to source and tests alike, so the hook, the gate and every machine lint
+   identically.
+5. **Start at the ecosystem's recommended set and only go up.** A project adds rules on top of the
+   set the tool ships; removing one from it is a §1 decision recorded in `CODE_STYLE.md`.
+6. **The formatter is separate and also runs.** The formatter settles layout; the linter finds
+   defects and is configured to defer to the formatter rather than fight it.
 
 ## The verification gate
 
@@ -71,8 +78,20 @@ One gate, run identically **in the pre-commit hook, locally, and in CI**, in thi
 `tools/gate.sh` runs it; `CODE_STYLE.md` names each step's command. Read the output of each step.
 **A missing toolchain is skipped and reported**, never treated as a pass - the gate prints which
 steps it could not run. **A gate failure the change caused is fixed in the same task**, never
-recorded in `issues.md` and deferred. Do not hand-run a checker right before a commit whose hook
-runs it - that is the same check twice.
+recorded in `issues.md` and deferred. **A pre-existing failure that this commit's gate or hook
+reaches is fixed too**, before the commit or in it: the gate that refuses the commit is the gate
+the commit must pass, and `--no-verify` stays banned. Two named exceptions remain: a pre-existing
+failure outside what the gate checks is recorded in `issues.md`, and said plainly rather than
+claimed green; and a red the session cannot make green - a correct test failing on a real defect
+whose fix needs a decision - is disabled against an open `issues.md` entry that states the
+condition for removing the disable
+([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc#a-red-the-session-cannot-make-green)). Do not hand-run
+a checker right before a commit whose hook runs it - that is the same check twice.
+
+**Never bypass the gate with `--no-verify`** ([`06-git-and-version-control.mdc`](06-git-and-version-control.mdc));
+a hook that cannot run here is reported, not skipped. **Count and compare from a ref**, never from
+a tree in the middle of a merge or rebase, which holds files from both sides: a test count or a
+before-and-after comparison names the commit it read (`git ls-tree`, `git show <sha>:<path>`).
 
 ## Naming
 
@@ -150,18 +169,9 @@ These pass review and fail in production.
 
 ### Time
 
-- **Store and compute in UTC.** Convert only at the presentation edge.
-- **Never use local time** for storage, comparison, or arithmetic. Never store a timestamp without
-  its offset or an explicit UTC guarantee.
-- **Use the platform's instant and duration types**, not bare numbers. When a number is
-  unavoidable, name its unit.
-- **Use a monotonic clock for elapsed time.** Wall clocks jump - by daylight saving, by
-  synchronization, by an operator.
-- **Time zones are political data, not arithmetic.** A day is not always 24 hours, a year is not
-  always 365 days, and a local time can be ambiguous or nonexistent during a transition.
-- **Inject the clock** so time-dependent behavior is testable (§23).
-- Where the project carries [`23-time-and-timezones.mdc`](23-time-and-timezones.mdc), it governs
-  every timestamp produced, stored, sent, compared, logged or displayed.
+[`23-time-and-timezones.mdc`](23-time-and-timezones.mdc) governs every timestamp produced, stored,
+sent, compared, logged or displayed: instants in UTC, the platform's instant and duration types,
+a monotonic clock for elapsed time, and an injected clock (§23). Read it before writing one.
 
 ### Money and exact quantities
 

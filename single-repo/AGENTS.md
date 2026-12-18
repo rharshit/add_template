@@ -75,8 +75,12 @@ for them **this file is the enforcement**.
 7. **Ask before non-obvious design decisions**, and always before creating a new top-level
    directory or making a structural shift.
 8. **Evidence before completion claims.** Never assert that tests pass, the build works, or a bug
-   is fixed without having run the verification and read its output in this session.
+   is fixed without having run the verification and read its output in this session. Read the
+   artefact - the commit in `git log`, the test totals, the file on disk - never the exit path.
 9. **Never weaken a test, disable a check, or add a suppression** to make a failure go away.
+   **Statically typed, linted and gated** (rule 17): after every change, run the gate in order -
+   format check, lint, type check, tests - and read it; fix a finding the moment it appears; never
+   bypass a hook with `--no-verify`.
 10. **Never commit a secret.** Configuration comes from the environment;
     [`.env.example`](.env.example) is updated in the same change set as any new variable.
 11. **Design so races and deadlocks cannot occur.** If a risk looks unavoidable, stop, warn the
@@ -87,8 +91,9 @@ for them **this file is the enforcement**.
     `.cursor/rules/` are the exception - they are the user's own standing instructions.
 
 **Agents.** Rule 07 names the brief in [`docs/agents/`](docs/agents/README.md) for each step. Use the
-brief as the role's instructions in any harness; a reviewer reads a named commit range, and no
-agent commits, pushes, or reviews its own work. Generated wrappers (`tools/gen-agents.sh`) are
+brief as the role's instructions in any harness; a reviewer reads a named commit range; no
+agent pushes or reviews its own work, and none commits except the integrator's merge commits in
+its own worktree. Generated wrappers (`tools/gen-agents.sh`) are
 never edited by hand.
 
 ## Commands

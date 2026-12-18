@@ -12,4 +12,7 @@ in [`../AGENTS.md`](../AGENTS.md).
 |----------|----------|
 | [`adr/`](adr/) | This product's Architecture Decision Records (see its own `README.md` index) |
 
+The agent briefs, decisions and release readiness live in the workspace root's `docs/`
+([`../docs/docs.md`](../../docs/docs.md)).
+
 No other auxiliary documents yet - add one only with the user's approval, and record it here.

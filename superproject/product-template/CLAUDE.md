@@ -82,9 +82,27 @@ is not available, say so in your response and work from the standalone list in
   contract change moves this product, the other product and every affected `ARCHITECTURE.md`
   together, and the workspace-root `ARCHITECTURE.md` is the source of truth; work inside this
   product's isolated environment, never a system-wide toolchain and never the workspace root's.
-- The profile rules the workspace chose that govern this product, for example `20-` through `22-`
-  and `29-` for an interface product. With the multi-session profile, add rule 09 (multi-session
-  work) to this list and to the table in [`AGENTS.md`](AGENTS.md), in the same change.
+- [`23-time-and-timezones.mdc`](../.cursor/rules/23-time-and-timezones.mdc) - every timestamp
+  produced, stored, sent, compared, logged or displayed.
+- [`30-inclusive-wording.mdc`](../.cursor/rules/30-inclusive-wording.mdc) - wording about people in
+  every doc, string, comment and identifier.
+- [`32-privacy-and-data-protection.mdc`](../.cursor/rules/32-privacy-and-data-protection.mdc) -
+  collecting, storing, logging, sending or deleting personal data.
+- **The rules this product's profile adds**, each a line like those above:
+  <<FILL: one line per profile rule this product needs, linking ../.cursor/rules/<file>>>. They
+  are the workspace's chosen profile rules that govern this product, for example 20 to 22 and 29
+  for an interface product. With the multi-session profile, add rules 08 and 09 (roles
+  and orchestration, multi-session work) to this list and to the table in [`AGENTS.md`](AGENTS.md),
+  in the same change.
+- **Declaring the profiles (optional).** To have `tools/check-bridge-drift.sh` hold this product
+  to its profiles, make the first line under this section's heading `Profiles: <list>` (names
+  from the workspace's `profiles.manifest`, comma or space separated, or `none`), the same line in
+  [`AGENTS.md`](AGENTS.md). The check then requires every rule of those profiles in both bridges.
+  Without the line the product declares none.
+- **Agents.** The workspace's agent briefs, indexed in
+  [`../docs/agents/README.md`](../docs/agents/README.md), name the agent for each step of the
+  workflow (rule 07). A reviewer reads a named commit range against this product's
+  [`CODE_STYLE.md`](CODE_STYLE.md) review checklist.
 
 ### Product-local rules
 

@@ -17,10 +17,12 @@ Planned work belongs in [`TODO.md`](TODO.md), not here. Accepted architectural l
 [`ARCHITECTURE.md`](ARCHITECTURE.md) under `## Caveats and known limits`.
 
 ID prefix for this register: `X-NN`. IDs are stable and are **never renumbered** when an entry is
-added or removed. An issue that migrates up from a product keeps its provenance as
-`X-NN (was <old-id>)`.
+added or removed. An issue that migrates up from a product keeps its provenance at the end
+of its title: `X-NN - <title> (was <old-id>)`.
 
-Each entry here also carries a **`Products:`** field naming which products it spans.
+Each entry here also carries a **`Products:`** field naming which products it spans. A bare
+`ARCHITECTURE.md:N` citation here means the workspace root's file; a product's is written with its
+folder, as `<product>/ARCHITECTURE.md:N`.
 
 Entries are ordered by **severity descending**, then **ID ascending** within a severity. Above
 roughly 8 open entries, group them under `## Critical` / `## High` / `## Medium` / `## Low` bands, demote entries
@@ -37,14 +39,14 @@ The entry format, for reference:
 ## X-01 - <one-line title>
 
 **Severity:** critical | high | medium | low
-**State:** open | fixed - the first word is the only machine-read lifecycle
 **Status:** confirmed | confirmed-with-adjustment, plus reachability (latent, not-yet-reachable)
-**Products:** `<<FILL: PRODUCT_A>>`, `<<FILL: PRODUCT_B>>`
+**State:** open | fixed - the first word is the only machine-read lifecycle
+**Products:** `<product>`, `<product>`
 
 **What it is.** A precise, self-contained description of the defect or risk. A reader who has
 never seen the code should understand the failure mode.
 
-**Evidence.** `path/to/file.ext:44-58`; how it was reproduced, and where.
+**Evidence.** `Symbol.name` (`path/to/file.ext:44-58`); how it was reproduced, and where.
 
 **Solution options.**
 1. <Best option.> <Its trade-offs.> Recommended.
@@ -71,8 +73,8 @@ it explicitly: `**Solution options.** none yet - needs investigation`.
 
 ## Used ids
 
-Ids at or below `<<FILL: highest id ever issued, 0 at start>>` have been used and are never
-reused, even after their entry is removed. The next entry takes the number after it; raise this
+Ids at or below `<<FILL: X-N, the highest id ever issued; X-0 at start>>` have been used and are
+never reused, even after their entry is removed. The next entry takes the number after it; raise this
 line in the same change that adds the entry.
 
 Removed entries (one line each: id, title, the commit the body is recoverable from):

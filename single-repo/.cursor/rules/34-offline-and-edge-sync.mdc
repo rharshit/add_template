@@ -30,7 +30,9 @@ a site server. Offline is a normal state, not an error.
 4. **Every entry carries an id unique across all edges** (a random or edge-prefixed id, never a
    local sequence alone), the writer, a schema version, and the instant it was made.
 5. **Replay is idempotent**: applying the same entry twice, or a batch that was half-applied
-   before a crash, leaves the same state. The receiver records the ids it has applied.
+   before a crash, leaves the same state. **A repeat is answered with its first answer**, not
+   re-run. The receiver remembers the ids it has applied for at least the longest offline window
+   it accepts, and refuses an entry older than that window rather than applying it twice.
 6. **Order is explicit**: entries from one writer apply in that writer's order; the receiver
    refuses a gap and asks for the missing range rather than applying out of order.
 

@@ -38,6 +38,22 @@ result in the running product. Where several people or sessions work at once, th
 integrator roles in [`08-roles-and-orchestration.mdc`](.cursor/rules/08-roles-and-orchestration.mdc)
 apply too.
 
+The roles map onto the ones a team already knows, so a person can find their place without
+learning new names:
+
+| Role here | The usual name for it | What carries over |
+|-----------|----------------------|-------------------|
+| Owner | Product owner, or the lead with the final say | Decides scope and priorities, answers questions, approves reserved actions, accepts a release |
+| Coordinator | Tech lead, or the engineering manager running the iteration | Plans the phases, assigns tasks, routes questions, owns the integration order |
+| Builder | The developer on a ticket | One task at a time, test-first, on their own branch |
+| Reviewer | The pull-request reviewer | Reads a named range against the rules; never their own work |
+| Verifier | QA, or whoever runs acceptance on a staging build | Proves the merged result in the running product; never fixes it |
+| Integrator | The merge queue, or the release manager | Merges reviewed shas in order, runs the batch, pushes, cuts the release |
+| Rollcall (rule 08 liveness) | The stand-up | Who is idle, who is blocked, who has gone quiet |
+
+A person new to this workflow keeps their job; only the names and the evidence each role owes
+change.
+
 ## The loop
 
 1. **Work inside the product**, not at the root. Check out a branch there first - a submodule

@@ -69,10 +69,25 @@ is available, read these before doing anything:
 | `../.cursor/rules/06-git-and-version-control.mdc` | Commits, branches, **submodule commit and push order** |
 | `../.cursor/rules/07-task-execution-workflow.mdc` | The phased execution loop: phases then smallest tasks, one task per commit |
 | `../.cursor/rules/10-` through `19-` | Architecture, concurrency, errors, contracts, security, dependencies, delivery, code quality, performance, data and persistence |
-| `../.cursor/rules/20-` through `22-` | Interface style, layout, accessibility (interface products) |
+| `../.cursor/rules/23-time-and-timezones.mdc` | Every timestamp produced, stored, sent, compared, logged or displayed |
+| `../.cursor/rules/30-inclusive-wording.mdc` | Wording about people in every doc, string, comment and identifier |
+| `../.cursor/rules/32-privacy-and-data-protection.mdc` | Collecting, storing, logging, sending or deleting personal data |
+| `<<FILL: one row per profile rule this product needs, as ../.cursor/rules/<file>>>` | `<<FILL: what it governs here>>` |
 
-With the multi-session profile, add a row for rule 09 (multi-session work) to this table and to
-[`CLAUDE.md`](CLAUDE.md), in the same change.
+The profile rules are the ones the workspace chose that govern this product: for example 20 to 22
+and 29 for an interface, 24 and 31 for a service, 26 for anything another machine runs, 25 for a
+specification, 33 for tenant data, 34 for offline sync. List each by its file, here and in
+[`CLAUDE.md`](CLAUDE.md), so both bridges name the same set. The workspace's agent briefs are
+indexed in [`../docs/agents/README.md`](../docs/agents/README.md).
+
+With the multi-session profile, add rows for rules 08 and 09 (roles and orchestration,
+multi-session work) to this table and to [`CLAUDE.md`](CLAUDE.md), in the same change.
+
+**Declaring the profiles (optional).** To have `tools/check-bridge-drift.sh` hold this product to
+its profiles, make the first line under this section's heading `Profiles: <list>` (names from the
+workspace's `profiles.manifest`, comma or space separated, or `none`), the same line in
+[`CLAUDE.md`](CLAUDE.md). The check then requires every rule of those profiles in both bridges.
+Without the line the product declares none.
 
 If the workspace root is **not** available - this repository was cloned standalone - the list below
 is the operative subset. Say so explicitly in your response, so the user knows you worked without

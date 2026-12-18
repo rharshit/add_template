@@ -270,8 +270,8 @@ much. Depth in [`10-architecture-and-modularity.mdc`](10-architecture-and-modula
 Never hardcode credentials, API keys, tokens, endpoints, or environment-specific values - not in
 code, tests, fixtures, docs, or commit history. Configuration comes from the environment.
 
-When you add or rename an environment variable: update [`.env.example`](../../.env.example) with
-the key, a comment describing it, and a **non-secret** placeholder value, then tell the user to
+When you add or rename an environment variable: update the reading repository's `.env.example`
+(a product's; the workspace root reads none) with the key, a comment describing it, and a **non-secret** placeholder value, then tell the user to
 update their local `.env`. Full model in
 [`14-security-and-secrets.mdc`](14-security-and-secrets.mdc).
 

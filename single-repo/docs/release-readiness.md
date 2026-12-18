@@ -9,7 +9,7 @@ blocker or a recorded deferral.
 
 | Item | Owner | Evidence | State |
 |------|-------|----------|-------|
-| `<<FILL: a user-visible capability, as a sentence a user would recognise>>` | `<<FILL: role or person>>` | `<<FILL: the test, recorded run or check that shows it, with its commit>>` | not started / demonstrable / demonstrated / deferred (reason) |
+| `<<FILL: a user-visible capability, as a sentence a user would recognise>>` | `<<FILL: role or person>>` | `<<FILL: the test, recorded run or check that shows it, with its commit>>` | not started / demonstrable / demonstrated / accepted (owner, D-n) / deferred (reason) |
 
 ## Deferred
 

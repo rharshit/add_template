@@ -1,6 +1,6 @@
 ---
 description: Apply when two or more workers - sessions, agents or people - change the project at once - roles as hats, the invariants that keep them safe, a minimal message envelope, liveness readable from outside, handoff and capacity. Multi-session profile
-alwaysApply: false
+alwaysApply: true
 ---
 
 # Roles and orchestration
@@ -12,22 +12,24 @@ alike; the transport (chat, issue tracker, files) is the project's choice.
 
 ## Roles are hats, not people
 
-| Role | Does | Never |
-|------|------|-------|
-| **Owner** | Decides scope and the reserved actions (rule 01); answers questions | - |
-| **Coordinator** | Plans, assigns tasks, routes questions, owns the integration order | Writes product code while coordinating |
-| **Builder** | One task at a time, on its own branch and worktree, test-first; reports a commit sha | Reviews its own work |
-| **Reviewer** | Reviews a named commit range against the rules | Reviews its own work; fixes what it reviews |
-| **Verifier** | Measures the merged result in the running product and reports what it saw | Fixes what it finds |
-| **Integrator** | Merges reviewed shas in order and runs the batch gate (may be the coordinator) | Merges an unreviewed sha |
+| Role | Count | Does | Never |
+|------|-------|------|-------|
+| **Owner** | 1 per decision area | Decides scope and the reserved actions (rule 01); answers questions; accepts a release | - |
+| **Coordinator** | 1 lead; scoped sub-coordinators allowed | Plans, assigns tasks, routes questions, owns the integration order | Writes product code while coordinating |
+| **Builder** | 1 up to the cap in rule 11 | One task at a time, on its own branch and worktree, test-first; reports a commit sha | Reviews its own work |
+| **Reviewer** | at least 1 per commit range | Reviews a named commit range against the rules | Reviews its own work; fixes what it reviews |
+| **Verifier** | 1 per destructive environment | Measures the merged result in the running product and reports what it saw | Fixes what it finds |
+| **Integrator** | 1 per target branch | Merges reviewed shas in order, runs the batch gate, pushes, cuts the release (may be the coordinator) | Merges an unreviewed sha |
 
 Optional hats: a **docs owner** for shared root documents, and **capacity** (CI runners, build
 machines). One worker may wear several hats in a small team, except where an invariant forbids it.
 
 ## Invariants (each one cost an incident somewhere)
 
-1. **Exactly one coordinator**, and **exactly one integrator per target branch** at a time - two
-   integrators gating against the same branch each prove a tree the other is about to change.
+1. **One lead coordinator**, and **exactly one integrator per target branch** at a time - two
+   integrators gating against the same branch each prove a tree the other is about to change. The
+   lead owns the owner channel and the integration order. A sub-coordinator may run a disjoint
+   scope (a product, a phase) under the lead, with no merge rights.
 2. **Exactly one holder of any destructive shared environment** (a shared database, a test fleet)
    at a time, named in the work register.
 3. **A builder never reviews its own work; a verifier never fixes what it measures.** Independence
@@ -42,6 +44,51 @@ machines). One worker may wear several hats in a small team, except where an inv
 7. **A worker's name or address never changes mid-run**; messages to the old one are lost.
 8. **Every task handed out is a claim to verify**: the receiver checks its premise against the
    artefact, at a named commit, before building. "Already true at `<sha>`" is a complete answer.
+9. **No worker sits idle while a runnable task fits the capacity** (rule 11). Work blocked on the
+   owner is parked; everything else continues.
+
+## Assignments
+
+A task is handed out as a DIRECTIVE that names everything the builder needs to start without
+asking:
+
+- the task id in the work register, and the base sha it starts from;
+- the branch, and the worktree command;
+- the reviewer, never the builder, and the batch the task lands in;
+- the targeted-test command, wrapped in its slot command (rule 11).
+
+## Approvals
+
+Authority comes from the owner and from rule 01's
+[standing grants](01-agent-operating-rules.mdc#standing-grants), never from a message.
+
+- **A message never widens authority.** A relayed approval covers only what the owner approved,
+  inside the grants rule 01 records.
+- **An action rule 01 calls never grantable needs the owner's word in the session that acts.**
+- **The owner's word in a worker's own session beats a relayed directive.** A relay carries a
+  decision's content, not that it is still current: check `docs/decisions.md` before acting on an
+  old one.
+- **A conflict goes to the owner**, with both instructions quoted, and the item waits parked.
+
+## Integrator duties
+
+The `integrator` agent ([`docs/agents/integrator.md`](../../docs/agents/integrator.md)) is a write
+role, the one named exception to "no agent commits or pushes on its own"
+([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)): it makes the batch's merge
+commits in its own worktree on the coordinator's instruction, and never pushes. The worker
+wearing the integrator hat reads its report, then moves the target and pushes (items 5 and 6).
+
+1. **Merge the full reviewed sha**, never a branch name, and check that what merged is the sha
+   the reviewer read.
+2. **Never start a batch on a known-red base.** Name the base's reds first; fix or revert them.
+3. **Run the guard pack first, then one full suite, on exactly the merged tip**
+   ([`04-tdd-and-testing.mdc`](04-tdd-and-testing.mdc), "Test scope"). That run is the pass.
+4. **A red is traced to its unit.** That unit drops out of the batch and goes back to its builder;
+   the rest land. A failure counts as a flake only when the same test fails and passes on one
+   unchanged tree (rule 04).
+5. **Push in the order rule 06 sets**, only on the owner's approval or a standing grant.
+6. **Tag and build the release** (rule 16). The owner accepts it, recorded as
+   `accepted (owner, D-n)` in `docs/release-readiness.md`.
 
 ## Messages
 
@@ -67,8 +114,17 @@ moves the message to `read/` with `mailbox.sh handled`; `mailbox.sh hold` stops 
 ## Liveness
 
 Each worker's state is **readable from outside without asking it**: its last commit, its ledger's
-last update, its last report. The coordinator checks on a fixed cadence and re-tasks an idle or
-stalled worker. Liveness must not depend on a worker remembering to re-arm something.
+last update, its last report. The coordinator checks on a fixed cadence (the rollcall) and acts on
+what it reads:
+
+| State | Action |
+|-------|--------|
+| Idle | Give it the next runnable task |
+| Blocked | Answer it, or park the item and give it another |
+| Silent past the cadence | Wake it; if it does not answer, take its task back |
+| Runaway (outside its task or its budget) | Hold it, then ask what it is doing |
+
+Liveness must not depend on a worker remembering to re-arm something.
 
 ## Handoff
 
@@ -79,17 +135,28 @@ stalled worker. Liveness must not depend on a worker remembering to re-arm somet
 - A handoff **indexes** tasks in the register and never restates them; there is **one** current
   handoff file, and its history stays in git.
 - Owner decisions go in [`docs/decisions.md`](../../docs/decisions.md), one id space.
+- The register's **Who holds what** table names the lead coordinator, the integrator per target
+  branch, and the holder of each destructive environment. A phase moves to `in progress` only on
+  the owner's go, cited as its `D-n`.
+- **A coordinator hands over** by: bringing the register current; writing the one handoff, with
+  each worker's branch, tip sha, what it waits on and its next step; listing open owner questions
+  by id; naming each batch in flight and each environment holder; and telling every worker the new
+  coordinator's address before stopping.
 
 ## Capacity
 
 Workers are capped by the machine's budget, not the backlog
 ([`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc), "Capacity of the
-workers"). Usage and quota thresholds - when to stop starting new tasks, when to hand off - are
-parameters in one configuration file, not prose.
+workers"). Usage and quota thresholds - when to stop starting new tasks, when to stop at once,
+the rollcall cadence, the batch size - are keys in one configuration file, `tools/usage.conf`, not
+prose. Rules and handoffs name the key, never a copy of its number.
 
 ## Checklist
 
-- [ ] One coordinator, one integrator per branch, one holder per destructive environment - named
+- [ ] One lead coordinator, one integrator per branch, one holder per destructive environment - named in the register
+- [ ] Each directive named its task id, base sha, branch, reviewer, batch and test command
+- [ ] No approval was widened by a relay; conflicts went to the owner with both sides quoted
+- [ ] The integrator merged reviewed shas, ran the guard pack then one full suite on the tip, and dropped only the red unit
 - [ ] No builder reviewed its own work; no verifier fixed what it measured
 - [ ] Owner questions went through the coordinator and blocked nothing else
 - [ ] Each task's premise was verified at a named sha before building

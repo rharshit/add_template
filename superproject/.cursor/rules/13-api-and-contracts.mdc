@@ -30,7 +30,7 @@ If a change to it can break something you are not editing in the same commit, it
    holds the canonical **cross-product topology and envelope model** - which products talk, the
    envelope, error envelope, and the token or claims shape. Each product's **API surface** - the
    endpoints or actions it exposes or calls, request and response bodies, and the meaning of every
-   field - is canonical in that package's [`API.md`](API.md) (see below); root and each product
+   field - is canonical in that package's `API.md` (see below); root and each product
    `ARCHITECTURE.md` **reference** the relevant `API.md` for the per-endpoint detail rather than
    reproducing it, and a product `ARCHITECTURE.md` still mirrors **its own side** and must not
    diverge from root. Where a machine-readable schema exists, it is generated from, or validated
@@ -61,7 +61,7 @@ If a change to it can break something you are not editing in the same commit, it
 
 ## `API.md` - the API surface, per package
 
-Every package that **exposes or calls an API** - in any product - carries an [`API.md`](API.md) at
+Every package that **exposes or calls an API** - in any product - carries an `API.md` at
 its root, the **single source of truth for that package's API surface**. `ARCHITECTURE.md` (product
 and root) keeps the topology and envelope model and **references** this file for the per-endpoint
 detail rather than duplicating it (§19).
@@ -150,8 +150,7 @@ can act on.
 - **Timestamps are unambiguous**: an explicit instant in UTC with a documented format, never a
   local-time string, never a bare number of unspecified precision. Name the field by what it
   holds: `_at` for an instant (`created_at`), `_in` or a unit suffix for a duration (`expires_in_s`,
-  `timeout_ms`), so a reader never guesses which ([`23-time-and-timezones.mdc`](23-time-and-timezones.mdc),
-  where present).
+  `timeout_ms`), so a reader never guesses which ([`23-time-and-timezones.mdc`](23-time-and-timezones.mdc)).
 - **Never accept from a caller a fact the receiver already holds.** If the server knows the
   caller's identity, tenant, price or current state, it reads its own copy; a field that lets the
   caller assert it is a forgery path and a drift path.

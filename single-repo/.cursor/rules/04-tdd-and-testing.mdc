@@ -58,8 +58,9 @@ per batch.
 
 **Per batch** - a set of tasks merged together, at each **phase boundary**, and before **any push**
 - run the **guard pack** (all enumerating guards and whole-surface integration tests) and **one
-full suite**, on exactly the tree that merges. That run is the pass. A solo developer's batch is
-the phase.
+full suite**, on exactly the tree that merges. That run is the pass, and the **integrator** owns
+it (rule 08, multi-session profile). A solo developer is their own integrator, and their batch
+is the phase.
 
 **The full suite also runs at the task itself** when the task changes a build or dependency file,
 security or authentication configuration, or shared test support - their blast radius is the whole

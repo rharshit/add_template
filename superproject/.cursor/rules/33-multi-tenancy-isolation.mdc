@@ -1,5 +1,5 @@
 ---
-description: Apply when code reads, writes, caches, queues, logs, exports or deletes data that belongs to a tenant - every query and every key is scoped by the tenant, the tenant comes from the authenticated principal and never from the request body, and cross-tenant access is proven impossible by a test. Multi-tenant profile
+description: Apply when code reads, writes, caches, queues, logs, exports or deletes data that belongs to a tenant - every query and every key is scoped by the tenant, the tenant comes from the authenticated principal and never from the request body, query, header or path alone, and cross-tenant access is proven impossible by a test. Multi-tenant profile
 alwaysApply: false
 ---
 
@@ -55,7 +55,8 @@ whatever the data is.
 ## Lifecycle
 
 12. **Creating a tenant** is one transaction that writes every row the tenant needs; a half-made
-    tenant is not reachable.
+    tenant is not reachable. **A store is never reassigned to another tenant while it holds the
+    previous tenant's data**: it is emptied by the offboarding procedure first.
 13. **Deleting or offboarding a tenant** removes or anonymises everything it owns, in every store
     named in rule 4 and rule 6, by a tested procedure that reports what it removed (rule 32's
     retention and deletion apply per tenant).

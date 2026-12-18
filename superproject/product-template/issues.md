@@ -17,8 +17,9 @@ commit the entry is recoverable from. The full discipline is in the workspace-ro
 Planned work belongs in [`TODO.md`](TODO.md), not here. Accepted architectural limits belong in
 [`ARCHITECTURE.md`](ARCHITECTURE.md) under `## Caveats and known limits`.
 
-ID prefix for this product: `<P>-NN`, distinct from every other register in the workspace. IDs are stable and are **never renumbered** when an
-entry is added or removed.
+ID prefix for this product: `<<FILL: PREFIX>>-NN` (capitals and digits, starting with a capital),
+distinct from every other register in the workspace. IDs are stable and are **never renumbered**
+when an entry is added or removed.
 
 Entries are ordered by **severity descending**, then **ID ascending** within a severity. Above
 roughly 8 open entries, group them under `## Critical` / `## High` / `## Medium` / `## Low` bands, demote entries
@@ -32,16 +33,16 @@ replace the placeholder row in the summary table.
 The entry format, for reference:
 
 ```markdown
-## <R>-01 - <one-line title>
+## <<FILL: PREFIX>>-01 - <one-line title>
 
 **Severity:** critical | high | medium | low
-**State:** open | fixed - the first word is the only machine-read lifecycle
 **Status:** confirmed | confirmed-with-adjustment, plus reachability (latent, not-yet-reachable)
+**State:** open | fixed - the first word is the only machine-read lifecycle
 
 **What it is.** A precise, self-contained description of the defect or risk. A reader who has
 never seen the code should understand the failure mode.
 
-**Evidence.** `path/to/file.ext:44-58`; how it was reproduced, and where.
+**Evidence.** `Symbol.name` (`path/to/file.ext:44-58`); how it was reproduced, and where.
 
 **Solution options.**
 1. <Best option.> <Its trade-offs.> Recommended.
@@ -68,8 +69,8 @@ it explicitly: `**Solution options.** none yet - needs investigation`.
 
 ## Used ids
 
-Ids at or below `<<FILL: highest id ever issued, 0 at start>>` have been used and are never
-reused, even after their entry is removed. The next entry takes the number after it; raise this
+Ids at or below `<<FILL: PREFIX-N, the highest id ever issued; PREFIX-0 at start>>` have been
+used and are never reused, even after their entry is removed. The next entry takes the number after it; raise this
 line in the same change that adds the entry.
 
 Removed entries (one line each: id, title, the commit the body is recoverable from):

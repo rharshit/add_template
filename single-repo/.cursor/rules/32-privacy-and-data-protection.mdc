@@ -33,9 +33,16 @@ finances, beliefs).
    and whether it was allowed - written by the system, not editable by the reader.
 10. **Isolation between customers is tested.** In a multi-customer system, every read and write path
     has a test that one customer cannot see or change another's data, and the customer identity
-    comes from the authenticated principal, never from input.
+    comes from the authenticated principal, never from input. This is the short form of
+    rule 33, which a multi-tenant project carries in full.
 11. **Test data is synthetic.** Never copy production personal data into a test, a fixture, a
     screenshot or an issue.
+12. **Analytics and crash reports are consented and stripped.** Usage analytics are off until the
+    person opts in where the law requires it, and a crash or error report carries no personal data
+    or secret: it is redacted on the device, before it is sent.
+13. **Each store has a stated residency**: the jurisdiction where its personal data lives, and
+    every place it is copied to (backups, logs, a third-party processor), recorded in the data
+    inventory. A copy outside that jurisdiction is a decision recorded before it ships.
 
 ## Checklist
 
@@ -43,3 +50,4 @@ finances, beliefs).
 - [ ] No personal data in URLs, logs or unencrypted client storage; redaction is tested
 - [ ] Access and deletion reach every store; must-outlive records are anonymised, not cascade-deleted
 - [ ] Sensitive records are audited; cross-customer isolation is tested; test data is synthetic
+- [ ] Analytics are consented; crash and error reports carry no personal data; each store's residency is recorded

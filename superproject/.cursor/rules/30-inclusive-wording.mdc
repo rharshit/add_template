@@ -11,7 +11,9 @@ Extends master guidelines §13 (communication) and
 ## People
 
 1. **A person is "they"**, or the role noun repeated ("the operator ... the operator's session").
-   Never infer a pronoun from a name, a role or a guess.
+   Never infer a pronoun from a name, a role or a guess - a named stakeholder's included: a named
+   person keeps their name, and their pronouns are used only as they stated them. The combined
+   forms "he or she", "his or her", "he/she" and "s/he" are not neutral; use "they".
 2. **Use neutral role words**: "chair", "staff", "people", "everyone", "the user", "the reviewer",
    "humanity", "work hours" - not gendered forms.
 3. **Address the reader directly or by role**, not as "guys" or by an assumed group.
@@ -36,7 +38,9 @@ Extends master guidelines §13 (communication) and
 - **An edit fixes its own lines.** Touching a line fixes its wording; a sweep of untouched files
   is its own task.
 - **History stays as it stands**: released changelog entries, applied migrations, verbatim
-  quotations, commit messages and decision records are not rewritten.
+  quotations, commit messages and decision records are not rewritten. The one exception is a
+  wording-only edit to an accepted ADR - a pronoun, a role word or an idiom, the decision
+  unchanged - marked "wording edit (rule 30)" with its date in the ADR's `## Status` (rule 10).
 
 ## The keep list
 
