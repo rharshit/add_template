@@ -33,6 +33,7 @@ inside the environment directory by path.
 | Linter | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
 | Formatter | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
 | Type checker | `<<FILL: TOOL>>` | `<<FILL: VERSION>>` | manifest |
+| Hostile time zone (rule 23) | `<<FILL: ZONE, a non-UTC zone with a non-whole-hour offset and daylight saving, for example America/St_Johns>>` | - | `<<FILL: where the hostile-zone test run sets TZ>>` |
 
 ```bash
 <<FILL: ENVIRONMENT_ACTIVATION_COMMAND>>
