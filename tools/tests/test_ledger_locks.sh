@@ -176,7 +176,10 @@ for variant in single-repo superproject; do
   for stale in 'reliably means "gone"' 'an expired one is genuinely gone' 'its ledger updated'; do
     if grep -qF "$stale" "$rule"; then fail "$variant: rule 09 still says '$stale'"; else pass "$variant: rule 09 drops '$stale'"; fi
   done
-  for token in 'not a liveness check' 'could not have fired' 'differs from HEAD' 'git diff --quiet HEAD'; do
+  # NA-7: clean -x deletes the ledger; a control uses a scratch worktree; a tool is built aside
+  # and landed in one write; the ledger's session line.
+  for token in 'not a liveness check' 'could not have fired' 'differs from HEAD' \
+    'git diff --quiet HEAD' 'git clean -x' 'scratch worktree' 'in one write' 'session: <id>'; do
     if grep -qF "$token" "$rule"; then pass "$variant: rule 09 says '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
   # The light core keeps path-scoped commits and leaves the lock protocol to 09.
