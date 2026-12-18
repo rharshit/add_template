@@ -66,7 +66,7 @@ RC=$?
 [ "$RC" -eq 1 ] && pass "bumped product, gate red: exit 1" || fail "bumped product, gate red: exit 1 (rc=$RC)"
 contains "$OUT" "prod" && pass "bumped product, gate red: names the product" || fail "bumped product, gate red: names the product"
 
-# A product gate that skipped a step for a missing tool is incomplete, not green and not red (NT-8).
+# A product gate that skipped a step for a missing tool is incomplete, not green and not red.
 OUT="$(cd "$W/root" && GATE_RC=3 bash "$TOOL" 2>&1)"
 RC=$?
 [ "$RC" -eq 3 ] && contains "$OUT" "VERDICT: incomplete" && contains "$OUT" "gate INCOMPLETE" \

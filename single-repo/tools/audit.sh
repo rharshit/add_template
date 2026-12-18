@@ -19,7 +19,7 @@
 # "ok <name>" or "FINDING <name> (exit <rc>)" followed by the last 20 lines of its output.
 #
 # A scanner that did not run did not scan: a security check that reports nothing because it never
-# ran looks exactly like a clean tree. So a skip is never a pass (the gate's contract, NM-7).
+# ran looks exactly like a clean tree. So a skip is never a pass (the gate's contract).
 #
 # Exit codes: 0 every check ran and was clean, 1 at least one FINDING, 2 bad usage or nothing to
 # check (no conf, no active line), 3 incomplete - no FINDING, but a scanner was skipped because it

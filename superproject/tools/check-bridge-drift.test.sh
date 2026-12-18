@@ -3,7 +3,7 @@
 # check-bridge-drift.test.sh - behavioural tests for tools/check-bridge-drift.sh.
 #
 # Builds a scratch superproject root with three rules and two products, then breaks the product
-# bridges one way at a time. Then makes the check profile-aware (NA-27): an always-on rule of an
+# bridges one way at a time. Then makes the check profile-aware: an always-on rule of an
 # opt-in profile is required only of a product that declares that profile.
 #
 # Run:  bash tools/check-bridge-drift.test.sh   (exits 0 on pass, 1 on fail)
@@ -120,7 +120,7 @@ both prod-one 00-a.mdc 02-c.mdc
 run
 [ "$RC" -eq 0 ] && pass "repaired: exit 0" || fail "repaired (rc=$RC out=$OUT)"
 
-# --- profiles (NA-27): an always-on rule of an opt-in profile binds only a product declaring it ---
+# --- profiles: an always-on rule of an opt-in profile binds only a product declaring it ---
 # 09 is multi-session's and always on; 20 is interface's and optional. The workspace applied
 # multi-session only (.template-version). No product declares a profile yet.
 printf -- '---\ndescription: ms\nalwaysApply: true\n---\n# ms\n' >"$R/.cursor/rules/09-ms.mdc"

@@ -96,7 +96,7 @@ run_in "$W/files"
 mkdir "$W/repo"
 git -c core.hooksPath=/dev/null init -q "$W/repo"
 run_in "$W/repo"
-# Nothing scanned is not a pass: exit 2, could not check (NT-8).
+# Nothing scanned is not a pass: exit 2, could not check.
 [ "$RC" -eq 2 ] && contains "$OUT" "no executed config found" && contains "$OUT" "VERDICT: could not check" \
   && pass "repo with no config: could not check, exit 2, says so" || fail "no config (rc=$RC out=$OUT)"
 

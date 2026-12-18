@@ -113,7 +113,7 @@ run_in "$C" --exclude
 run_in "$C" --help
 [ "$RC" -eq 0 ] && contains "$OUT" "Usage" && pass "--help: usage, exit 0" || fail "--help (rc=$RC)"
 
-# --- NT-9: a mention of the marker is not a placeholder; product-template/ is a seed; nothing
+# --- a mention of the marker is not a placeholder; product-template/ is a seed; nothing
 # scanned is not a pass.
 M="$W/mention"
 g init -q "$M"

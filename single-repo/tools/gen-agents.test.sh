@@ -33,7 +33,7 @@ echo "gen-agents.test.sh"
 }
 
 git init -q "$R"
-# No briefs to check is not a pass: exit 2, could not check (NT-8).
+# No briefs to check is not a pass: exit 2, could not check.
 run --check
 [ "$RC" -eq 2 ] && contains "$OUT" "VERDICT: could not check" && pass "no briefs: could not check, exit 2" \
   || fail "no briefs: could not check, exit 2 (rc=$RC $OUT)"

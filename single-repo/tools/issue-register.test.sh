@@ -85,7 +85,7 @@ OUT="$(cd "$W" && cp frame.md issues.md && bash "$TOOL" 2>&1)"
 RC=$?
 expect "default args" 0
 
-# A prefix may carry digits after its first capital (NM-1).
+# A prefix may carry digits after its first capital.
 {
   printf '# Known issues\n\nID prefix for this repository: `A2-NN`.\n\n'
   entry A2-01 "one" high open
@@ -176,7 +176,7 @@ reg "$W/ph.md" 2 "| - | - | - |" "$E"
 run --check "$W/ph.md"
 expect "placeholder with entries" 1
 
-# The empty row is "-" cells; an em-dash row is named as such, and --write repairs it (NM-1).
+# The empty row is "-" cells; an em-dash row is named as such, and --write repairs it.
 MD="$(printf '\342\200\224')"
 reg "$W/emdash.md" 0 "| $MD | $MD | $MD |" ""
 run --check "$W/emdash.md"
@@ -196,7 +196,7 @@ reg "$W/dup.md" 1 "| R-01 | one | high |
 run --check "$W/dup.md"
 expect "duplicate id" 1 "duplicate"
 
-# The State and Severity word ends at the first non-letter (NM-1): `fixed,` reads as fixed.
+# The State and Severity word ends at the first non-letter: `fixed,` reads as fixed.
 E="$(
   entry R-01 "one" "high," "fixed, by the change that added the lock"
   entry R-02 "two" "low." "open; the second half remains"
@@ -212,7 +212,7 @@ reg "$W/tick.md" 1 "| R-01 | one | high |" "$E"
 run --check "$W/tick.md"
 expect "state not starting with a letter" 1 'state "`fixed`"'
 
-# Fields run Severity, Status, State, Products (NM-1); one out of that order is a finding.
+# Fields run Severity, Status, State, Products; one out of that order is a finding.
 fields() { # fields <id> <field lines...>
   local id="$1"
   shift
@@ -271,7 +271,7 @@ reg "$W/fill.md" '<<FILL: highest>>' "| R-01 | one | high |
 run --check "$W/fill.md"
 expect "footer placeholder with entries" 1 "Used ids"
 
-# The footer may carry the prefix (NM-1): `R-05` is the form rule 05 ships.
+# The footer may carry the prefix: `R-05` is the form rule 05 ships.
 reg "$W/pfoot.md" R-05 "| R-01 | one | high |
 | R-05 | five | low |" "$E"
 run --check "$W/pfoot.md"
@@ -333,7 +333,7 @@ banded "$W/band.md" "$CONTENTS"
 run --check "$W/band.md"
 expect "banded register" 0 "VERDICT: verified"
 
-# The Contents list is derived (NM-2): missing or stale in a banded register is a finding.
+# The Contents list is derived: missing or stale in a banded register is a finding.
 banded "$W/band-nocont.md" ""
 run --check "$W/band-nocont.md"
 expect "banded register without Contents" 1 "Contents"
@@ -360,7 +360,7 @@ fi
 run --check "$W/ok.md"
 expect "flat register without Contents" 0
 
-# An entry sits in the band its Severity names; one under another band is a finding (NM-1).
+# An entry sits in the band its Severity names; one under another band is a finding.
 {
   printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n## High\n\n'
   entry R-01 "one" high open | sed 's/^## /### /'
@@ -406,7 +406,7 @@ expect "write footer in another case" 0
 contains "$(cat "$W/fcase3.md")" 'IDs At Or Below `R-03`' && pass "write: footer raised, case kept" \
   || fail "write: footer raised, case kept ($(grep -i 'at or below' "$W/fcase3.md"))"
 
-# The count line under ## Summary, when the register carries one, is derived (NM-2).
+# The count line under ## Summary, when the register carries one, is derived.
 # counted <file> <count-line> <entries>: a register with the count line above its table.
 counted() {
   reg "$1" 3 "| R-01 | one | high |

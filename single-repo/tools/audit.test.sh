@@ -59,7 +59,7 @@ contains "$OUT" "ok vuln-x" && pass "finding: other checks still run" || fail "o
 [ "$(last)" = "VERDICT: finding" ] && pass "finding: verdict line" || fail "finding verdict ($(last))"
 
 # Skipped command, mixed with one that ran: a scanner that did not run is never a pass, so the
-# audit is incomplete (exit 3), the gate's contract (NM-7).
+# audit is incomplete (exit 3), the gate's contract.
 printf 'vuln-x: fake-good\nvuln-z: not-installed-tool --go\n' >"$CONF"
 run
 { [ "$RC" -eq 3 ] && contains "$OUT" "skipped vuln-z (not-installed-tool not installed)"; } \

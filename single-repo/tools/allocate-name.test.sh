@@ -61,7 +61,7 @@ check "peek honours floor" "6" 0
 run seq5
 check "peek did not store the floor" "1" 0
 
-# --floor takes a register footer's value as written, prefix and all (NM-2): `R-41`.
+# --floor takes a register footer's value as written, prefix and all: `R-41`.
 run seq6 --prefix R- --width 2 --floor R-41
 check "prefixed floor" "R-42" 0
 run seq7 --floor R-07 --peek
@@ -75,7 +75,7 @@ run seq8 --floor R-x
 [ ! -e "$TOOL_STATE_DIR/allocations/seq8" ] && pass "refused floor reserves nothing" \
   || fail "refused floor reserves nothing"
 
-# --floor-from reads the floor from a register's "Ids at or below `R-41`" footer (NM-2), so the
+# --floor-from reads the floor from a register's "Ids at or below `R-41`" footer, so the
 # first reservation in an existing register never hands out a recorded id.
 footer() { # footer <file> <value>: a register whose footer is <value>, after a fenced decoy
   printf '# Known issues\n\n```markdown\nIds at or below `R-999` in an example.\n```\n\n' >"$1"
@@ -137,7 +137,7 @@ else fail "default state under common git dir (rc=$RC out=$OUT)"; fi
 
 # From the root, a product and a linked worktree: one sequence, stored at the workspace root.
 # The workspace for the shared-state cases: a superproject with one product submodule and a linked
-# worktree (NM-6: root and products share one state, under the workspace root's git directory).
+# worktree (root and products share one state, under the workspace root's git directory).
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always -c core.hooksPath=/dev/null "$@"; }
 WS="$W/ws"
 g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p

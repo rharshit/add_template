@@ -56,7 +56,7 @@ l="the hooks are made executable"
 [ -x "$R/.githooks/pre-commit" ] && pass "$l" || fail "$l"
 l="the active hooks are listed"
 case "$OUT" in *pre-commit*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
-# The hooks are never bypassed: nothing the installer prints suggests it (NR-4).
+# The hooks are never bypassed: nothing the installer prints suggests it.
 l="never suggests bypassing the hooks"
 case "$OUT" in *no-verify*) fail "$l" ;; *) pass "$l" ;; esac
 prs="$(git -C "$R" config push.recurseSubmodules)"

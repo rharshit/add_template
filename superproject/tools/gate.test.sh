@@ -84,7 +84,7 @@ contains "$OUT" "FAIL lint" && pass "failing step: named" || fail "failing step:
 grep -q 'ran types' "$W/log" && pass "failing step: later steps still run" || fail "failing step: later steps still run"
 
 # A step whose command is not installed is skipped and reported, never passed: the gate is
-# incomplete, exit 3, so a runner with no toolchain cannot read as green (NT-8, NQ-4).
+# incomplete, exit 3, so a runner with no toolchain cannot read as green.
 repo "format: no-such-tool-xyz --check
 lint: okcmd lint"
 run
@@ -149,7 +149,7 @@ run
 contains "$OUT" "tools/broken.sh" && pass "shell syntax error: names the file" || fail "shell syntax error: names the file"
 
 # The shell step also reads files git has not been told about yet but does not ignore: a new
-# script is untracked until it is staged, and that is when its author runs the gate (NM-8).
+# script is untracked until it is staged, and that is when its author runs the gate.
 repo "lint: okcmd lint"
 printf '#!/usr/bin/env bash\nif then\n' >"$W/r/tools/new.sh"
 run
@@ -197,7 +197,7 @@ run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
 
 # The gate gates the repository that holds it, whatever the working directory: the root hook, a
-# product contract check and a person all call it by path from elsewhere (NA-24).
+# product contract check and a person all call it by path from elsewhere.
 repo "lint: okcmd lint"
 rm -rf "$W/plain" "$W/o"
 mkdir -p "$W/plain/tools"

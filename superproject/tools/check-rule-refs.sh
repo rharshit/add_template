@@ -4,7 +4,7 @@
 #
 # Why: a reference can resolve and still mislead. "rule 13" may name a file that exists while the
 # thing it is cited for lives in another rule, and "rule 19 defers here" may be a claim rule 19
-# never makes. A grep proves a file exists, not that it says the thing (NS-2).
+# never makes. A grep proves a file exists, not that it says the thing.
 #
 # Usage:  check-rule-refs.sh [--root <dir>]     (default root: the git top level)
 #   -h, --help   this text

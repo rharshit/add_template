@@ -48,7 +48,7 @@ g init -q -b main "$W/root"
 printf 'root\n' >"$W/root/README.md"
 g -C "$W/root" add README.md
 g -C "$W/root" commit -q -m "chore: root"
-# Nothing to compare is not a pass: exit 2, could not check, with and without --published (NT-8).
+# Nothing to compare is not a pass: exit 2, could not check, with and without --published.
 run
 [ "$RC" -eq 2 ] && contains "$OUT" "VERDICT: could not check" && pass "no submodules: exit 2, could not check" \
   || fail "no submodules: exit 2, could not check (rc=$RC out=$OUT)"

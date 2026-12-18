@@ -155,7 +155,7 @@ done
 [ "$WINS" -eq 3 ] && pass "race: exactly one concurrent take wins (3 rounds)" || fail "race: exactly one winner ($WINS/3)"
 
 # --- the workspace root: no --root, from a linked worktree and from a product submodule ---
-# Every checkout of one workspace must meet in one ledger, at the primary checkout (NT-1).
+# Every checkout of one workspace must meet in one ledger, at the primary checkout.
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
 WS="$W/ws"
 g init -q "$W/product-origin" && g -C "$W/product-origin" commit -q --allow-empty -m p
@@ -181,7 +181,7 @@ RC=$?
 [ ! -e "$WS/product/.cursor/ledger" ] && pass "product: no private ledger grows in the product" \
   || fail "product: no private ledger grows in the product"
 # A product worktree spells the path through its own folder; the key is the CANONICAL product path,
-# so two sessions editing one logical file collide at the claim, not at the merge (NT-3). The file
+# so two sessions editing one logical file collide at the claim, not at the merge. The file
 # need not exist yet: a key is an identity, not a file reference.
 g -C "$WS/product" worktree add -q -b seat/p "$WS/product-seat" >/dev/null 2>&1
 OUT="$(cd "$WS/product-seat" && bash "$TOOL" --take product-seat/src/n.ts --prompt pe 2>&1)"
@@ -203,7 +203,7 @@ RC=$?
 [ "$RC" -eq 0 ] && [ -d "$(key_dir docs/a.md)" ] && pass "a root path is not folded" \
   || fail "a root path is not folded (rc=$RC out=$OUT)"
 
-# --- release only what landed (NT-4): asked of the path's own checkout, never the commit's rc ---
+# --- release only what landed: asked of the path's own checkout, never the commit's rc ---
 mkdir -p "$WS/docs"
 OUT="$(cd "$WS" && bash "$TOOL" --take docs/u.md --prompt ph 2>&1)"
 printf 'draft\n' >"$WS/docs/u.md"
@@ -281,7 +281,7 @@ RC=$?
 [ "$RC" -eq 2 ] && [ ! -e "$W/bare-ws/.cursor" ] && pass "no ledger at the root: exit 2, nothing created" \
   || fail "no ledger at the root: exit 2, nothing created (rc=$RC out=$OUT)"
 
-# --- the commit mutex (NM-5): one per worktree, keyed on its absolute git directory ---
+# --- the commit mutex: one per worktree, keyed on its absolute git directory ---
 # Each worktree has its own index, so a commit in one never waits for a commit in another.
 CR="$W/crepo"
 g init -q "$CR" && g -C "$CR" commit -q --allow-empty -m c
@@ -389,7 +389,7 @@ crun --beat p5
   || fail "beat: an expired commit mutex is not revived (rc=$RC out=$OUT)"
 rm -rf "$CD"
 
-# --- --check reports stale and malformed locks (NM-5) ---
+# --- --check reports stale and malformed locks ---
 CL="$CR/.cursor/ledger/locks"
 crun --take src/stale.ts --prompt ps
 crun --take src/nobeat.ts --prompt ps
@@ -419,7 +419,7 @@ contains "$OUT" "file-0123456789abcdef" && contains "$OUT" "no meta" \
   || fail "check: notes keep the mirror's verdict and delete nothing (rc=$RC out=$OUT)"
 rm -rf "$CL"/file-*
 
-# --- the empty-key guard (NM-5): no SHA-1 hasher, no lock ---
+# --- the empty-key guard: no SHA-1 hasher, no lock ---
 # With no hasher the key would be empty, `mkdir locks/file-` would succeed, and no release could
 # ever find that lock again. Stub hashers that print nothing stand in for a host without one.
 NOHASH="$W/nohash"
