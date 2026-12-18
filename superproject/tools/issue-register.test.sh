@@ -37,9 +37,11 @@ expect() {
   fi
 }
 
-# entry <id> <title> <severity> <state>: one entry body.
+# entry <id> <title> <severity> <state>: one entry body, fields in the order the frames use.
 entry() {
-  printf '## %s - %s\n\n**Severity:** %s\n**State:** %s\n**Status:** confirmed\n\n**What it is.** x\n\n' "$1" "$2" "$3" "$4"
+  printf '## %s - %s\n\n**Severity:** %s\n' "$1" "$2" "$3"
+  printf '**Status:** confirmed\n**State:** %s\n\n' "$4"
+  printf '**What it is.** x\n\n'
 }
 
 # reg <file> <footer-n> <rows-text> <entries-text>: a minimal register around the given parts.
@@ -199,6 +201,31 @@ E="$(entry R-01 "one" high '`fixed`')"
 reg "$W/tick.md" 1 "| R-01 | one | high |" "$E"
 run --check "$W/tick.md"
 expect "state not starting with a letter" 1 'state "`fixed`"'
+
+# Fields run Severity, Status, State, Products (NM-1); one out of that order is a finding.
+fields() { # fields <id> <field lines...>
+  local id="$1"
+  shift
+  printf '## %s - %s\n\n' "$id" "$id"
+  printf '%s\n' "$@"
+  printf '\n**What it is.** x\n\n'
+}
+E="$(
+  fields R-01 '**Severity:** high' '**Status:** confirmed' '**State:** open' '**Products:** `a`'
+  fields R-02 '**Severity:** low' '**State:** open' '**Products:** `a`'
+)"
+reg "$W/forder.md" 2 "| R-01 | R-01 | high |
+| R-02 | R-02 | low |" "$E"
+run --check "$W/forder.md"
+expect "fields in order, Status optional" 0 "VERDICT: verified"
+E="$(fields R-01 '**Severity:** high' '**State:** open' '**Status:** confirmed')"
+reg "$W/forder2.md" 1 "| R-01 | R-01 | high |" "$E"
+run --check "$W/forder2.md"
+expect "State before Status" 1 "R-01: field Status follows State"
+E="$(fields R-01 '**Severity:** high' '**Status:** x' '**Products:** `a`' '**State:** open')"
+reg "$W/forder3.md" 1 "| R-01 | R-01 | high |" "$E"
+run --check "$W/forder3.md"
+expect "Products before State" 1 "R-01: field State follows Products"
 
 # Bad state word.
 E="$(entry R-01 "one" high pending)"
