@@ -32,10 +32,17 @@
 #                     held, or held by another prompt: say "not held", keep it, exit 1.
 #   --for <worktree>  the worktree whose index the commit mutex guards (default: the current
 #                     directory).
-#   --beat <prompt>   refresh the heartbeat of every lock whose meta names the prompt.
-#   --write           regenerate .cursor/ledger/claims.md from every locks/file-*/meta, under the
-#                     registry mutex (LEDGER_MUTEX_TRIES tries, default 30, 1 s apart).
+#   --beat <prompt>   refresh the heartbeat of every LIVE lock whose meta names the prompt, and
+#                     add the line where it is missing. A lock already past its TTL (FILE_LOCK_TTL
+#                     1800 s for a file lock, MUTEX_TTL 300 s for a mutex) is named and left as it
+#                     was, exit 1: a peer may already be entitled to reclaim it, so a beat never
+#                     revives it. Re-take it, or release it. A later --write or --check still runs.
+#   --write           regenerate .cursor/ledger/claims.md from every locks/file-*/meta. It takes the
+#                     registry mutex itself (LEDGER_MUTEX_TRIES tries, default 30, 1 s apart), so a
+#                     caller never holds that mutex around it.
 #   --check           exit 1 and print a diff if claims.md differs from what --write would produce.
+#                     Also lists, without deleting or failing on them, the locks needing attention:
+#                     stale (past the TTL), no meta, no heartbeat line, a heartbeat not a number.
 #   --root <dir>      the ledger root (default: the workspace root of the current directory -
 #                     the primary checkout, shared by its worktrees and products; workspace-root.sh).
 #   -h, --help        this text.
@@ -44,7 +51,8 @@
 # spelled through a product's linked worktree folded onto the product's own path first.
 # Rows carry no age: a relative "since" would make --check drift with the clock.
 #
-# Exit codes: 0 done / equal, 1 held, not owner, not held, not landed, or claims.md differs,
+# Exit codes: 0 done / equal, 1 held, not owner, not held, not landed, an expired lock not
+#             beaten, or claims.md differs,
 #             2 bad usage, no ledger, --for not in a git repository, or git could not say whether
 #             a released path landed, 3 a mutex (registry or commit) could not be taken, or no
 #             SHA-1 hasher gave a key (nothing is taken or removed with an empty key).
@@ -173,6 +181,7 @@ LOCKS="$LEDGER/locks"
 CLAIMS="$LEDGER/claims.md"
 mkdir -p "$LOCKS"
 
+FILE_LOCK_TTL=1800
 MUTEX_TTL=300
 now() { date +%s; }
 is_epoch() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac }
@@ -295,15 +304,66 @@ do_release() {
   echo "released $path ($PROMPT)"
 }
 
+# ttl_of <lock directory name>: the TTL in seconds of that lock class (rule 09's table).
+ttl_of() { case "$1" in registry | commit-*) echo "$MUTEX_TTL" ;; *) echo "$FILE_LOCK_TTL" ;; esac }
+
+# lock_label <lock dir>: the path a lock claims, or the lock's own name for a mutex.
+lock_label() {
+  local p
+  p="$(meta_field path "$1/meta")"
+  printf '%s (locks/%s)\n' "${p:-$(basename "$1")}" "$(basename "$1")"
+}
+
 do_beat() {
-  local meta n=0
+  local meta dir hb ttl n=0 expired=0
   for meta in "$LOCKS"/*/meta; do
     [ -f "$meta" ] || continue
-    grep -qx "prompt: $BEAT" "$meta" || continue
+    grep -qxF -- "prompt: $BEAT" "$meta" || continue
+    dir="$(dirname "$meta")"
+    hb="$(meta_field heartbeat "$meta")"
+    ttl="$(ttl_of "$(basename "$dir")")"
+    if is_epoch "$hb" && [ "$(($(now) - hb))" -gt "$ttl" ]; then
+      echo "not beaten: $(lock_label "$dir") is past its ${ttl} s TTL, so a peer may have" \
+        "reclaimed it; a beat does not revive a lock - re-take it, or release it" >&2
+      expired=$((expired + 1))
+      continue
+    fi
     set_heartbeat "$meta"
     n=$((n + 1))
   done
   echo "beat $n lock(s) for $BEAT"
+  [ "$expired" -eq 0 ]
+}
+
+# lock_notes: one line per lock needing attention. Reported, never deleted: an expired heartbeat
+# is evidence a session died, not proof, and a lock with no meta or no heartbeat may belong to a
+# live session (rule 09, "Staleness and reclaim"). They do not change --check's verdict, which is
+# about the mirror: a gate that failed on the passage of time would close on a clock.
+lock_notes() {
+  local dir name hb ttl holder
+  for dir in "$LOCKS"/*/; do
+    [ -d "$dir" ] || continue
+    dir="${dir%/}"
+    name="$(basename "$dir")"
+    if [ ! -f "$dir/meta" ]; then
+      echo "  locks/$name: no meta - an acquire caught mid-way or a crashed one; not deleted"
+      continue
+    fi
+    holder="$(meta_field prompt "$dir/meta")"
+    hb="$(meta_field heartbeat "$dir/meta")"
+    ttl="$(ttl_of "$name")"
+    if ! grep -q '^heartbeat:' "$dir/meta"; then
+      echo "  $(lock_label "$dir") held by '${holder:-unknown}': no heartbeat line - malformed," \
+        "its age cannot be judged; not deleted, its owner rewrites the meta"
+    elif ! is_epoch "$hb"; then
+      echo "  $(lock_label "$dir") held by '${holder:-unknown}': heartbeat '$hb' is not a number" \
+        "- malformed, its age cannot be judged; not deleted, its owner rewrites the meta"
+    elif [ "$(($(now) - hb))" -gt "$ttl" ]; then
+      echo "  $(lock_label "$dir") held by '${holder:-unknown}': stale - heartbeat" \
+        "$((($(now) - hb) / 60)) min old, past its $((ttl / 60)) min TTL; reclaim only after" \
+        "rule 09's owner checks"
+    fi
+  done
 }
 
 # Print the claims.md this tool would write, from the lock directories.
@@ -437,7 +497,7 @@ do_write() {
 }
 
 do_check() {
-  local tmp cur rc=0
+  local tmp cur rc=0 notes
   tmp="$(mktemp "${TMPDIR:-/tmp}/claims.XXXXXX")" || {
     echo "VERDICT: could not check"
     return 2
@@ -447,13 +507,14 @@ do_check() {
   [ -f "$cur" ] || cur=/dev/null
   if diff -u "$cur" "$tmp" >&2; then
     echo "claims.md matches the locks"
-    echo "VERDICT: verified"
   else
     echo "claims.md differs from the locks; run --write"
-    echo "VERDICT: finding"
     rc=1
   fi
   rm -f "$tmp"
+  notes="$(lock_notes)"
+  [ -z "$notes" ] || printf 'locks needing attention:\n%s\n' "$notes"
+  if [ "$rc" -eq 0 ]; then echo "VERDICT: verified"; else echo "VERDICT: finding"; fi
   return "$rc"
 }
 
@@ -462,7 +523,10 @@ if [ -n "$TAKE" ]; then do_take || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$TAKE_COMMIT" ]; then do_take_commit || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$RELEASE_COMMIT" ]; then do_release_commit || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$RELEASE" ]; then do_release || rc=$?; fi
-if [ "$rc" -eq 0 ] && [ -n "$BEAT" ]; then do_beat || rc=$?; fi
+# A beat that left an expired lock alone (exit 1) still lets --write and --check derive the mirror.
+brc=0
+if [ "$rc" -eq 0 ] && [ -n "$BEAT" ]; then do_beat || brc=$?; fi
 if [ "$rc" -eq 0 ] && [ "$DO_WRITE" -eq 1 ]; then do_write || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ "$DO_CHECK" -eq 1 ]; then do_check || rc=$?; fi
+[ "$rc" -ne 0 ] || rc="$brc"
 exit "$rc"
