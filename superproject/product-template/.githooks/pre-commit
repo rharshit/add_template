@@ -24,7 +24,7 @@
 #      (tools/gen-agents.sh --check), and, in a superproject root, each bumped product's gate
 #      (tools/check-gate.sh). A gate exit 1 refuses; exit 3 (incomplete: a step skipped for a
 #      missing tool) refuses with its own message naming the tool to install; exit 2 (could not
-#      run) warns and lets the commit through.
+#      run) warns and lets the commit through; any other code (a gate stopped part way) refuses.
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
@@ -332,6 +332,7 @@ if [ -f tools/gate.sh ]; then
   rc=$?
   # The gate's contract: 1 refuses; 3 (a step skipped for a missing tool) refuses too, with its own
   # message (X-240: a skip that is never refused lets a finding through a "clean" gate); 2 warns.
+  # Any other code (130, 137: the gate was stopped part way) refuses: nothing it ran is vouched for.
   case "$rc" in
     0) ;;
     1)
@@ -346,7 +347,8 @@ if [ -f tools/gate.sh ]; then
       printf '    version; ./tools/tool-check.sh lists what this machine lacks, where the project ships it)\n' >&2
       STATUS=1
       ;;
-    *) warn "the verification gate could not run (tools/gate.sh exit $rc)" ;;
+    2) warn "the verification gate could not run (tools/gate.sh exit 2), so it checked nothing" ;;
+    *) checker_verdict "$rc" "$out" "the verification gate stopped part way (tools/gate.sh)" ;;
   esac
 fi
 if [ -f tools/issue-register.sh ]; then
