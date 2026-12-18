@@ -335,10 +335,11 @@ slows, then something is killed.
   is not lost in translation.
 - **Thresholds are parameters, not prose**, each in one configuration file the tools read, so
   changing one is an edit, not a hunt. Two files hold them (multi-session profile):
-  `tools/slot.conf` holds the machine's limits - the slot count and the free-memory floors -
-  that `tools/slot.sh` enforces; `tools/usage.conf` holds the session's usage thresholds - when to
-  stop starting new tasks, when to stop at once, the rollcall cadence, the batch size. A rule or a
-  brief names the key, never a copy of its number.
+  `tools/slot.conf` holds only the slot count (`SLOTS`) that `tools/slot.sh` enforces;
+  `tools/usage.conf` holds every threshold - the free-memory floors `tools/slot.sh` reads
+  (`MIN_FREE_MEM_PCT`, `HEAVY_MIN_FREE_MEM_PCT`), when to stop starting new tasks, when to stop at
+  once, the rollcall cadence, the batch size. A floor left in `slot.conf` draws a warning from
+  `tools/slot.sh`. A rule or a brief names the key, never a copy of its number.
 
 ## Escalation - when a race looks unavoidable
 
