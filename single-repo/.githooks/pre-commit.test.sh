@@ -88,7 +88,14 @@ for grc in 1 3 2 130 137; do
       pass "gate exit $grc: a gate that stopped part way refuses the commit, naming the code"
       ;;
     3:0:*) fail "gate exit 3: incomplete refuses the commit" ;;
-    3:*"x not installed"*install*) pass "gate exit 3: incomplete refuses, naming the tool and the install" ;;
+    3:*"x not installed"*)
+      # The hint line itself, not a word the refusal line ("... is not installed") also carries.
+      if grep -q '^    install each tool named above' <<<"$OUT"; then
+        pass "gate exit 3: incomplete refuses, naming the tool and the install hint"
+      else
+        fail "gate exit 3: incomplete refuses, naming the tool and the install hint (out=$OUT)"
+      fi
+      ;;
     2:0:*"could not run"*) pass "gate exit 2: warns could not run, commit goes through" ;;
     *) fail "gate exit $grc: verdict handled (rc=$RC out=$OUT)" ;;
   esac
@@ -109,7 +116,13 @@ for grc in 1 3; do
     1:0:*) fail "check-gate exit 1: commit refused" ;;
     1:*) pass "check-gate exit 1: commit refused" ;;
     3:0:*) fail "check-gate exit 3: an incomplete product gate refuses the commit" ;;
-    3:*INCOMPLETE*install*) pass "check-gate exit 3: an incomplete product gate refuses, naming the install" ;;
+    3:*INCOMPLETE*)
+      if grep -q '^    install each tool the product gate above names' <<<"$OUT"; then
+        pass "check-gate exit 3: an incomplete product gate refuses, naming the install hint"
+      else
+        fail "check-gate exit 3: an incomplete product gate refuses, naming the install hint ($OUT)"
+      fi
+      ;;
     *) fail "check-gate exit $grc: verdict handled (rc=$RC out=$OUT)" ;;
   esac
 done
