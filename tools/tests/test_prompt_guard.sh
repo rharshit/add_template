@@ -174,6 +174,17 @@ for variant in single-repo superproject; do
     || fail "$variant/worktree: creates nothing in the worktree"
   out="$(run_guard "$ws")"
   assert_lacks "$variant/primary: no ledger-location line at the primary" "$out" "Ledger root:"
+  # D-13: the lock tool is named where it lives. At the primary, the checkout's own; elsewhere the
+  # workspace root's, by its absolute path.
+  multi_on "$ws"
+  out="$(run_guard "$ws")"
+  assert_contains "$variant/primary+09: names ./tools/ledger-claims.sh" "$out" \
+    "./tools/ledger-claims.sh --take"
+  out="$(run_guard "$ws-seat")"
+  assert_contains "$variant/worktree+09: names the root's ledger-claims.sh" "$out" \
+    "$ws/tools/ledger-claims.sh --take"
+  assert_lacks "$variant/worktree+09: never a relative ./tools/ledger-claims.sh" "$out" \
+    "./tools/ledger-claims.sh"
 done
 
 pt=superproject/product-template
@@ -189,6 +200,15 @@ assert_contains "product: the product's guard reads the workspace ledger" "$out"
 assert_contains "product: names the workspace ledger" "$out" "$W/sp/.cursor/ledger"
 out="$(run_guard "$W/product-seat")"
 assert_contains "product worktree: reads the workspace ledger" "$out" "shared-ab12"
+# D-13: a product does not ship tools/ledger-claims.sh; its guard names the workspace root's.
+multi_on "$W/sp"
+for where in "$W/sp/product" "$W/product-seat"; do
+  out="$(run_guard "$where")"
+  assert_contains "product+09 ($(basename "$where")): names the root's ledger-claims.sh" "$out" \
+    "$W/sp/tools/ledger-claims.sh --take"
+  assert_lacks "product+09 ($(basename "$where")): never a relative ./tools/ledger-claims.sh" \
+    "$out" "./tools/ledger-claims.sh"
+done
 g clone -q "$W/product-origin" "$W/product-alone" >/dev/null 2>&1
 out="$(run_guard "$W/product-alone")"
 assert_contains "product cloned alone: its own ledger, none yet" "$out" "NO PROMPT LEDGERS EXIST"
