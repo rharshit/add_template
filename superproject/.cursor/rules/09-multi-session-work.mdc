@@ -44,6 +44,11 @@ root files - docs, rules and gitlinks.
 With one tree per session, the file locks below become an **early warning of a merge conflict**,
 not the only barrier between two writers.
 
+A product checked out inside a linked worktree of the root is not folded onto its usual lock key:
+`./tools/ledger-claims.sh` keys a path through it as spelled, so a session there and one in the
+product's own checkout can both take one logical file. Work on a product in a worktree of that
+product instead: `../tools/seat-worktree.sh create <session-name>`, run from inside `<product>/`.
+
 ## Tree-scope git commands are banned in a shared tree
 
 These act on the whole working tree or the whole repository, so in a tree another session also
