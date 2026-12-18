@@ -127,7 +127,9 @@ Work through them in this order:
 10. Nothing to delete: a profile you did not choose was never copied (`apply.sh --with`). To add
     one later, re-run `apply.sh --force` with the full profile list. **It overwrites the files you
     have already filled in**, so review the diff it leaves and restore those files before
-    committing. Never copy a rule file in by hand.
+    committing. It also re-creates files you had deleted: delete `bootstrap.md` again, and any
+    frame file it brought back (an `issues.md` frame you had replaced, for example). Never copy a
+    rule file in by hand.
 
 ## What is in a variant
 

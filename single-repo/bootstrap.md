@@ -15,7 +15,8 @@ state**. Choosing the stack is a `§1` decision - it is architectural and expens
    a user interface. `apply.sh` already chose the profile rules (`.template-version` names them);
    if an answer here contradicts that choice, stop and ask. Re-applying with `--force` overwrites
    every file filled in so far, so it is done before the fill-in steps, or its diff is reviewed and
-   the filled files restored. Do not guess.
+   the filled files restored. A later re-apply also re-creates this `bootstrap.md` and any frame
+   file already replaced or removed: delete them again before committing. Do not guess.
 2. **Confirm the project identity.** Name, one-line purpose and who it serves, remote URL, and
    default branch.
 
