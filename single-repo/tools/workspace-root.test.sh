@@ -69,6 +69,15 @@ expect_eq "a subdirectory names the primary" "$ROOT" "$(root_of "$ROOT/docs/deep
 expect_eq "a linked worktree names the primary" "$ROOT" "$(root_of "$W/root-seat")"
 expect_eq "a submodule names the workspace, not .git/modules" "$ROOT" "$(root_of "$ROOT/product")"
 expect_eq "a linked worktree of a submodule names the workspace" "$ROOT" "$(root_of "$W/product-seat")"
+# A product checked out inside a root LINKED worktree keeps its git directory under
+# <root>/.git/worktrees/<wt>/modules/<product>; it still belongs to the one workspace.
+g -C "$W/root-seat" submodule update -q --init -- product >/dev/null 2>&1
+case "$(git -C "$W/root-seat/product" rev-parse --path-format=absolute --git-common-dir 2>&1)" in
+  */.git/worktrees/*/modules/*) pass "setup: its product lives under .git/worktrees" ;;
+  *) fail "setup: its product lives under .git/worktrees" ;;
+esac
+expect_eq "a submodule inside a linked worktree names the workspace" "$ROOT" \
+  "$(root_of "$W/root-seat/product")"
 expect_eq "a product cloned alone is its own workspace" "$W/product-alone" "$(root_of "$W/product-alone")"
 expect_eq "a path with a space survives" "$W/with space/repo" "$(root_of "$W/with space/repo-seat")"
 
