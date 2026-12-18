@@ -315,6 +315,22 @@ verdict_is() {
   esac
 }
 
+# At a superproject root, product-template/ is the seed every new product is copied from; its
+# register keeps the placeholder prefix on purpose, so it is never checked as a live register.
+put_stub issue-register 0 'ran $2'
+mkdir -p "$R/product-template"
+stage issues.md '# Issues\n'
+stage product-template/issues.md '# Issues\n'
+hook_run
+if grep -q 'product-template' "$W/checker.log"; then
+  fail "the product seed's register is not checked ($(cat "$W/checker.log"))"
+elif grep -q 'issues.md' "$W/checker.log"; then
+  pass "the product seed's register is not checked; the root register still is"
+else
+  fail "the root register is still checked ($(cat "$W/checker.log"))"
+fi
+drop_stub issue-register
+
 # The agent harness settings: a staged .claude/settings.json or settings.local.json runs
 # tools/check-hook-timeouts.sh on an export of the index - the staged settings and the hook files
 # they name - through the checker contract. No settings file staged: it does not run.
