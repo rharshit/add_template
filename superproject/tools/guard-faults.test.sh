@@ -152,23 +152,23 @@ case_revert_generated() {
     g commit -q -F "$SCRATCH/msg"
 }
 
-# (c) Git drops everything below the scissors line of a message it edits, so a trailer there never
-# reaches history and is accepted; the same trailer above it is part of the message and refused.
-# Git cuts at the scissors line only when the message is edited, so the commit edits it, with an
-# editor that changes nothing.
+# (c) Git cuts a message at its scissors line only when it edits the message (or with --verbose);
+# a message given with -F keeps everything below it in history. The hook cannot tell which, so a
+# trailer is refused above the line and below it, edited or not, and history never carries it.
 case_fixup_scissors() {
   new_repo fixup-scissors || return 0
   stage_change
   printf 'fixup! chore: base\n\n%s\n%s\n' "$SCISSORS" "$TRAILER" >"$SCRATCH/msg"
-  expect_accepted "fixup with the trailer below the scissors line" \
+  expect_refused "fixup with the trailer below the scissors line, -F" "no attribution lines" \
+    g commit -q -F "$SCRATCH/msg"
+  expect_refused "fixup with the trailer below the scissors line, edited" "no attribution lines" \
     env GIT_EDITOR=true git -c commit.gpgsign=false commit -q -e --cleanup=scissors \
     -F "$SCRATCH/msg"
-  if contains "$(g log -1 --format=%B)" "Someone"; then
+  if contains "$(g log --format=%B)" "Someone"; then
     fail "fixup below the scissors: the trailer reached history"
   else
-    pass "fixup below the scissors: the trailer did not reach history"
+    pass "fixup below the scissors: the trailer never reached history"
   fi
-  stage_change
   printf 'fixup! chore: base\n\n%s\n%s\n' "$TRAILER" "$SCISSORS" >"$SCRATCH/msg"
   expect_refused "fixup with the trailer above the scissors line" "no attribution lines" \
     env GIT_EDITOR=true git -c commit.gpgsign=false commit -q -e --cleanup=scissors \

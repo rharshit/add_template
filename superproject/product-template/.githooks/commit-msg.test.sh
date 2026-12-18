@@ -59,6 +59,14 @@ expect refused "generated-with link refused" "$(printf 'fix: a thing\n\nGenerate
 SCISSORS='# ------------------------ >8 ------------------------'
 expect ok "verbose: everything below git's scissors line is ignored" \
   "$(printf 'feat: add x\n\n%s\ndiff --git a/x b/x\n+Co-Authored-By: y <y@example.com>\n' "$SCISSORS")"
+# git cuts at the scissors line only when it edits the message (or with --verbose); a message given
+# with -F keeps everything below it in history, so a trailer there at column 0 is refused too.
+# The diff --verbose appends never matches: each of its lines starts with +, -, a space, @, diff
+# or index.
+expect refused "a trailer below the scissors line of a -F message is refused" \
+  "$(printf 'fixup! fix: a thing\n\n%s\nCo-authored-by: X <x@example.com>\n' "$SCISSORS")"
+expect refused "a generated-with line below the scissors line is refused" \
+  "$(printf 'fix: a thing\n\n%s\nGenerated with a tool\n' "$SCISSORS")"
 expect refused "a diff --git line in the body does not hide a trailer" \
   "$(printf 'fix: x\n\ndiff --git a/x b/x\n\nCo-Authored-By: Bot <b@example.com>')"
 BIG="$(
