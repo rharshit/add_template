@@ -142,13 +142,15 @@ expect_ran "a test two paths touch runs once" "$SYNC tools/tests/test_apply.sh"
 fresh
 touch_and_stage single-repo/tools/gate.sh
 run_hook
-expect_ran "a tool runs the self-test beside it, and not the other variant's" \
-  "single-repo/tools/gate.test.sh $SYNC"
+expect_ran "a tool runs the self-test beside it, and not the other variant's; the gate also test_apply" \
+  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
 
 fresh
 touch_and_stage single-repo/tools/gate.conf
 run_hook
-expect_ran "a tool's .conf runs the self-test beside it" "single-repo/tools/gate.test.sh $SYNC"
+# gate.sh and gate.conf name optional tools, which the dead-reference census in test_apply reads.
+expect_ran "a tool's .conf runs the self-test beside it; the gate's also test_apply" \
+  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
 
 fresh
 touch_and_stage single-repo/.githooks/commit-msg
@@ -250,12 +252,14 @@ expect_ran "a path with a space is mapped" "single-repo/tools/my tool.test.sh $S
 fresh
 (cd "$R" && G rm -q -- single-repo/tools/gate.sh single-repo/tools/gate.test.sh)
 run_hook
-expect_ran "a deleted tool and its deleted test run nothing" "$SYNC"
+# (gate.sh is mapped to test_apply's census, which a deletion can break, so that still runs.)
+expect_ran "a deleted tool and its deleted test run no test beside it" "$SYNC tools/tests/test_apply.sh"
 
 fresh
 (cd "$R" && G rm -q -- single-repo/tools/gate.sh)
 run_hook
-expect_ran "a deleted tool still runs the test beside it" "single-repo/tools/gate.test.sh $SYNC"
+expect_ran "a deleted tool still runs the test beside it" \
+  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
 
 # Strict TDD commits the failing test first, alone. A commit that stages only tests is that red
 # step: its failures are reported as expected and do not refuse it; drift still does.
