@@ -10,7 +10,7 @@
 #      between the words) is refused, read from the message BEFORE comment lines are stripped:
 #      -m, -F and --cleanup=verbatim keep '#' lines in history. Any mention of the agent tool by
 #      name is refused too, read after the strip. This runs BEFORE the exemption in step 2, so an
-#      exempt subject cannot carry an attribution line past it (NT-5).
+#      exempt subject cannot carry an attribution line past it.
 #   The red step: when pre-commit recorded that the staged tree carries only failing tests (the
 #      TDD red step), the subject's type must be test; the verdict is consumed here.
 #   2. Subjects git writes itself (Merge, Revert, Reapply, fixup!, squash!, amend!) are exempt

@@ -230,8 +230,9 @@ for c in single-repo superproject; do
 done
 
 # ---- install-git-hooks.sh -------------------------------------------------------------------
-# Each copy ships its own installer test (NM-4, D-25), which reads whether it sits at a superproject
-# root; the installers differ by design, so each copy's test runs against its own installer.
+# Each copy ships its own installer test, so a project applied from any variant can test its
+# installer; the test reads whether it sits at a superproject root. The installers differ by
+# design, so each copy's test runs against its own installer.
 for c in $COPIES; do
   t="$TEMPLATE_ROOT/$c/tools/install-git-hooks.test.sh"
   if [ ! -f "$t" ]; then

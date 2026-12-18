@@ -43,7 +43,7 @@ multi_on() { mkdir -p "$1/.cursor/rules" && : >"$1/.cursor/rules/09-multi-sessio
 
 assert_contains() { case "$2" in *"$3"*) pass "$1" ;; *) fail "$1 (missing: $3)" ;; esac }
 # assert_tool_calls <label> <output>: the lock protocol is the tool's calls, never a paraphrase of
-# its mkdir (NR-3: a paraphrase of a correct snippet is a new implementation).
+# its mkdir (a paraphrase of a correct snippet is a new implementation).
 assert_tool_calls() {
   assert_contains "$1: takes a file lock" "$2" "ledger-claims.sh --take <path> --prompt <id>"
   assert_contains "$1: takes the commit mutex with the tool" "$2" "--take-commit <id>"
@@ -143,7 +143,7 @@ for variant in single-repo superproject; do
   rm -rf "$root"
 done
 
-# The workspace root (NT-1, NT-2): a guard run in a linked worktree, or a product's guard run in a
+# The workspace root: a guard run in a linked worktree, or a product's guard run in a
 # product submodule or its worktree, must read the ONE ledger at the workspace's primary checkout
 # and say where it is; a product cloned alone keeps its own.
 g() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c init.defaultBranch=main -c protocol.file.allow=always "$@"; }
@@ -174,7 +174,7 @@ for variant in single-repo superproject; do
     || fail "$variant/worktree: creates nothing in the worktree"
   out="$(run_guard "$ws")"
   assert_lacks "$variant/primary: no ledger-location line at the primary" "$out" "Ledger root:"
-  # D-13: the lock tool is named where it lives. At the primary, the checkout's own; elsewhere the
+  # The lock tool is named where it lives. At the primary, the checkout's own; elsewhere the
   # workspace root's, by its absolute path.
   multi_on "$ws"
   out="$(run_guard "$ws")"
@@ -200,7 +200,7 @@ assert_contains "product: the product's guard reads the workspace ledger" "$out"
 assert_contains "product: names the workspace ledger" "$out" "$W/sp/.cursor/ledger"
 out="$(run_guard "$W/product-seat")"
 assert_contains "product worktree: reads the workspace ledger" "$out" "shared-ab12"
-# D-13: a product does not ship tools/ledger-claims.sh; its guard names the workspace root's.
+# A product does not ship tools/ledger-claims.sh; its guard names the workspace root's.
 multi_on "$W/sp"
 for where in "$W/sp/product" "$W/product-seat"; do
   out="$(run_guard "$where")"

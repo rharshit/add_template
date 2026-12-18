@@ -12,7 +12,7 @@
 #
 # It tests the MECHANISM, not a repo script. The protocol itself has ONE implementation,
 # tools/ledger-claims.sh, tested by tools/ledger-claims.test.sh; rule 09 shows that tool's calls and
-# no hand snippet of its own (NR-3: a paraphrase of a correct snippet is a new implementation). The
+# no hand snippet of its own (a paraphrase of a correct snippet is a new implementation). The
 # final blocks grep both variants' rule so the test and the spec cannot drift apart silently.
 #
 # Portability: bash 3.2 (macOS default), no bash 4 features. Hashing uses shasum or sha1sum,
@@ -172,12 +172,12 @@ for variant in single-repo superproject; do
     '--take-commit' '--release-commit' 'locks/commit-<key>/'; do
     if grep -qF -- "$token" "$rule"; then pass "$variant: rule 09 documents '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
   done
-  # Reclaim judges the owner and asks the user when it cannot; release waits for the landing (NT-4).
+  # Reclaim judges the owner and asks the user when it cannot; release waits for the landing.
   for stale in 'reliably means "gone"' 'an expired one is genuinely gone' 'its ledger updated'; do
     if grep -qF "$stale" "$rule"; then fail "$variant: rule 09 still says '$stale'"; else pass "$variant: rule 09 drops '$stale'"; fi
   done
-  # NA-7: clean -x deletes the ledger; a control uses a scratch worktree; a tool is built aside
-  # and landed in one write; the ledger's session line.
+  # What keeps a session's work safe: clean -x deletes the ledger; a control uses a scratch
+  # worktree; a tool is built aside and landed in one write; the ledger's session line.
   for token in 'not a liveness check' 'could not have fired' 'differs from HEAD' \
     'git diff --quiet HEAD' 'git clean -x' 'scratch worktree' 'in one write' 'session: <id>'; do
     if grep -qF "$token" "$rule"; then pass "$variant: rule 09 says '$token'"; else fail "$variant: rule 09 missing '$token'"; fi
@@ -220,7 +220,7 @@ for variant in single-repo superproject; do
   grep -q 'alwaysApply: true' "$core" && pass "$variant: core 02 is always on" || fail "$variant: core 02 is always on"
 done
 
-# --- One implementation: the rule shows the tool's calls, never a hand snippet (NR-3) --------
+# --- One implementation: the rule shows the tool's calls, never a hand snippet -------------
 for variant in single-repo superproject; do
   rule="$TEMPLATE_ROOT/$variant/.cursor/rules/09-multi-session-work.mdc"
   for fn in acquire_mutex refresh_heartbeats; do

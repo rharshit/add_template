@@ -66,7 +66,8 @@ expect ok "revert subject accepted" "$(printf 'Revert "feat: add a hook"\n\nThis
 expect ok "fixup subject accepted" "fixup! feat: add a hook"
 expect ok "squash subject accepted" "squash! feat: add a hook"
 
-# Attribution is refused on every subject, the exempt ones included (NT-5, NS-1).
+# Attribution is refused on every subject, the exempt ones included: an exempt subject must not
+# carry an attribution line past the check.
 expect refused "co-author trailer refused" \
   "$(printf 'fix: a thing\n\nCo-Authored-By: Some Tool <noreply@example.com>')"
 expect refused "lower-case co-author trailer refused" "$(printf 'fix: a thing\n\nco-authored-by: x <x@example.com>')"

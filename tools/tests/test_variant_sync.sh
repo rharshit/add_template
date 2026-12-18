@@ -45,7 +45,7 @@ check
   && pass "clean copy: verdict verified, printed last" \
   || fail "clean copy: verdict verified, printed last ($(last_line "$OUT"))"
 
-# Rule 09 is topology-sensitive (NT-3): a superproject copy identical to single-repo's was never
+# Rule 09 is topology-sensitive: a superproject copy identical to single-repo's was never
 # patched for product worktrees and folded lock keys.
 fresh
 cp "$SCRATCH/t/single-repo/.cursor/rules/09-multi-session-work.mdc" "$SCRATCH/t/superproject/.cursor/rules/"
@@ -105,7 +105,8 @@ printf 'x\n' >"$SCRATCH/t/superproject/tools/only-superproject.sh"
 check
 [ "$RC" -eq 0 ] && pass "a tool only the superproject has: allowed" || fail "a tool only the superproject has: allowed ($OUT)"
 
-# NM-10: .github/, docs/ (agents included) and the variants' root files are compared too.
+# .github/, docs/ (agents included) and the variants' root files are compared too: they ship to
+# every project just as the tools do.
 fresh
 printf '# drift\n' >>"$SCRATCH/t/superproject/docs/agents/planner.md"
 check

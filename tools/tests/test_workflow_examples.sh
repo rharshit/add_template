@@ -5,7 +5,7 @@
 # In a superproject the products are separate private repositories. GitHub's default job token
 # reads only the repository the workflow runs in, so a root checkout with submodules, a root audit
 # and a product job that reads the workspace root each need a token that can read the others
-# (SUBMODULE_TOKEN), and a product needs its own scheduled audit (NT-11). These are examples, not
+# (SUBMODULE_TOKEN), and a product needs its own scheduled audit. These are examples, not
 # live workflows, so the test reads them as text.
 #
 # Run:  bash tools/tests/test_workflow_examples.sh   (exits 0 on pass, 1 on fail)
@@ -89,7 +89,8 @@ else
 fi
 
 # Every audit example sets up the scanners audit.conf names, runs the audit so that a scanner
-# skipped for a missing tool fails the job, and also runs when a lockfile changes (NM-7).
+# skipped for a missing tool fails the job, and also runs when a lockfile changes
+# (a new dependency is audited when it lands, not at the next schedule).
 for f in "$TEMPLATE_ROOT/single-repo/.github/workflows/dependency-audit.yml.example" \
   "$PT/.github/workflows/dependency-audit.yml.example" \
   "$SP/.github/workflows/dependency-audit.yml.example"; do
