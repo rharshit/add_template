@@ -75,6 +75,41 @@ run seq8 --floor R-x
 [ ! -e "$TOOL_STATE_DIR/allocations/seq8" ] && pass "refused floor reserves nothing" \
   || fail "refused floor reserves nothing"
 
+# --floor-from reads the floor from a register's "Ids at or below `R-41`" footer (NM-2), so the
+# first reservation in an existing register never hands out a recorded id.
+footer() { # footer <file> <value>: a register whose footer is <value>, after a fenced decoy
+  printf '# Known issues\n\n```markdown\nIds at or below `R-999` in an example.\n```\n\n' >"$1"
+  printf '## Used ids\n\nIds at or below `%s` have been used and are never reused.\n' "$2" >>"$1"
+}
+footer "$W/reg.md" R-41
+run seq9 --prefix R- --width 2 --floor-from "$W/reg.md"
+check "floor from a prefixed footer" "R-42" 0
+footer "$W/bare.md" 41
+run seq10 --floor-from "$W/bare.md" --peek
+check "floor from a bare footer" "42" 0
+run seq10 --floor-from "$W/bare.md" --floor 50 --peek
+check "floor and floor-from: the higher wins" "51" 0
+run seq10 --floor 30 --floor-from "$W/bare.md" --peek
+check "floor-from above floor: the higher wins" "42" 0
+run seq11 --prefix Q- --floor-from "$W/reg.md"
+[ "$RC" -eq 2 ] && pass "footer prefix differs from --prefix: exit 2" \
+  || fail "footer prefix differs from --prefix: exit 2 (rc=$RC out=$OUT)"
+footer "$W/fill.md" '<<FILL: PREFIX-N, the highest id ever issued; PREFIX-0 at start>>'
+run seq11 --floor-from "$W/fill.md"
+[ "$RC" -eq 2 ] && pass "placeholder footer: exit 2" || fail "placeholder footer: exit 2 (rc=$RC)"
+case "$OUT" in
+  *placeholder*) pass "placeholder footer: says why" ;;
+  *) fail "placeholder footer: says why ($OUT)" ;;
+esac
+printf '# Known issues\n' >"$W/nofooter.md"
+run seq11 --floor-from "$W/nofooter.md"
+[ "$RC" -eq 2 ] && pass "register without a footer: exit 2" \
+  || fail "register without a footer: exit 2 (rc=$RC)"
+run seq11 --floor-from "$W/absent.md"
+[ "$RC" -eq 2 ] && pass "missing register: exit 2" || fail "missing register: exit 2 (rc=$RC)"
+[ ! -e "$TOOL_STATE_DIR/allocations/seq11" ] && pass "refused floor-from reserves nothing" \
+  || fail "refused floor-from reserves nothing"
+
 run
 [ "$RC" -eq 2 ] && pass "no sequence: exit 2" || fail "no sequence: exit 2 (rc=$RC)"
 run 'bad name'
