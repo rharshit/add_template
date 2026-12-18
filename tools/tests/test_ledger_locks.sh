@@ -190,6 +190,13 @@ for variant in single-repo superproject; do
       pass "$variant: rule 09 says '$token'"
     else fail "$variant: rule 09 missing '$token'"; fi
   done
+  # Each session exports LEDGER_PROMPT, which the pre-commit reads to refuse a staged path another
+  # prompt's lock covers; unset, it only warns.
+  for token in 'LEDGER_PROMPT' 'only warns'; do
+    if grep -qF -- "$token" "$rule"; then
+      pass "$variant: rule 09 says '$token'"
+    else fail "$variant: rule 09 missing '$token'"; fi
+  done
   # A product checked out inside a root linked worktree keeps the key of the path as spelled
   # (ledger-claims.test.sh pins it), so the rule sends a session to a product worktree instead.
   for token in 'inside a linked worktree of the root' 'not folded onto' \
