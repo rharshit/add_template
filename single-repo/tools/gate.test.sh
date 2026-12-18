@@ -176,11 +176,68 @@ grep -q 'ran guards' "$W/log" && grep -q 'ran full' "$W/log" && pass "--full: gu
 run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
 
-rm -rf "$W/plain"
-mkdir "$W/plain"
-OUT="$(cd "$W/plain" && GIT_CEILING_DIRECTORIES="$W" bash "$TOOL" 2>&1)"
+# The gate gates the repository that holds it, whatever the working directory: the root hook, a
+# product contract check and a person all call it by path from elsewhere (NA-24).
+repo "lint: okcmd lint"
+rm -rf "$W/plain" "$W/o"
+mkdir -p "$W/plain/tools"
+OUT="$(cd "$W/plain" && PATH="$W/bin:$W/lint:$PATH" bash "$W/r/tools/gate.sh" 2>&1)"
 RC=$?
-[ "$RC" -eq 2 ] && pass "not a repo: exit 2" || fail "not a repo: exit 2 (rc=$RC)"
+{ [ "$RC" -eq 0 ] && contains "$OUT" "VERDICT: verified"; } \
+  && pass "called by path from outside any repository: gates its own" \
+  || fail "called by path from outside any repository (rc=$RC out=$OUT)"
+git -c core.hooksPath=/dev/null init -q "$W/o"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/o/broken.sh"
+git -C "$W/o" add broken.sh
+OUT="$(cd "$W/o" && PATH="$W/bin:$W/lint:$PATH" bash "$W/r/tools/gate.sh" 2>&1)"
+RC=$?
+{ [ "$RC" -eq 0 ] && ! contains "$OUT" "broken.sh"; } \
+  && pass "called from inside another repository: gates its own, not the other" \
+  || fail "called from inside another repository (rc=$RC out=$OUT)"
+
+# A gate in a folder of a larger repository (a product not yet split out) gates that folder.
+rm -rf "$W/s"
+mkdir -p "$W/s/p/tools"
+git -c core.hooksPath=/dev/null init -q "$W/s"
+cp "$TOOL" "$W/s/p/tools/gate.sh"
+printf 'lint: okcmd lint\n' >"$W/s/p/tools/gate.conf"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/s/top.sh"
+git -C "$W/s" add top.sh
+OUT="$(cd "$W/s" && PATH="$W/bin:$W/lint:$PATH" bash p/tools/gate.sh 2>&1)"
+RC=$?
+{ [ "$RC" -eq 0 ] && ! contains "$OUT" "top.sh"; } \
+  && pass "gate in a folder: reads that folder only" \
+  || fail "gate in a folder: reads that folder only (rc=$RC out=$OUT)"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/s/p/tools/bad.sh"
+git -C "$W/s" add p/tools/bad.sh
+OUT="$(cd "$W/s" && PATH="$W/bin:$W/lint:$PATH" bash p/tools/gate.sh --staged 2>&1)"
+RC=$?
+{ [ "$RC" -eq 1 ] && contains "$OUT" "bash -n: tools/bad.sh"; } \
+  && pass "gate in a folder, --staged: staged paths relative to the folder" \
+  || fail "gate in a folder, --staged (rc=$RC out=$OUT)"
+
+# With only bash and git on PATH, a configured step whose tool is missing is still found and
+# reported, and the run is incomplete (exit 3), never a pass that read nothing.
+mkdir -p "$W/bg"
+for t in bash git; do
+  p="$(command -v "$t" 2>/dev/null)" && ln -sf "$p" "$W/bg/$t"
+done
+BASH_BIN="$(command -v bash)"
+repo "format: okcmd fmt"
+OUT="$(cd "$W/r" && PATH="$W/bg" "$BASH_BIN" tools/gate.sh 2>&1)"
+RC=$?
+{ [ "$RC" -eq 3 ] && contains "$OUT" "SKIPPED format (okcmd not installed)" \
+  && contains "$OUT" "SKIPPED shell: shellcheck (not installed)" \
+  && contains "$OUT" "ok shell (1 file)" \
+  && [ "$(printf '%s\n' "$OUT" | tail -1)" = "VERDICT: incomplete" ]; } \
+  && pass "only bash and git on PATH: incomplete, exit 3" \
+  || fail "only bash and git on PATH: incomplete, exit 3 (rc=$RC out=$OUT)"
+
+cp "$TOOL" "$W/plain/tools/gate.sh"
+OUT="$(cd "$W/plain" && GIT_CEILING_DIRECTORIES="$W" bash tools/gate.sh 2>&1)"
+RC=$?
+{ [ "$RC" -eq 2 ] && contains "$OUT" "VERDICT: could not check"; } && pass "not a repo: exit 2" \
+  || fail "not a repo: exit 2 (rc=$RC out=$OUT)"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
