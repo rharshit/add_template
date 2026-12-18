@@ -249,6 +249,26 @@ OUT="$(cd "$WS" && bash "$TOOL" --take docs/a.md --prompt pg 2>&1)"
 RC=$?
 [ "$RC" -eq 0 ] && [ -d "$(key_dir docs/a.md)" ] && pass "a root path is not folded" \
   || fail "a root path is not folded (rc=$RC out=$OUT)"
+# Pinned, deliberately: a product checked out inside a linked worktree of the ROOT (its git common
+# directory is <ws>/.git/worktrees/<wt>/modules/<product>, not <ws>/.git/modules/<product>) is
+# not folded. A path through it keeps the key of the path as spelled from the ledger root, so a
+# session there and one in the product's own checkout take one logical file under two keys. Rule
+# 09 sends such sessions to a product worktree instead; change this pin only with that rule.
+g -C "$WS" worktree add -q -b seat/rootwt "$W/ws-rootwt" >/dev/null 2>&1
+g -C "$W/ws-rootwt" submodule update --init -q -- product >/dev/null 2>&1
+CMN="$(g -C "$W/ws-rootwt/product" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+SPELLED=../ws-rootwt/product/src/r.ts
+OUT="$(cd "$W/ws-rootwt/product" && bash "$TOOL" --take "$SPELLED" --prompt pr 2>&1)"
+RC=$?
+M="$(cat "$(key_dir "$SPELLED")/meta" 2>/dev/null)"
+OUT2="$(cd "$WS" && bash "$TOOL" --take product/src/r.ts --prompt pq 2>&1)"
+RC2=$?
+contains "$CMN" "/.git/worktrees/ws-rootwt/modules/product" \
+  && [ "$RC" -eq 0 ] && contains "$M" "path: $SPELLED" && [ "$RC2" -eq 0 ] \
+  && pass "pinned: a product inside a root linked worktree is not folded (keyed as spelled)" \
+  || fail "pinned: a product inside a root linked worktree is not folded (common=$CMN rc=$RC
+    out=$OUT meta=$M; the product path's take rc=$RC2 out=$OUT2)"
+rm -rf "$(key_dir "$SPELLED")" "$(key_dir product/src/r.ts)"
 
 # --- release only what landed: asked of the path's own checkout, never the commit's rc ---
 mkdir -p "$WS/docs"
