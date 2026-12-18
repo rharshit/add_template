@@ -152,8 +152,12 @@ Any change to a persisted schema or stored data:
    the branch starts (`tools/allocate-name.sh`, multi-session profile), or use a scheme that cannot
    collide (a timestamp plus a short random suffix).
 2. **Is forward-only.** Do not edit a migration that has run anywhere; add a new one. The
-   pre-commit hook enforces this where the project lists its migration folder: a staged change to
-   an already-committed migration file is refused.
+   pre-commit hook enforces this where the project lists its migration folder (`migrations-dir:`
+   in `tools/gate.conf`): a staged edit, rename or delete of a migration already on the default
+   branch is refused, while one added on a branch may still change until it merges. The default
+   branch is `default-branch:` in `gate.conf`, else origin's HEAD branch, else `main`.
+   `migrations-exempt:` names one glob the check skips, such as repeatable migrations rewritten
+   by design.
 3. **Is reversible** where possible, with the reverse tested. Where it is genuinely irreversible
    (a destructive drop, a lossy transform), say so explicitly and require confirmation.
 4. **Deploys independently of the code that needs it**, using expand-migrate-contract: add the
