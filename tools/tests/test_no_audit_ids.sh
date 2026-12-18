@@ -7,8 +7,9 @@
 # superproject/product-template/. An id such as an audit finding number or a register id of another
 # project means nothing to the reader of that project, so a comment states the reason itself.
 # Each case greps every text file of the three variants (binary files are skipped) for the audit
-# id forms and one retired register id, and names file:line for each hit. A self-check plants an
-# id in a scratch copy and proves the scan sees it, and a clean copy proves it does not cry wolf.
+# id forms (a decision id D-n included) and one retired register id, and names file:line for each
+# hit. A self-check plants an id in a scratch copy and proves the scan sees it, and a clean copy
+# proves it does not cry wolf.
 # Synthetic fixture ids (X-01 in a register fixture) are not matched.
 #
 # Run:  bash tools/tests/test_no_audit_ids.sh   (exits 0 on pass, 1 on fail)
@@ -31,7 +32,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # Word edges are spelled out so the pattern runs the same on BSD and GNU grep.
 L='(^|[^A-Za-z0-9_])'
 R='([^A-Za-z0-9_]|$)'
-PATTERN="${L}((N[MARST]|A-T|NQ|NP)-[0-9]+|B [0-9]-[0-9]+|X-240)${R}"
+PATTERN="${L}((N[MARST]|A-T|NQ|NP|D)-[0-9]+|B [0-9]-[0-9]+|X-240)${R}"
 
 # scan <root>: print file:line for each hit in the three variants under <root>.
 scan() {
@@ -46,17 +47,19 @@ echo "test_no_audit_ids.sh"
 
 # Self-check first: the scan must see a planted id, one of each form, and ignore a clean copy.
 mkdir -p "$SCRATCH/s/single-repo/tools" "$SCRATCH/s/superproject/product-template/tools"
-printf '# a reason (NM-1)\n# per B 3-1 and NA-23\n# per X-240\n# X-01 stays\n' \
+printf '# a reason (NM-1)\n# per B 3-1 and NA-23\n# per X-240\n# a decision (D-27)\n%s\n' \
+  '# X-01 stays' \
   >"$SCRATCH/s/single-repo/tools/x.sh"
 printf '# clean line, a fixture id X-01 and NMX-1 and XNM-1\n' \
   >"$SCRATCH/s/superproject/product-template/tools/y.sh"
 HITS="$(scan "$SCRATCH/s")"
 COUNT="$(grep -c . <<<"$HITS")"
-if [ "$COUNT" = 3 ] && grep -q "single-repo/tools/x.sh:1\$" <<<"$HITS" \
-  && grep -q "x.sh:2\$" <<<"$HITS" && grep -q "x.sh:3\$" <<<"$HITS"; then
+if [ "$COUNT" = 4 ] && grep -q "single-repo/tools/x.sh:1\$" <<<"$HITS" \
+  && grep -q "x.sh:2\$" <<<"$HITS" && grep -q "x.sh:3\$" <<<"$HITS" \
+  && grep -q "x.sh:4\$" <<<"$HITS"; then
   pass "self-check: the scan finds a planted id of each form and only those"
 else
-  fail "self-check: expected the 3 planted lines, got $COUNT: $HITS"
+  fail "self-check: expected the 4 planted lines, got $COUNT: $HITS"
 fi
 if ! grep -q 'y.sh' <<<"$HITS"; then
   pass "self-check: a fixture id and a longer word are not matched"
