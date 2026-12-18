@@ -16,7 +16,7 @@ role.
 | [doc-sync](doc-sync.md) | builder | edit | Docs a phase invalidated, in the same change set |
 | [commit-reviewer](commit-reviewer.md) | reviewer | read-only | One task per commit, matching paths, clean messages |
 | [verifier](verifier.md) | verifier | read-only | Running the merged sha and reporting the mode actually achieved |
-| [integrator](integrator.md) | integrator | read-only | Building and proving a batch's merge on a throwaway branch; the owning session moves the target |
+| [integrator](integrator.md) | integrator | edit | Merge commits for a batch on a throwaway branch in its own worktree, proved green; never pushes |
 | [explorer](explorer.md) | explorer | read-only | Optional read-only orientation in unfamiliar code |
 
 ## How briefs are used
@@ -26,7 +26,9 @@ role.
   drift between a brief and its generated wrapper. Edit the brief, never the wrapper.
 - Tool scoping does the safety work: read-only roles (planner, reviewers, verifier, explorer)
   get read-only tools, so they cannot edit even if told to. Only `tdd-builder`, `gate-fixer`
-  and `doc-sync` may edit, and none of them commits; the owning session does.
+  and `doc-sync` may edit, and none of them commits; the owning session does. The one exception
+  is the `integrator`: it makes a batch's merge commits in its own worktree on the coordinator's
+  instruction, edits no file, and never pushes.
 - There is one generic reviewer plus stack checklists in `packs/`, instead of one agent per
   language. A project names the packs it uses in `CODE_STYLE.md`.
 - A reviewer takes a named range `<base>..<sha>`, never the working tree, reads every file at

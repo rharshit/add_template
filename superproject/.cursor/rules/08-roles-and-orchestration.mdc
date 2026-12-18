@@ -72,6 +72,12 @@ Authority comes from the owner and from rule 01's
 
 ## Integrator duties
 
+The `integrator` agent ([`docs/agents/integrator.md`](../../docs/agents/integrator.md)) is a write
+role, the one named exception to "no agent commits or pushes on its own"
+([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)): it makes the batch's merge
+commits in its own worktree on the coordinator's instruction, and never pushes. The worker
+wearing the integrator hat reads its report, then moves the target and pushes (items 5 and 6).
+
 1. **Merge the full reviewed sha**, never a branch name, and check that what merged is the sha
    the reviewer read.
 2. **Never start a batch on a known-red base.** Name the base's reds first; fix or revert them.

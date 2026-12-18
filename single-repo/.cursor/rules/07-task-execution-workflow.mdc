@@ -175,7 +175,10 @@ briefs ([`docs/agents/`](../../docs/agents/)), each step names its agent:
 | Merge reviewed shas, run the batch, push (multi-session profile, rule 08) | integrator | `integrator` |
 
 A reviewer reads a named range (`<base>..<sha>`), never "the working tree"; no agent commits or
-pushes on its own - the session that owns the task commits it.
+pushes on its own - the session that owns the task commits it. The one named exception is the
+`integrator`: it makes a batch's merge commits in its own worktree on the coordinator's
+instruction, and never pushes
+([`08-roles-and-orchestration.mdc`](08-roles-and-orchestration.mdc#integrator-duties)).
 
 ## After the final phase
 
