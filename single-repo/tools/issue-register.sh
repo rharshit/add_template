@@ -26,9 +26,9 @@
 #   State not open|fixed; Severity not critical|high|medium|low; fields not in the order Severity,
 #   Status, State, Products (Status and Products optional; the first line of each counts);
 #   entries out of order (severity, then numeric id); summary table not matching the entries
-#   (ids, order, title, severity; the row of only "-" cells means no entries); "Used ids" footer
-#   missing, below the highest id, or carrying another prefix. The footer value is
-#   `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
+#   (ids, order, title, severity; the row of only "-" cells means no entries, and an em-dash
+#   row is named); "Used ids" footer missing, below the highest id, or carrying another prefix.
+#   The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`.
 # --write regenerates the summary rows from the entries (extra columns copied from the existing
 #   row with the same id, blank when new), raises the footer to the highest id in the form it has
 #   (a placeholder footer becomes the highest id, prefixed; never lowered), does NOT reorder
@@ -187,9 +187,13 @@ check() {
       for (i = 1; i <= r; i++) {
         s = row[i]; sub(/^[ \t]*\|/, "", s); sub(/\|[ \t\r]*$/, "", s)
         k = split(s, c, "|")
-        dash = 1
-        for (j = 1; j <= k; j++) { c[j] = trim(c[j]); if (c[j] != "-") dash = 0 }
-        if (dash) { ph++; continue }
+        # The empty row is "-" cells; an em-dash row (U+2014) is named so it can be rewritten.
+        dash = 1; em = 1
+        for (j = 1; j <= k; j++) {
+          c[j] = trim(c[j]); if (c[j] != "-") dash = 0; if (c[j] != "\342\200\224") em = 0
+        }
+        if (em) find("summary placeholder row uses an em-dash; write - in each cell")
+        if (dash || em) { ph++; continue }
         m++; rid[m] = c[1]; rti[m] = c[2]; rsv[m] = c[3]
       }
       if (n == 0 && m > 0) find("summary has " m " row(s) but there are no entries")
