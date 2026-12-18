@@ -124,7 +124,8 @@ Rules:
 - **A merge commit's subject says what it merges**: the merged branch, its reviewed sha and the
   task, as `chore(merge): <branch> at <sha>: <task>`, never git's bare default. The subject follows
   the same Conventional Commits rules as any other, and the attribution refusal applies to merges
-  and reverts too.
+  and reverts too. The `chore(merge): ...` form is checked in review, not by the `commit-msg` hook:
+  the hook still accepts git's own merge subjects, so `git pull` always works.
 - **Never pass `--no-verify`.** A hook that cannot run on this machine is a finding to report or
   fix; commit where it can run. Hook output never suggests bypassing the hook.
 
