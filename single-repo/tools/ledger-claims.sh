@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# ledger-claims.sh - take and release file-edit locks, and derive claims.md from them.
+# ledger-claims.sh - take and release file-edit locks and the commit mutex, and derive claims.md.
 #
 # Why: several sessions write to one project (rule 09-multi-session-work). The lock directories under
 # .cursor/ledger/locks/ are authoritative; claims.md is a human-readable mirror that this tool
@@ -8,9 +8,10 @@
 #
 # Usage (run from the ledger root, or pass --root):
 #   ledger-claims.sh [--root <dir>] [--take <path> --prompt <id>] [--release <path> --prompt <id>]
+#                    [--take-commit <prompt> | --release-commit <prompt>] [--for <worktree>]
 #                    [--beat <prompt>] [--write] [--check]
 #   Several subcommands may combine in one call; they run in the order
-#   take, release, beat, write, check.
+#   take, take-commit, release-commit, release, beat, write, check.
 #
 #   --take <path>     mkdir locks/file-<key>/ and write its meta (state: editing). <path> is relative
 #                     to the ledger root. Held by another prompt: print the holder, exit 1. Already
@@ -19,6 +20,18 @@
 #                     and only once the path has LANDED: while git still reports it differing from
 #                     HEAD (untracked, staged or modified), the lock is kept and the exit is 1; when
 #                     git cannot answer, the lock is kept and the exit is 2.
+#   --take-commit <prompt>
+#                     take the commit mutex of one worktree: locks/commit-<key>/, keyed on the
+#                     worktree's absolute git directory, because each worktree has its own index
+#                     and a commit in one never waits for a commit in another. Same rules as the
+#                     registry mutex: LEDGER_MUTEX_TRIES tries 1 s apart, and only a readable
+#                     heartbeat older than 300 s is stale and reclaimed. Already yours: refresh
+#                     it, exit 0. Still held by a live peer: name it, exit 3.
+#   --release-commit <prompt>
+#                     remove the commit mutex, whatever the commit did; only its holder may. Not
+#                     held, or held by another prompt: say "not held", keep it, exit 1.
+#   --for <worktree>  the worktree whose index the commit mutex guards (default: the current
+#                     directory).
 #   --beat <prompt>   refresh the heartbeat of every lock whose meta names the prompt.
 #   --write           regenerate .cursor/ledger/claims.md from every locks/file-*/meta, under the
 #                     registry mutex (LEDGER_MUTEX_TRIES tries, default 30, 1 s apart).
@@ -31,9 +44,9 @@
 # spelled through a product's linked worktree folded onto the product's own path first.
 # Rows carry no age: a relative "since" would make --check drift with the clock.
 #
-# Exit codes: 0 done / equal, 1 held, not owner, not landed, or claims.md differs, 2 bad usage, no
-#             ledger, or git could not say whether a released path landed,
-#             3 the registry mutex could not be taken.
+# Exit codes: 0 done / equal, 1 held, not owner, not held, not landed, or claims.md differs,
+#             2 bad usage, no ledger, --for not in a git repository, or git could not say whether
+#             a released path landed, 3 a mutex (registry or commit) could not be taken.
 # --check ends with a VERDICT line: verified | finding | could not check.
 
 set -uo pipefail
@@ -41,6 +54,7 @@ set -uo pipefail
 usage() { sed -n '2,/^# --check ends/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ROOT="" TAKE="" RELEASE="" BEAT="" PROMPT="" DO_WRITE=0 DO_CHECK=0
+TAKE_COMMIT="" RELEASE_COMMIT="" COMMIT_FOR=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help)
@@ -69,6 +83,22 @@ while [ $# -gt 0 ]; do
         exit 2
       }
       RELEASE="$2"
+      shift 2
+      ;;
+    --take-commit | --release-commit)
+      [ $# -ge 2 ] && [ -n "$2" ] || {
+        echo "$1 needs a prompt id" >&2
+        exit 2
+      }
+      if [ "$1" = --take-commit ]; then TAKE_COMMIT="$2"; else RELEASE_COMMIT="$2"; fi
+      shift 2
+      ;;
+    --for)
+      [ $# -ge 2 ] && [ -n "$2" ] || {
+        echo "--for needs a worktree directory" >&2
+        exit 2
+      }
+      COMMIT_FOR="$2"
       shift 2
       ;;
     --beat)
@@ -102,8 +132,17 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ -z "$TAKE$RELEASE$BEAT" ] && [ "$DO_WRITE" -eq 0 ] && [ "$DO_CHECK" -eq 0 ]; then
+if [ -z "$TAKE$RELEASE$BEAT$TAKE_COMMIT$RELEASE_COMMIT" ] && [ "$DO_WRITE" -eq 0 ] \
+  && [ "$DO_CHECK" -eq 0 ]; then
   echo "no subcommand given (see --help)" >&2
+  exit 2
+fi
+if [ -n "$TAKE_COMMIT" ] && [ -n "$RELEASE_COMMIT" ]; then
+  echo "--take-commit and --release-commit cannot combine" >&2
+  exit 2
+fi
+if [ -n "$COMMIT_FOR" ] && [ -z "$TAKE_COMMIT$RELEASE_COMMIT" ]; then
+  echo "--for goes with --take-commit or --release-commit" >&2
   exit 2
 fi
 if { [ -n "$TAKE" ] || [ -n "$RELEASE" ]; } && [ -z "$PROMPT" ]; then
@@ -133,7 +172,9 @@ LOCKS="$LEDGER/locks"
 CLAIMS="$LEDGER/claims.md"
 mkdir -p "$LOCKS"
 
+MUTEX_TTL=300
 now() { date +%s; }
+is_epoch() { case "$1" in '' | *[!0-9]*) return 1 ;; *) return 0 ;; esac }
 sha1() { if command -v shasum >/dev/null 2>&1; then shasum; else sha1sum; fi; }
 key_of() { printf '%s' "$1" | sha1 | cut -c1-16; }
 meta_field() { awk -v k="$1:" '$1 == k { sub(/^[^ ]+ /, ""); print; exit }' "$2" 2>/dev/null; }
@@ -278,16 +319,19 @@ HDR
   fi
 }
 
-# Bounded mkdir mutex on locks/registry. Stale only on a readable heartbeat older than 300 s.
-acquire_registry() {
-  local dir="$LOCKS/registry" i=0 tries="${LEDGER_MUTEX_TRIES:-30}" hb
+# acquire_mutex <dir> <meta lines>: a bounded mkdir mutex (LEDGER_MUTEX_TRIES tries, default 30,
+# 1 s apart). Stale only on a readable heartbeat older than MUTEX_TTL: a directory with no meta is
+# an acquire caught mid-way, and a meta with no heartbeat is malformed; both are waited on, never
+# deleted, because deleting a live lock costs the work behind it.
+acquire_mutex() {
+  local dir="$1" meta="$2" i=0 tries="${LEDGER_MUTEX_TRIES:-30}" hb
   while [ "$i" -lt "$tries" ]; do
     if mkdir "$dir" 2>/dev/null; then
-      printf 'lock: registry\nprompt: ledger-claims\nheartbeat: %s\n' "$(now)" >"$dir/meta"
+      printf '%s\nheartbeat: %s\n' "$meta" "$(now)" >"$dir/meta"
       return 0
     fi
     hb="$(meta_field heartbeat "$dir/meta")"
-    if [ -n "$hb" ] && [ "$(($(now) - hb))" -gt 300 ]; then
+    if is_epoch "$hb" && [ "$(($(now) - hb))" -gt "$MUTEX_TTL" ]; then
       rm -rf "$dir"
       continue
     fi
@@ -295,6 +339,68 @@ acquire_registry() {
     i=$((i + 1))
   done
   return 1
+}
+
+acquire_registry() {
+  acquire_mutex "$LOCKS/registry" "$(printf 'lock: registry\nprompt: ledger-claims')"
+}
+
+# commit_target: print the git directory and the top level of the worktree the commit mutex
+# guards, one per line. Each worktree has its own git directory and its own index.
+commit_target() {
+  local for="${COMMIT_FOR:-$PWD}" gd top
+  gd="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    git -C "$for" rev-parse --absolute-git-dir 2>/dev/null)"
+  top="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    git -C "$for" rev-parse --show-toplevel 2>/dev/null)"
+  [ -n "$gd" ] || {
+    echo "not a git repository: $for (pass --for <worktree>)" >&2
+    return 2
+  }
+  printf '%s\n%s\n' "$gd" "${top:-$for}"
+}
+
+do_take_commit() {
+  local t gd top dir holder
+  t="$(commit_target)" || return 2
+  gd="$(sed -n 1p <<<"$t")"
+  top="$(sed -n 2p <<<"$t")"
+  dir="$LOCKS/commit-$(key_of "$gd")"
+  holder="$(meta_field prompt "$dir/meta")"
+  if [ -d "$dir" ] && [ "$holder" = "$TAKE_COMMIT" ]; then
+    set_heartbeat "$dir/meta"
+    echo "refreshed the commit mutex for $top ($TAKE_COMMIT)"
+    return 0
+  fi
+  if acquire_mutex "$dir" "$(printf 'lock: commit\nprompt: %s\nfor: %s\ngitdir: %s' \
+    "$TAKE_COMMIT" "$top" "$gd")"; then
+    echo "took the commit mutex for $top ($TAKE_COMMIT)"
+    return 0
+  fi
+  holder="$(meta_field prompt "$dir/meta")"
+  echo "held: the commit mutex for $top is still held by prompt '${holder:-unknown}' (heartbeat" \
+    "$(meta_field heartbeat "$dir/meta")); not taken" >&2
+  return 3
+}
+
+do_release_commit() {
+  local t gd top dir holder
+  t="$(commit_target)" || return 2
+  gd="$(sed -n 1p <<<"$t")"
+  top="$(sed -n 2p <<<"$t")"
+  dir="$LOCKS/commit-$(key_of "$gd")"
+  [ -d "$dir" ] || {
+    echo "not held: no commit mutex for $top; nothing released" >&2
+    return 1
+  }
+  holder="$(meta_field prompt "$dir/meta")"
+  if [ "$holder" != "$RELEASE_COMMIT" ]; then
+    echo "not held by $RELEASE_COMMIT: the commit mutex for $top is held by" \
+      "'${holder:-unknown}'; the lock is kept" >&2
+    return 1
+  fi
+  rm -rf "$dir"
+  echo "released the commit mutex for $top ($RELEASE_COMMIT)"
 }
 
 do_write() {
@@ -337,6 +443,8 @@ do_check() {
 
 rc=0
 if [ -n "$TAKE" ]; then do_take || rc=$?; fi
+if [ "$rc" -eq 0 ] && [ -n "$TAKE_COMMIT" ]; then do_take_commit || rc=$?; fi
+if [ "$rc" -eq 0 ] && [ -n "$RELEASE_COMMIT" ]; then do_release_commit || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$RELEASE" ]; then do_release || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ -n "$BEAT" ]; then do_beat || rc=$?; fi
 if [ "$rc" -eq 0 ] && [ "$DO_WRITE" -eq 1 ]; then do_write || rc=$?; fi
