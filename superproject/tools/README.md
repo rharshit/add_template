@@ -15,12 +15,14 @@ Every checker follows one contract, so a script, a hook or CI can read any of th
 | Exit | Meaning |
 |------|---------|
 | `0` | verified - the property holds |
+| `0` | nothing to check - a scoped checker (`check-gate.sh`, `check-bridge-drift.sh`) whose scope is empty on this commit, which is normal; it prints `VERDICT: nothing to check`, never `verified` |
 | `1` | a finding - the property does not hold; the lines above the verdict say where |
 | `2` | could not check - bad usage, missing input, not a git repository, or nothing to check |
 | `3` | incomplete: refused by the hook, failed by CI - nothing failed, but a step was skipped for a missing tool (`gate.sh`, `check-gate.sh`, `audit.sh`) |
 
 The last line printed is the verdict: `VERDICT: verified`, `VERDICT: finding`,
-`VERDICT: could not check` or `VERDICT: incomplete`. A checker that looked at nothing says
+`VERDICT: could not check`, `VERDICT: incomplete`, or for a scoped checker with an empty scope
+`VERDICT: nothing to check`. A checker that looked at nothing says
 `could not check`, never `verified`. The pre-commit hook warns on 2 and refuses on 3; CI fails on
 both. A tool that acts (takes a lock, runs a command) documents its own
 exit codes in its header. `-h` prints the usage of any tool.

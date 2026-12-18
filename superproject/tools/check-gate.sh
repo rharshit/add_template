@@ -10,7 +10,8 @@
 # product's checkout. A product with no gate is reported, not failed.
 #
 # Usage:  ./tools/check-gate.sh
-# Exit status: 0 verified (or nothing to check), 1 a product's gate failed, 2 could not check,
+# Exit status: 0 verified, or nothing to check (VERDICT: nothing to check - no product gitlink
+# staged, normal on most root commits), 1 a product's gate failed, 2 could not check,
 # 3 incomplete - no product gate failed, but one skipped a step for a missing tool (its own exit 3).
 # The verdict is printed last.
 
@@ -38,7 +39,7 @@ cd "$ROOT" || exit 2
 # Staged gitlinks whose recorded commit differs from HEAD's (mode 160000 on either side).
 BUMPED="$(git diff --cached --raw --no-renames 2>/dev/null | awk '$1 ~ /160000/ || $2 ~ /160000/ { print $NF }')"
 if [ -z "$BUMPED" ]; then
-  printf 'no product gitlink staged\nVERDICT: verified\n'
+  printf 'no product gitlink staged\nVERDICT: nothing to check\n'
   exit 0
 fi
 

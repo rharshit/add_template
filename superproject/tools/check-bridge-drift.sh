@@ -30,9 +30,9 @@
 #   - a root rule of a profile the product declares is missing from either list
 #   - a declared profile is unknown, or is not one the workspace applied (.template-version)
 #
-# Exit codes: 0 no findings (also when there are no products), 1 a finding, 2 could not check
-# (bad usage, not a git repository, no root .cursor/rules/). Last line: VERDICT: verified |
-# finding | could not check.
+# Exit codes: 0 no findings, or no products (VERDICT: nothing to check), 1 a finding, 2 could not
+# check (bad usage, not a git repository, no root .cursor/rules/). Last line: VERDICT: verified |
+# nothing to check | finding | could not check.
 
 set -uo pipefail
 
@@ -199,7 +199,7 @@ done
 
 if [ "$PRODUCTS" -eq 0 ]; then
   echo "no products found (no depth-1 directory has both CLAUDE.md and AGENTS.md)"
-  echo "VERDICT: verified"
+  echo "VERDICT: nothing to check"
   exit 0
 fi
 if [ "$FINDINGS" -gt 0 ]; then
