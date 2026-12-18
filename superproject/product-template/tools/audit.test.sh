@@ -58,24 +58,53 @@ contains "$OUT" "line 30" && ! contains "$OUT" "line 10" && contains "$OUT" "lin
 contains "$OUT" "ok vuln-x" && pass "finding: other checks still run" || fail "other checks still run ($OUT)"
 [ "$(last)" = "VERDICT: finding" ] && pass "finding: verdict line" || fail "finding verdict ($(last))"
 
-# Skipped command, mixed with one that ran.
+# Skipped command, mixed with one that ran: a scanner that did not run is never a pass, so the
+# audit is incomplete (exit 3), the gate's contract (NM-7).
 printf 'vuln-x: fake-good\nvuln-z: not-installed-tool --go\n' >"$CONF"
 run
-{ [ "$RC" -eq 0 ] && contains "$OUT" "skipped vuln-z (not-installed-tool not installed)"; } \
-  && pass "missing command: skipped, others decide" || fail "skipped (rc=$RC out=$OUT)"
+{ [ "$RC" -eq 3 ] && contains "$OUT" "skipped vuln-z (not-installed-tool not installed)"; } \
+  && pass "missing command: skipped, incomplete (exit 3)" || fail "skipped (rc=$RC out=$OUT)"
+contains "$OUT" "ok vuln-x" && pass "missing command: the others still run" \
+  || fail "others run ($OUT)"
+[ "$(last)" = "VERDICT: incomplete" ] && pass "missing command: verdict incomplete" \
+  || fail "missing command verdict ($(last))"
+
+# --require-tools: a scanner skipped because it is not installed is a failure.
+run --require-tools
+[ "$RC" -eq 1 ] && pass "--require-tools, missing command: exit 1" \
+  || fail "--require-tools missing (rc=$RC out=$OUT)"
+contains "$OUT" "FINDING vuln-z (not-installed-tool not installed, --require-tools)" \
+  && pass "--require-tools: the missing scanner is named" || fail "--require-tools names it ($OUT)"
+[ "$(last)" = "VERDICT: finding" ] && pass "--require-tools: verdict finding" \
+  || fail "--require-tools verdict ($(last))"
+printf 'vuln-x: fake-good\n' >"$CONF"
+run --require-tools
+{ [ "$RC" -eq 0 ] && [ "$(last)" = "VERDICT: verified" ]; } \
+  && pass "--require-tools, every scanner installed and clean: exit 0" \
+  || fail "--require-tools clean (rc=$RC out=$OUT)"
 
 # Finding plus skipped still exits 1.
 printf 'lic-y: fake-bad\nvuln-z: not-installed-tool\n' >"$CONF"
 run
 [ "$RC" -eq 1 ] && pass "finding with a skip: exit 1" || fail "finding with a skip (rc=$RC)"
 
-# Nothing could run.
+# Every scanner missing: configured but not run, so incomplete, not "could not check".
 printf 'vuln-z: not-installed-tool\n' >"$CONF"
 run
-{ [ "$RC" -eq 2 ] && [ "$(last)" = "VERDICT: could not check" ]; } && pass "all skipped: exit 2, could not check" || fail "all skipped (rc=$RC out=$OUT)"
+{ [ "$RC" -eq 3 ] && [ "$(last)" = "VERDICT: incomplete" ]; } \
+  && pass "all skipped: exit 3, incomplete" || fail "all skipped (rc=$RC out=$OUT)"
+run --require-tools
+[ "$RC" -eq 1 ] && pass "all skipped, --require-tools: exit 1" \
+  || fail "all skipped --require-tools (rc=$RC)"
+
+# Nothing to check.
 printf '# only comments\n' >"$CONF"
 run
-[ "$RC" -eq 2 ] && pass "no active lines: exit 2" || fail "no active lines (rc=$RC)"
+{ [ "$RC" -eq 2 ] && [ "$(last)" = "VERDICT: could not check" ]; } \
+  && pass "no active lines: exit 2" || fail "no active lines (rc=$RC)"
+run --require-tools
+[ "$RC" -eq 2 ] && pass "no active lines, --require-tools: exit 2" \
+  || fail "no active lines --require-tools (rc=$RC)"
 
 # A command line with a colon and a pipeline runs through sh -c.
 printf 'pipe: fake-good | cat\n' >"$CONF"
@@ -91,6 +120,8 @@ run --bogus
 OUT="$(bash "$TOOL" --help 2>&1)"
 RC=$?
 { [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"
+{ contains "$OUT" "--require-tools" && contains "$OUT" "3 incomplete"; } \
+  && pass "--help: names --require-tools and exit 3" || fail "--help content ($OUT)"
 
 # The shipped conf has only comments, so it cannot run anything.
 OUT="$(bash "$TOOL" --conf "$HERE/audit.conf" 2>&1)"
