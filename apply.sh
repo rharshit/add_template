@@ -185,7 +185,8 @@ fi
 if [ "$DIFF" -eq 1 ]; then
   printf 'Template drift for %s (variant %s, profiles: %s)\n' "$PROJECT_ROOT" "$VARIANT" "${WITH:-none}"
   recorded=""
-  [ -f "$VERSION_FILE" ] && recorded="$(awk -F': ' '$1 == "template_sha" { print $2 }' "$VERSION_FILE")"
+  [ -f "$VERSION_FILE" ] \
+    && recorded="$(awk -F': ' '$1 == "template_sha" { print $2 }' "$VERSION_FILE")"
   recorded="${recorded%-dirty}"
   base_ok=0
   if [ -n "$recorded" ] && [ "$recorded" != unknown ] && [ -n "$TEMPLATE_TOP" ] \
@@ -281,9 +282,9 @@ EOF
   printf '%s same; the project alone: %s changed, %s missing; the template moved: %s update,' \
     "$same" "$local_n" "$missing" "$update"
   printf ' %s new, %s removed, %s merge.\n' "$new" "$removed" "$merge"
-  printf 'Template commits since the applied version (%s):\n' "$(printf '%s' "$recorded" | cut -c1-9)"
-  git -C "$TEMPLATE_TOP" log --oneline "$recorded..HEAD" \
-    -- "$base_dir" "${TEMPLATE_PREFIX}profiles.manifest" "${TEMPLATE_PREFIX}apply.sh" | sed 's/^/  /'
+  printf 'Template commits since the applied version (%s):\n' "${recorded:0:9}"
+  git -C "$TEMPLATE_TOP" log --oneline "$recorded..HEAD" -- "$base_dir" \
+    "${TEMPLATE_PREFIX}profiles.manifest" "${TEMPLATE_PREFIX}apply.sh" | sed 's/^/  /'
   if [ $((update + new + removed + merge)) -gt 0 ]; then
     printf 'VERDICT: finding\n'
     exit 1
@@ -292,19 +293,23 @@ EOF
   exit 0
 fi
 
-# ---- safety: never silently clobber an existing rule set ----
-if [ -d "$PROJECT_ROOT/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
-  die "$PROJECT_ROOT already has .cursor/rules/ - refusing to overwrite. Re-run with --force to replace it." 3
-fi
-
-# ---- --dry-run: report only ----
+# ---- --dry-run: report only; before the overwrite guard, so it runs on an applied project ----
 if [ "$DRY" -eq 1 ]; then
   printf 'Dry run: would apply "%s" (profiles: %s) into %s\n' "$VARIANT" "${WITH:-none}" "$PROJECT_ROOT"
   printf 'Files that would be copied:\n'
   printf '%s\n' "$FILES" | sed '/^$/d; s/^/  /'
   printf 'Would ensure %s/ is in .gitignore, write .template-version (template_sha %s),\n' "$TEMPLATE_NAME" "$TEMPLATE_SHA"
   printf 'install the git hooks, and stage the files above by path. Nothing was changed.\n'
+  if [ -d "$PROJECT_ROOT/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
+    printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$PROJECT_ROOT"
+  fi
   exit 0
+fi
+
+# ---- safety: never silently clobber an existing rule set ----
+if [ -d "$PROJECT_ROOT/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
+  die "$PROJECT_ROOT already has .cursor/rules/ - refusing to overwrite. Re-run with --force to \
+replace it." 3
 fi
 
 printf 'Applying "%s" template (profiles: %s) into: %s\n\n' "$VARIANT" "${WITH:-none}" "$PROJECT_ROOT"
