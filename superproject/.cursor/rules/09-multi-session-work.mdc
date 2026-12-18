@@ -142,7 +142,11 @@ quiet:
    acquisition, so locks taken in one batch share one value and expire together. Running `--beat`
    at every task step is what makes step 2 a comparison of observations rather than of one value
    copied twice.
-5. Only then `rm -rf` the stale lock directory `--check` named, and re-take it with `--take`.
+5. Only then rename the stale lock directory `--check` named aside, to a name that starts with a
+   dot (a dot-named tombstone no lock glob reads). If the rename fails, another session is
+   reclaiming it: start again at step 1. If the renamed copy's `meta` no longer shows the stale
+   heartbeat, it was retaken meanwhile: move it back. Otherwise remove it and re-take the path with
+   `--take`. Removing it in place instead lets two reclaimers both believe they won.
 
 **`prompts.md`'s `updated:` is not a liveness check.** It is prose with no instant to compare
 against; step 4 is the check.
@@ -202,7 +206,8 @@ the lock:
    ```
 
    `--take-commit` takes the mutex of the worktree it runs in (`--for <worktree>` names another).
-   It waits up to `LEDGER_MUTEX_TRIES` seconds, reclaims only a readable heartbeat past `MUTEX_TTL`,
+   It waits up to `LEDGER_MUTEX_TRIES` seconds, reclaims only a readable heartbeat past `MUTEX_TTL`
+   (atomically, through a dot-named tombstone, so of several reclaimers one wins),
    and exits 3 while a live peer still holds it; your own re-take refreshes it. **Bind it with `if`
    or `||`, never as a bare statement above the commit**: a bare take whose failure is ignored
    commits without the lock. `--release-commit` removes it only for its holder and says "not held",
