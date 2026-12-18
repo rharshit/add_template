@@ -13,6 +13,8 @@
 # Run:  bash template/tools/tests/test_apply.sh   (exits 0 on pass, 1 on fail)
 
 set -uo pipefail
+# A hook or caller may export these; they would point every git call below at another repository.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
@@ -39,6 +41,28 @@ setup_project() {
 }
 
 init_git() { (cd "$1" && git init -q && git config user.email t@t.test && git config user.name tester); }
+
+# tgit <dir> <git args...>: git with a fixed identity and no hooks or signing from the caller.
+tgit() {
+  local d="$1"
+  shift
+  git -C "$d" -c user.email=t@t.test -c user.name=tester -c core.hooksPath=/dev/null \
+    -c commit.gpgsign=false "$@"
+}
+
+# The template copy of a throwaway project as its own repository with one commit, as a template
+# cloned or copied in with its history would be.
+init_template_repo() {
+  tgit "$1/template" init -q
+  tgit "$1/template" add -A
+  tgit "$1/template" commit -q -m "template: base"
+}
+
+# template_commit <project-root> <message>: commit every change in the template copy.
+template_commit() {
+  tgit "$1/template" add -A
+  tgit "$1/template" commit -q -m "$2"
+}
 
 # A fake `claude` that records its invocations to $1/calls.log.
 make_fake_claude() {
@@ -241,7 +265,11 @@ before="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xa
 OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
 CODE=$?
 after="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat 2>/dev/null | cksum)"
-[ "$CODE" -eq 0 ] && pass "diff: exit 0" || fail "diff: exit 0 (got $CODE out=$OUT)"
+# Without a recorded sha the template can resolve there is no base, so whether the template moved
+# cannot be known: the content comparison still prints, and the verdict is "could not check".
+if [ "$CODE" -eq 2 ] && contains "$OUT" "VERDICT: could not check"; then
+  pass "diff: no base sha is could not check, exit 2"
+else fail "diff: no base sha is could not check, exit 2 (got $CODE out=$OUT)"; fi
 contains "$OUT" "changed .cursor/rules/04-tdd-and-testing.mdc" && pass "diff: reports a changed file" || fail "diff: reports a changed file ($OUT)"
 contains "$OUT" "missing .cursor/rules/05-issues-tracking.mdc" && pass "diff: reports a missing file" || fail "diff: reports a missing file"
 if contains "$OUT" "20-ui-design.mdc"; then fail "diff: ignores profiles not applied"; else pass "diff: ignores profiles not applied"; fi
@@ -291,6 +319,71 @@ for v in single-repo superproject; do
   [ -z "$(git -C "$root" status --porcelain)" ] && pass "$v first commit: clean tree" || fail "$v first commit: clean tree"
   rm -rf "$root"
 done
+
+# --- Case 19: the recorded sha is the template's own, never the project's ---------------------
+# A template folder that is not its own repository sits inside the project's: its HEAD is the
+# project's, so recording it would give --diff a base that holds no template files.
+root="$(setup_project single-repo)"
+init_git "$root"
+printf 'x\n' >"$root/seed.txt"
+tgit "$root" add seed.txt
+tgit "$root" commit -q -m "chore: seed"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+if grep -qx 'template_sha: unknown' "$root/.template-version" 2>/dev/null; then
+  pass "sha: a template inside the project records unknown"
+else fail "sha: a template inside the project records unknown ($(cat "$root/.template-version"))"; fi
+rm -rf "$root"
+
+# --- Case 20: --diff is three-way against the template at the recorded sha --------------------
+root="$(setup_project single-repo)"
+init_git "$root"
+init_template_repo "$root"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+want="$(tgit "$root/template" rev-parse HEAD)"
+if grep -qx "template_sha: $want" "$root/.template-version"; then
+  pass "3way: records the template repository's sha"
+else fail "3way: records the template repository's sha ($(cat "$root/.template-version"))"; fi
+# A local edit alone is the project's own business: nothing to bring forward.
+printf '\nlocal edit\n' >>"$root/.cursor/rules/05-issues-tracking.mdc"
+OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 0 ] && contains "$OUT" "VERDICT: verified"; then
+  pass "3way: a local edit alone is verified, exit 0"
+else fail "3way: a local edit alone is verified, exit 0 (got $CODE out=$OUT)"; fi
+contains "$OUT" "changed .cursor/rules/05-issues-tracking.mdc" \
+  && pass "3way: names the local edit" || fail "3way: names the local edit ($OUT)"
+# The template moves: an untouched file updated, one removed, one added, one changed on both sides.
+sr="$root/template/single-repo"
+printf '\ntemplate edit\n' >>"$sr/.cursor/rules/03-doc-style.mdc"
+rm -f "$sr/.cursor/rules/16-delivery-and-ci.mdc"
+printf '# New\n' >"$sr/docs/new-doc.md"
+printf '\ntemplate side\n' >>"$sr/.cursor/rules/04-tdd-and-testing.mdc"
+template_commit "$root" "template: move"
+printf '\nproject side\n' >>"$root/.cursor/rules/04-tdd-and-testing.mdc"
+before="$(cd "$root" && find . -path ./.git -prune -o -path ./template -prune -o -type f -print \
+  | sort | xargs cat 2>/dev/null | cksum)"
+OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
+CODE=$?
+after="$(cd "$root" && find . -path ./.git -prune -o -path ./template -prune -o -type f -print \
+  | sort | xargs cat 2>/dev/null | cksum)"
+if [ "$CODE" -eq 1 ] && contains "$OUT" "VERDICT: finding"; then
+  pass "3way: an available update is a finding, exit 1"
+else fail "3way: an available update is a finding, exit 1 (got $CODE out=$OUT)"; fi
+contains "$OUT" "update .cursor/rules/03-doc-style.mdc" \
+  && pass "3way: names an update to an untouched file" || fail "3way: names an update ($OUT)"
+contains "$OUT" "removed .cursor/rules/16-delivery-and-ci.mdc" \
+  && pass "3way: names a file the template removed" || fail "3way: names a removed file ($OUT)"
+contains "$OUT" "new docs/new-doc.md" \
+  && pass "3way: names a file the template added" || fail "3way: names an added file ($OUT)"
+contains "$OUT" "merge .cursor/rules/04-tdd-and-testing.mdc" \
+  && pass "3way: a file both sides changed needs a merge" || fail "3way: names a merge ($OUT)"
+contains "$OUT" "changed .cursor/rules/05-issues-tracking.mdc" \
+  && pass "3way: still names the local-only edit" || fail "3way: local-only edit ($OUT)"
+if contains "$OUT" "update .cursor/rules/05-issues-tracking.mdc"; then
+  fail "3way: a local-only edit is not an update"
+else pass "3way: a local-only edit is not an update"; fi
+[ "$before" = "$after" ] && pass "3way: changes nothing" || fail "3way: changes nothing"
+rm -rf "$root"
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
