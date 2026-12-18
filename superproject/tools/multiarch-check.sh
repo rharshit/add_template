@@ -19,6 +19,10 @@
 #   (c) a "docker buildx build" command with no --platform (continuation lines are joined)
 #   (d) a target named in no scanned file as os/arch or os-arch, unless a gap line names it
 #       (the gap reason is printed as info)
+#   (e) a "# multi-arch-exempt:" marker with no reason on a docker build line
+# A single-platform build of a local image that is never pushed is allowed when its build line
+# (the last line of a continued command) carries "# multi-arch-exempt: <reason>" (rule 26): (b)
+# and (c) then print "exempt: <file>:<line>: <reason>" instead of a finding.
 #
 # Exit codes: 0 verified, 1 a finding, 2 could not check (bad usage, conf missing or without a
 # target, not a git repository). The last line is VERDICT: verified | finding | could not check.
@@ -112,12 +116,27 @@ for f in $FILES; do
   esac
   awk -v F="$f" '
     { line = $0
-      while (line ~ /\\[ \t]*$/ && (getline nxt) > 0) { sub(/\\[ \t]*$/, " ", line); line = line nxt }
       start = NR
+      while (line ~ /\\[ \t]*$/ && (getline nxt) > 0) { sub(/\\[ \t]*$/, " ", line); line = line nxt }
       if (line ~ /^[ \t]*#/) next
-      if (line ~ /docker[ \t]+build([ \t]|$)/)
+      plain = line ~ /docker[ \t]+build([ \t]|$)/
+      noplat = line ~ /docker[ \t]+buildx[ \t]+build/ && line !~ /--platform/
+      if (!plain && line !~ /docker[ \t]+buildx[ \t]+build/) next
+      marked = match(line, /#[ \t]*multi-arch-exempt:/)
+      reason = ""
+      if (marked) {
+        reason = substr(line, RSTART + RLENGTH)
+        gsub(/^[ \t]+|[ \t]+$/, "", reason)
+        if (reason == "") {
+          printf "FINDING: %s:%d: multi-arch-exempt marker without a reason\n", F, start
+          next
+        }
+      }
+      if (!plain && !noplat) next
+      if (marked) printf "exempt: %s:%d: %s\n", F, start, reason
+      else if (plain)
         printf "FINDING: %s:%d: \"docker build\" is single-platform; use docker buildx build --platform ...\n", F, start
-      else if (line ~ /docker[ \t]+buildx[ \t]+build/ && line !~ /--platform/)
+      else
         printf "FINDING: %s:%d: docker buildx build without --platform\n", F, start
     }' "$f"
 done >"${TMPDIR:-/tmp}/multiarch.$$"
@@ -125,7 +144,7 @@ FOUND_BC="$(cat "${TMPDIR:-/tmp}/multiarch.$$")"
 rm -f "${TMPDIR:-/tmp}/multiarch.$$"
 if [ -n "$FOUND_BC" ]; then
   printf '%s\n' "$FOUND_BC"
-  FINDINGS=$((FINDINGS + $(printf '%s\n' "$FOUND_BC" | wc -l)))
+  FINDINGS=$((FINDINGS + $(grep -c '^FINDING: ' <<<"$FOUND_BC")))
 fi
 
 # --- (d) every target named somewhere ---
@@ -136,7 +155,7 @@ done)"
 while IFS= read -r t; do
   [ -n "$t" ] || continue
   dashed="$(printf '%s' "$t" | tr '/' '-')"
-  if printf '%s\n' "$CORPUS" | grep -qF -e "$t" -e "$dashed"; then continue; fi
+  if grep -qF -e "$t" -e "$dashed" <<<"$CORPUS"; then continue; fi
   reason="$(printf '%s' "$GAPS" | awk -F '\t' -v t="$t" '$1 == t { print $2; exit }')"
   if [ -n "$reason" ]; then
     echo "info: $t is a recorded gap: $reason"
