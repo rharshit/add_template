@@ -45,6 +45,8 @@ touches() {
   esac
   case "$1" in
     */.githooks/*) add tools/tests/test_hooks.sh ;;
+    # test_hooks stages a copy of each frame register, which the shipped pre-commit checks.
+    */tools/issue-register.sh | */issues.md) add tools/tests/test_hooks.sh ;;
     */.claude/hooks/command-guard.py) add tools/tests/test_command_guard.sh ;;
     */.claude/hooks/prompt-guard.sh | */.claude/settings.json) add tools/tests/test_prompt_guard.sh ;;
     */.cursor/rules/02-ledger-tracking.mdc | */.cursor/rules/09-multi-session-work.mdc | */tools/ledger-claims.sh)
