@@ -134,12 +134,27 @@ run "$P1" --rules "$W/other-rules"
 expect "3b --rules" 0 verified "a.mdc" "in 1 always-on rule"
 lacks "3b' --rules reads only that folder" "00-always.mdc"
 
-# --- 4. the shipped conf parses, and holds the documented default
+# --- 4. the shipped conf parses and holds the reviewed budget: the always-on set was reviewed at
+#     this size, and growth past it warns. A total one byte under it passes; one byte over warns.
+SHIPPED=203776
 if [ -f "$CONF" ]; then
-  cp "$CONF" "$P1/tools/check-rule-budget.conf"
-  run "$P1"
-  expect "4 the shipped conf" 0 verified "budget 200000"
-  rm "$P1/tools/check-rule-budget.conf"
+  if grep -q 'always-on set reviewed at this size on 2026-12-18; growth past it warns' "$CONF"; then
+    ok "4a the shipped conf says when the always-on set was reviewed at this size"
+  else
+    bad "4a the shipped conf says when the always-on set was reviewed at this size"
+  fi
+  P4="$W/p4"
+  project "$P4"
+  cp "$CONF" "$P4/tools/check-rule-budget.conf"
+  rule "$P4/.cursor/rules/00-big.mdc" true 1
+  OVER=$(($(size "$P4/.cursor/rules/00-big.mdc") - 1))
+  rule "$P4/.cursor/rules/00-big.mdc" true $((SHIPPED - 1 - OVER))
+  run "$P4"
+  expect "4b one byte under the shipped budget passes" 0 verified "budget $SHIPPED" \
+    "$((SHIPPED - 1)) bytes in 1 always-on rule"
+  rule "$P4/.cursor/rules/00-big.mdc" true $((SHIPPED + 1 - OVER))
+  run "$P4"
+  expect "4c one byte over the shipped budget warns" 1 finding "budget $SHIPPED" "over by 1"
 else
   bad "4 the shipped conf exists: $CONF"
 fi
