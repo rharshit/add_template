@@ -57,6 +57,23 @@ else
   fail "root CI: the install step comes before the gate step (install '$i', gate '$g')"
 fi
 
+# Every variant's gate runs the same shell step, so the single-repo and product CI examples show
+# the same commented install step before their gate step.
+for pair in "single-repo CI:$TEMPLATE_ROOT/single-repo/.github/workflows/ci.yml.example" \
+  "product CI:$PT/.github/workflows/ci.yml.example"; do
+  label="${pair%%:*}"
+  CI="${pair#*:}"
+  has "$label: a commented shellcheck and shfmt install step" "$CI" \
+    "# - name: Install shellcheck and shfmt"
+  i="$(grep -nF -- '# - name: Install shellcheck and shfmt' "$CI" | head -1 | cut -d: -f1)"
+  g="$(grep -nF -- '- name: Verification gate' "$CI" | head -1 | cut -d: -f1)"
+  if [ -n "$i" ] && [ -n "$g" ] && [ "$i" -lt "$g" ]; then
+    pass "$label: the install step comes before the gate step"
+  else
+    fail "$label: the install step comes before the gate step (install '$i', gate '$g')"
+  fi
+done
+
 # The product bootstrap names a product audit example; product-template must ship it, and it is
 # the single-repo audit example (one project's own audit) byte for byte.
 if [ -f "$PT/.github/workflows/dependency-audit.yml.example" ]; then
