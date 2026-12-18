@@ -323,6 +323,18 @@ expect "fenced heading ignored" 0
 run --check "$W/band.md"
 expect "banded register" 0
 
+# An entry sits in the band its Severity names; one under another band is a finding (NM-1).
+{
+  printf '# Known issues\n\nID prefix for this repository: `R-NN`.\n\n## High\n\n'
+  entry R-01 "one" high open | sed 's/^## /### /'
+  entry R-02 "two" low open | sed 's/^## /### /'
+  printf '## Low\n\n## Summary\n\n| ID | Title | Severity |\n|----|-------|----------|\n'
+  printf '| R-01 | one | high |\n| R-02 | two | low |\n\n'
+  printf '## Used ids\n\nIds at or below `2` have been used.\n'
+} >"$W/band-wrong.md"
+run --check "$W/band-wrong.md"
+expect "entry under the wrong band" 1 "R-02: severity low but filed under ## High"
+
 # --write fixes the table and the footer, then --check passes.
 E="$(
   entry R-01 "one" high open
