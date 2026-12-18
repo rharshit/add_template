@@ -385,6 +385,23 @@ else pass "3way: a local-only edit is not an update"; fi
 [ "$before" = "$after" ] && pass "3way: changes nothing" || fail "3way: changes nothing"
 rm -rf "$root"
 
+# --- Case 21: --dry-run works on an already-applied project, before the overwrite guard -------
+root="$(setup_project single-repo)"
+init_git "$root"
+run_apply "$root" single-repo env "CLAUDE_CLI=nope"
+before="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat | cksum)"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --dry-run 2>&1)"
+CODE=$?
+after="$(cd "$root" && find . -path ./.git -prune -o -type f -print | sort | xargs cat | cksum)"
+[ "$CODE" -eq 0 ] && pass "dry-run applied: exit 0" || fail "dry-run applied: exit 0 (got $CODE)"
+contains "$OUT" "Files that would be copied" \
+  && pass "dry-run applied: lists the files" || fail "dry-run applied: lists the files ($OUT)"
+contains "$OUT" "--force" \
+  && pass "dry-run applied: says a real run needs --force" || fail "dry-run applied: --force ($OUT)"
+[ "$before" = "$after" ] && pass "dry-run applied: changes nothing" \
+  || fail "dry-run applied: changes nothing"
+rm -rf "$root"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (test_apply.sh)"
