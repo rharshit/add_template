@@ -320,6 +320,32 @@ crun --take-commit
 crun --for "$CR"
 [ "$RC" -eq 2 ] && pass "--for alone is no subcommand -> 2" || fail "--for alone (rc=$RC)"
 
+# --- the empty-key guard (NM-5): no SHA-1 hasher, no lock ---
+# With no hasher the key would be empty, `mkdir locks/file-` would succeed, and no release could
+# ever find that lock again. Stub hashers that print nothing stand in for a host without one.
+NOHASH="$W/nohash"
+mkdir -p "$NOHASH"
+printf '#!/bin/sh\ncat >/dev/null\nexit 0\n' >"$NOHASH/shasum"
+cp "$NOHASH/shasum" "$NOHASH/sha1sum"
+chmod +x "$NOHASH/shasum" "$NOHASH/sha1sum"
+OUT="$(PATH="$NOHASH:$PATH" bash "$TOOL" --root "$CR" --take src/k.ts --prompt pk 2>&1)"
+RC=$?
+[ "$RC" -eq 3 ] && [ ! -e "$CR/.cursor/ledger/locks/file-" ] \
+  && pass "empty key: --take refuses with 3 and makes no locks/file-" \
+  || fail "empty key: --take refuses with 3 and makes no locks/file- (rc=$RC out=$OUT)"
+OUT="$(PATH="$NOHASH:$PATH" bash "$TOOL" --root "$CR" --take-commit pk --for "$CR" 2>&1)"
+RC=$?
+[ "$RC" -eq 3 ] && [ ! -e "$CR/.cursor/ledger/locks/commit-" ] \
+  && pass "empty key: --take-commit refuses with 3 and makes no locks/commit-" \
+  || fail "empty key: --take-commit refuses with 3 and makes no locks/commit- (rc=$RC out=$OUT)"
+mkdir -p "$CR/.cursor/ledger/locks/file-"
+OUT="$(PATH="$NOHASH:$PATH" bash "$TOOL" --root "$CR" --release src/k.ts --prompt pk 2>&1)"
+RC=$?
+[ "$RC" -eq 3 ] && [ -d "$CR/.cursor/ledger/locks/file-" ] \
+  && pass "empty key: --release refuses with 3 and removes nothing" \
+  || fail "empty key: --release refuses with 3 and removes nothing (rc=$RC out=$OUT)"
+rm -rf "$CR/.cursor/ledger/locks/file-"
+
 # --- usage errors ---
 run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
