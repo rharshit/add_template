@@ -191,8 +191,10 @@ for variant in single-repo superproject; do
     else fail "$variant: rule 09 missing '$token'"; fi
   done
   # Each session exports LEDGER_PROMPT, which the pre-commit reads to refuse a staged path another
-  # prompt's lock covers; unset, it only warns.
-  for token in 'LEDGER_PROMPT' 'only warns'; do
+  # prompt's lock covers; unset, it only warns. A hand reclaim renames the stale lock aside first,
+  # so of two reclaimers one wins, as the tool's own reclaim does.
+  for token in 'LEDGER_PROMPT' 'only warns' 'rename the stale lock directory' \
+    'through a dot-named tombstone'; do
     if grep -qF -- "$token" "$rule"; then
       pass "$variant: rule 09 says '$token'"
     else fail "$variant: rule 09 missing '$token'"; fi
