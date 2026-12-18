@@ -76,6 +76,7 @@ superproject/product-template/ARCHITECTURE.md|a product mirrors its side and def
 superproject/product-template/CHANGELOG.md|a product's changelog names the product
 superproject/CODE_STYLE.md|the root style covers the workspace and points to each product's
 superproject/product-template/CODE_STYLE.md|a product's style names its own toolchain
+superproject/product-template/SECURITY.md|a product's security policy links the workspace's rules, one level up
 superproject/CONTRIBUTING.md|contributing to a superproject: the product-first commit order
 superproject/DESIGN.md|the root design doc is the shared system across products
 superproject/product-template/DESIGN.md|a product's design doc defers to the root system
