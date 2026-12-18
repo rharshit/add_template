@@ -8,15 +8,27 @@
 # renamed, or a new always-on rule never reaches the products. This checks them against the root.
 #
 # Usage:  check-bridge-drift.sh        (from anywhere inside the superproject)
-#   -h, --help   this text
+#   --profile-rules  print the rule numbers each opt-in profile carries, "<profile> <NN>" per line
+#   -h, --help       this text
 #
 # Products: the directories at depth 1 of the git top level (product-template/ included) that
 # contain BOTH CLAUDE.md and AGENTS.md; hidden directories are skipped. For each product and each
 # of the two files, the rule names matching NN-name.mdc are read from the "## Workspace rules"
-# section (up to the next "## " heading). Findings:
-#   - CLAUDE.md and AGENTS.md list different sets
+# section (up to the next "## " heading).
+#
+# Profiles: a rule whose number belongs to an opt-in profile (profiles.manifest; --profile-rules)
+# binds only a product that declares that profile. A product declares its profiles on the first
+# non-blank line under its "## Workspace rules" heading, as "Profiles: <list>" (comma or space
+# separated, or "none"); with no such line it declares none, as product-template/ does. The
+# workspace's own profiles are the "profiles:" line of the root .template-version, when present.
+#
+# Findings:
+#   - CLAUDE.md and AGENTS.md list different sets, or declare different profiles
 #   - a listed rule does not exist in the root .cursor/rules/
-#   - a root rule with "alwaysApply: true" in its frontmatter is missing from either list
+#   - a core root rule (in no profile) with "alwaysApply: true" in its frontmatter is missing from
+#     either list
+#   - a root rule of a profile the product declares is missing from either list
+#   - a declared profile is unknown, or is not one the workspace applied (.template-version)
 #
 # Exit codes: 0 no findings (also when there are no products), 1 a finding, 2 could not check
 # (bad usage, not a git repository, no root .cursor/rules/). Last line: VERDICT: verified |
@@ -26,10 +38,35 @@ set -uo pipefail
 
 usage() { sed -n '2,/^# finding | could not check/p' "$0" | sed 's/^# \{0,1\}//'; }
 
+# profile_rules: the rule numbers of each opt-in profile, as the template's profiles.manifest
+# lists them. An applied project does not carry the manifest, so the map lives here; the test
+# compares it with the manifest wherever the template is at hand.
+profile_rules() {
+  cat <<'MAP'
+interface 20
+interface 21
+interface 22
+interface 29
+service 24
+service 31
+artifacts 26
+spec 25
+multi-session 08
+multi-session 09
+multi-tenant 33
+offline-sync 34
+ai 35
+MAP
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help)
       usage
+      exit 0
+      ;;
+    --profile-rules)
+      profile_rules
       exit 0
       ;;
     *)
@@ -72,10 +109,42 @@ always_rules() {
   done
 }
 
+# names: split a "Profiles" list (comma or space separated) into names, one per line, sorted,
+# unique, "none" dropped.
+names() { awk '{ gsub(/[, \t]+/, "\n"); print }' | grep -v -e '^$' -e '^none$' | LC_ALL=C sort -u; }
+
+# Profiles declared in one file: the first non-blank line of its Workspace rules section, when it
+# reads "Profiles: <list>" (names).
+declared() {
+  awk '
+    /^## Workspace rules/ { on = 1; next }
+    on && /^[ \t]*$/ { next }
+    on {
+      if (sub(/^Profiles:[ \t]*/, "")) print
+      exit
+    }
+  ' "$1" | names
+}
+
+# joined <names>: the names on one line, comma separated, or "none".
+joined() { if [ -n "$1" ]; then tr '\n' ',' <<<"$1" | sed 's/,$//'; else echo none; fi; }
+
+# profile_of <rule file name>: the opt-in profile its number belongs to; empty for a core rule.
+profile_of() { profile_rules | awk -v n="${1%%-*}" '$2 == n { print $1; exit }'; }
+
 ALWAYS="$(always_rules)"
+ROOT_RULES="$(for f in "$RULES"/*.mdc; do [ -f "$f" ] && basename "$f"; done)"
+KNOWN="$(profile_rules | awk '{ print $1 }' | LC_ALL=C sort -u)"
+# The workspace's applied profiles, from .template-version; HAVE_WS=0 when it records none.
+HAVE_WS=0 WS_PROFILES=""
+if [ -f "$TOP/.template-version" ] && grep -q '^profiles:' "$TOP/.template-version"; then
+  HAVE_WS=1
+  WS_PROFILES="$(awk -F': *' '$1 == "profiles" { print $2; exit }' "$TOP/.template-version" \
+    | names)"
+fi
 FINDINGS=0 PRODUCTS=0
 finding() {
-  echo "FINDING: $1"
+  echo "FINDING: $*"
   FINDINGS=$((FINDINGS + 1))
 }
 
@@ -99,10 +168,32 @@ for dir in "$TOP"/*/; do
     [ -f "$RULES/$r" ] || finding "$p: $r does not exist in the root .cursor/rules/"
   done
 
-  # Every always-on root rule is listed in both.
-  for r in $ALWAYS; do
-    printf '%s\n' "$C" | grep -qx "$r" || finding "$p: CLAUDE.md is missing $r (alwaysApply: true at root)"
-    printf '%s\n' "$A" | grep -qx "$r" || finding "$p: AGENTS.md is missing $r (alwaysApply: true at root)"
+  # The profiles the product declares: both files must agree, each must be known and applied.
+  DC="$(declared "$dir/CLAUDE.md")"
+  DA="$(declared "$dir/AGENTS.md")"
+  [ "$DC" = "$DA" ] || finding "$p: CLAUDE.md and AGENTS.md declare different profiles" \
+    "($(joined "$DC") vs $(joined "$DA"))"
+  DECL="$(printf '%s\n%s\n' "$DC" "$DA" | grep -v '^$' | LC_ALL=C sort -u)"
+  for d in $DECL; do
+    if ! grep -qx -- "$d" <<<"$KNOWN"; then
+      finding "$p: declares unknown profile '$d' (known: $(printf '%s' "$KNOWN" | tr '\n' ' '))"
+    elif [ "$HAVE_WS" -eq 1 ] && ! grep -qx -- "$d" <<<"$WS_PROFILES"; then
+      finding "$p: declares profile '$d', which the workspace did not apply (.template-version)"
+    fi
+  done
+
+  # Every core always-on root rule, and every root rule of a declared profile, is listed in both.
+  for r in $ROOT_RULES; do
+    prof="$(profile_of "$r")"
+    if [ -z "$prof" ]; then
+      grep -qx -- "$r" <<<"$ALWAYS" || continue
+      why="alwaysApply: true at root"
+    else
+      grep -qx -- "$prof" <<<"$DECL" || continue
+      why="the product declares profile $prof"
+    fi
+    grep -qx -- "$r" <<<"$C" || finding "$p: CLAUDE.md is missing $r ($why)"
+    grep -qx -- "$r" <<<"$A" || finding "$p: AGENTS.md is missing $r ($why)"
   done
 done
 
