@@ -17,7 +17,8 @@
 #   --prefix <text> text put before the number (for example "R-")
 #   --width <n>     zero-pad the number to n digits (default: no padding)
 #   --floor <n>     numbers at or below n are already used (for example a register footer);
-#                   the next number is max(counter, n) + 1
+#                   the next number is max(counter, n) + 1. n may carry a prefix as the footer
+#                   writes it (`R-42`); with --prefix, the two must agree
 #   --peek          print the next name without reserving it
 #
 # State: <state>/allocations/<sequence>, where <state> is $TOOL_STATE_DIR if set, else
@@ -67,7 +68,23 @@ done
 [ -n "$SEQ" ] || die "missing <sequence> (see --help)"
 case "$SEQ" in *[!A-Za-z0-9._-]*) die "bad sequence name: $SEQ" ;; esac
 case "$WIDTH" in *[!0-9]*) die "--width must be a number" ;; esac
-case "$FLOOR" in *[!0-9]*) die "--floor must be a number" ;; esac
+
+# floor_number <source> <value>: print the number of a floor written as <n> or <PREFIX>-<n>; die
+# when it is neither, or when its prefix is not the --prefix given.
+floor_number() {
+  case "$2" in
+    '' | *[!0-9]*)
+      [[ "$2" =~ ^([A-Z][A-Z0-9]*-)([0-9]+)$ ]] \
+        || die "$1 must be a number or <PREFIX>-<n>, not: $2"
+      if [ -n "$PREFIX" ] && [ "${BASH_REMATCH[1]}" != "$PREFIX" ]; then
+        die "$1 $2 has the prefix ${BASH_REMATCH[1]}, not --prefix $PREFIX"
+      fi
+      printf '%s\n' "${BASH_REMATCH[2]}"
+      ;;
+    *) printf '%s\n' "$2" ;;
+  esac
+}
+if [ -n "$FLOOR" ]; then FLOOR="$(floor_number --floor "$FLOOR")" || exit 2; fi
 
 # Resolve the state directory.
 STATE="${TOOL_STATE_DIR:-}"
