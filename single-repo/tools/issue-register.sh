@@ -24,7 +24,8 @@
 #
 # --check findings (one per line, then the verdict): duplicate id; missing Severity or State;
 #   State not open|fixed; Severity not critical|high|medium|low; fields not in the order Severity,
-#   Status, State, Products (Status and Products optional; the first line of each counts);
+#   Status, then State and Products in either order (Status and Products optional; the first
+#   line of each counts);
 #   entries out of order (severity, then numeric id); an entry under a band heading (## Critical,
 #   ## High, ## Medium, ## Low) its Severity does not name; summary table not matching the entries
 #   (ids, order, title, severity; the row of only "-" cells means no entries, and an em-dash
@@ -116,10 +117,11 @@ parse() {
       if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord, band, lv
       id = ""
     }
-    # field: the first line of each field, ranked Severity 1, Status 2, State 3, Products 4.
+    # field: the first line of each field, ranked Severity 1, Status 2, State 3, Products 3: State
+    # and Products may come in either order (the live registers write Products first).
     function field(k, name) {
-      if (k in seenf) return
-      seenf[k] = 1
+      if (name in seenf) return
+      seenf[name] = 1
       if (k < last) { if (ord == "") ord = "field " name " follows " lastn }
       else { last = k; lastn = name }
     }
@@ -169,7 +171,7 @@ parse() {
     id != "" && /^\*\*Severity:\*\*/ { field(1, "Severity") }
     id != "" && /^\*\*Status:\*\*/ { field(2, "Status") }
     id != "" && /^\*\*State:\*\*/ { field(3, "State") }
-    id != "" && /^\*\*Products:\*\*/ { field(4, "Products") }
+    id != "" && /^\*\*Products:\*\*/ { field(3, "Products") }
     id != "" && /^\*\*Severity:\*\*/ && !hs {
       v = $0; sub(/^\*\*Severity:\*\*/, "", v); sev = first(v); hs = 1; next
     }
@@ -226,7 +228,7 @@ check() {
       if (num($2) > max) max = num($2)
       if ($4 == "") find($2 ": missing Severity")
       else if (rank($4) < 0) find($2 ": severity \"" $4 "\" is not critical|high|medium|low")
-      if ($6 != "") find($2 ": " $6 " (the order is Severity, Status, State, Products)")
+      if ($6 != "") find($2 ": " $6 " (the order is Severity, Status, then State and Products)")
       if ($7 != "" && rank($4) >= 0 && $4 != $7)
         find($2 ": severity " $4 " but filed under ## " toupper(substr($7, 1, 1)) substr($7, 2))
       if ($5 == "") find($2 ": missing State")
