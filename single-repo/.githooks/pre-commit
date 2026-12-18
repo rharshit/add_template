@@ -317,16 +317,31 @@ checker_verdict() {
   case "$1" in
     0) return 0 ;;
     2)
-      printf '%s\n' "$2" | sed "s|$B/||g; s/^/    /" >&2
+      printf '%s\n' "$2" | sed "s|$B/||g; s|$IDX/||g; s/^/    /" >&2
       warn "could not check (exit 2), so this check did not run: $3"
       ;;
     *)
-      printf '%s\n' "$2" | sed "s|$B/||g; s/^/    /" >&2
+      printf '%s\n' "$2" | sed "s|$B/||g; s|$IDX/||g; s/^/    /" >&2
       fail "$3 (exit $1)"
       STATUS=1
       ;;
   esac
 }
+# export_index <what>: export the WHOLE index, once, into $IDX, for a check that reads more than
+# the staged files (a hook file a staged settings file names, a test's fixtures). On failure it
+# warns that <what> did not run and returns 1.
+IDX="$B.index"
+IDX_DONE=0
+export_index() {
+  [ "$IDX_DONE" -eq 1 ] && return 0
+  if mkdir -p "$IDX" && git checkout-index -a --prefix="$IDX/" 2>/dev/null; then
+    IDX_DONE=1
+    return 0
+  fi
+  warn "could not export the index, so this check did not run: $1"
+  return 1
+}
+trap 'rm -rf "$B" "$IDX"' EXIT
 if [ -f tools/gate.sh ]; then
   out="$(bash tools/gate.sh --staged 2>&1 </dev/null)"
   rc=$?
@@ -384,6 +399,12 @@ EOF_CFG
     checker_verdict $? "$out" \
       "executed configuration names a home-directory path; use a relative path or a variable"
   fi
+fi
+if [ -f tools/check-hook-timeouts.sh ] && grep -qxE '\.claude/settings(\.local)?\.json' <<<"$STAGED" \
+  && export_index "the agent harness settings check (tools/check-hook-timeouts.sh)"; then
+  out="$(bash tools/check-hook-timeouts.sh "$IDX" 2>&1 </dev/null)"
+  checker_verdict $? "$out" "the agent harness settings break a hook rule - a timeout not in seconds, \
+a command not rooted at the project folder, or a missing hook file (tools/check-hook-timeouts.sh)"
 fi
 if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
   out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"
