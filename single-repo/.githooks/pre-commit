@@ -70,6 +70,9 @@ DOC_EXEMPT_RE='(^|/)(docs/(superpowers|plans|specs|scratch)|\.superpowers|\.aide
 # A commit on a detached HEAD belongs to no branch and is easily lost. A rebase or bisect in
 # progress detaches HEAD on purpose, so those are allowed.
 GIT_DIR_PATH="$(git rev-parse --git-dir 2>/dev/null)"
+# The red-step verdict (check 13), per worktree: every run first removes a stale one.
+RED_VERDICT="$(git rev-parse --absolute-git-dir 2>/dev/null)"
+[ -n "$RED_VERDICT" ] && RED_VERDICT="$RED_VERDICT/template-red-step" && rm -f "$RED_VERDICT"
 if ! git symbolic-ref -q HEAD >/dev/null 2>&1; then
   if [ ! -d "$GIT_DIR_PATH/rebase-merge" ] && [ ! -d "$GIT_DIR_PATH/rebase-apply" ] \
     && [ ! -f "$GIT_DIR_PATH/BISECT_LOG" ]; then
@@ -78,6 +81,8 @@ if ! git symbolic-ref -q HEAD >/dev/null 2>&1; then
   fi
 fi
 
+NL='
+'
 # Staged files that still exist, newline-separated (bash 3.2 has no mapfile); ALL_STAGED adds the
 # staged deletions.
 STAGED="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)"
@@ -378,7 +383,8 @@ export_index() {
   warn "could not export the index, so this check did not run: $1"
   return 1
 }
-trap 'rm -rf "$B" "$IDX"' EXIT
+TEST_OUT="$B.test-out"
+trap 'rm -rf "$B" "$IDX" "$TEST_OUT"' EXIT
 if [ -f tools/gate.sh ]; then
   out="$(bash tools/gate.sh --staged 2>&1 </dev/null)"
   rc=$?
@@ -480,6 +486,60 @@ if [ -f tools/check-bridge-drift.sh ] && { [ "$GITLINK_STAGED" -eq 1 ] \
   out="$(bash tools/check-bridge-drift.sh 2>&1 </dev/null)"
   checker_verdict $? "$out" "a product's rule bridge (## Workspace rules in CLAUDE.md and \
 AGENTS.md) is out of step with the root rules (tools/check-bridge-drift.sh)"
+fi
+
+# ---- 13. A staged hook runs its own test -------------------------------------------------------
+# A staged .githooks/<name> or .githooks/<name>.test.sh runs .githooks/<name>.test.sh, when the
+# index has it, from an export of the index (so a fix left unstaged cannot pass a commit), with
+# stdin closed and git's hook variables unset (they would point its scratch repositories here).
+# The red step of strict TDD: when every staged path is a test (*.test.sh, or under a tests/
+# folder) and only those tests fail, the commit is accepted and its verdict, the staged tree,
+# recorded in <git dir>/template-red-step; commit-msg refuses that verdict unless the subject's
+# type is test, so neither a feat: commit staging only tests nor an --amend takes the exemption.
+HOOK_TESTS=""
+ONLY_TESTS=1
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in *.test.sh | tests/* | */tests/*) ;; *) ONLY_TESTS=0 ;; esac
+  case "$f" in
+    .githooks/*/*) continue ;;
+    .githooks/*.test.sh) t="$f" ;;
+    .githooks/*) t="$f.test.sh" ;;
+    *) continue ;;
+  esac
+  git cat-file -e ":$t" 2>/dev/null || continue
+  case "$NL$HOOK_TESTS" in *"$NL$t$NL"*) continue ;; esac
+  HOOK_TESTS="$HOOK_TESTS$t$NL"
+done <<EOF
+$ALL_STAGED
+EOF
+HOOK_RED=""
+if [ -n "$HOOK_TESTS" ] && export_index "the staged hook tests"; then
+  while IFS= read -r t; do
+    [ -z "$t" ] && continue
+    (
+      unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+      cd "$IDX" && bash "$t"
+    ) </dev/null >"$TEST_OUT" 2>&1
+    rc=$?
+    [ "$rc" -eq 0 ] && continue
+    if [ "$ONLY_TESTS" -eq 1 ]; then
+      warn "red $t (exit $rc): only tests are staged, so this is the failing-test step"
+      tail -10 "$TEST_OUT" | sed 's/^/    /' >&2
+      HOOK_RED="$HOOK_RED $t"
+    else
+      tail -40 "$TEST_OUT" | sed 's/^/    /' >&2
+      fail "the staged hook's own test failed (exit $rc): $t"
+      STATUS=1
+    fi
+  done <<EOF
+$HOOK_TESTS
+EOF
+fi
+if [ "$STATUS" -eq 0 ] && [ -n "$HOOK_RED" ] && [ -n "$RED_VERDICT" ]; then
+  printf 'tree: %s\ntests:%s\n' "$(git write-tree)" "$HOOK_RED" >"$RED_VERDICT"
+  warn "accepted as the red step of strict TDD; still failing:$HOOK_RED"
+  warn "only a test: commit may carry it (commit-msg checks)"
 fi
 
 if [ "$STATUS" -ne 0 ]; then
