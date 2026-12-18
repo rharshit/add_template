@@ -111,6 +111,28 @@ done
 git -C "$R" rm -q tools/check-gate.sh
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the check-gate stub"
 
+# A refusal never suggests bypassing the hooks (NR-4); the exec-bit hint names the command that
+# fixes the staged mode (NM-3); and the no-perl warning says the secret scan is lost too (NM-3).
+mkdir -p "$R/tools"
+printf '#!/usr/bin/env bash\necho x\n' >"$R/tools/run.sh"
+chmod 644 "$R/tools/run.sh"
+git -C "$R" add tools/run.sh
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+RC=$?
+git -C "$R" reset -q
+git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+case "$RC:$OUT" in
+  0:*) fail "a non-executable run file is refused" ;;
+  *"git update-index --chmod=+x"*) pass "the exec-bit refusal names git update-index --chmod=+x" ;;
+  *) fail "the exec-bit refusal names git update-index --chmod=+x ($OUT)" ;;
+esac
+case "$OUT" in
+  *no-verify*) fail "a refusal never suggests bypassing the hooks ($OUT)" ;;
+  *) pass "a refusal never suggests bypassing the hooks" ;;
+esac
+if grep -q 'no-verify' "$HERE/pre-commit"; then fail "the hook never mentions bypassing itself"; else pass "the hook never mentions bypassing itself"; fi
+if grep 'perl not found' "$HERE/pre-commit" | grep -q 'secret'; then pass "the no-perl warning names the secret scan"; else fail "the no-perl warning names the secret scan"; fi
+
 # The checker contract for every shipped checker (NM-3): 0 passes, 1 refuses, 2 (could not check)
 # warns and lets the commit through, any other code refuses. Each runs with stdin closed, so one
 # that reads stdin cannot swallow the list of files still to check.

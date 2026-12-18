@@ -233,9 +233,14 @@ for c in $COPIES; do
   r="$(new_repo "$c")"
   mkdir -p "$r/tools"
   cp "$TEMPLATE_ROOT/$c/tools/install-git-hooks.sh" "$r/tools/"
-  (cd "$r" && bash tools/install-git-hooks.sh >/dev/null 2>&1)
+  INSTALL_OUT="$(cd "$r" && bash tools/install-git-hooks.sh 2>&1)"
   RC=$?
   [ "$RC" -eq 0 ] && pass "$c installer: exit 0" || fail "$c installer: exit 0"
+  # The hooks are never bypassed: nothing a hook or the installer prints suggests it (NR-4).
+  case "$INSTALL_OUT" in
+    *no-verify*) fail "$c installer: never suggests bypassing the hooks" ;;
+    *) pass "$c installer: never suggests bypassing the hooks" ;;
+  esac
   [ "$(git -C "$r" config core.hooksPath)" = ".githooks" ] && pass "$c installer: hooksPath set" || fail "$c installer: hooksPath set"
   prs="$(git -C "$r" config push.recurseSubmodules)"
   sr="$(git -C "$r" config submodule.recurse)"
