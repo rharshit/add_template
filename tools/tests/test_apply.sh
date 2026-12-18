@@ -495,6 +495,147 @@ for v in single-repo superproject; do
   rm -rf "$root"
 done
 
+# --- Case 24: every tool, workflow and relative link a shipped file names exists after apply ----
+# ref_gaps <root>: print "<file> -> <reference>" for each reference in an applied (staged) file
+# whose target is missing. Three kinds are read: a `tools/<x>` path, a `.github/workflows/<x>`
+# path (in any file), and a relative Markdown link (in *.md and *.mdc, code spans skipped, the
+# #anchor dropped). A tool path resolves from the file's own root (product-template/ for a file
+# under it), `../tools/<x>` from the project root (where a product's `..` leads). A workflow
+# ships as <name>.example, inactive until renamed, so either name satisfies it.
+ref_gaps() {
+  local root="$1" f home dir ref t tab pat
+  tab="$(printf '\t')"
+  pat='(^|[^A-Za-z0-9_./$-])(\./|(\.\./)+)?(tools|\.github/workflows)/[A-Za-z0-9_.-]*'
+  pat="${pat}[A-Za-z0-9_-]"
+  git -C "$root" diff --cached --name-only | while IFS= read -r f; do
+    [ -f "$root/$f" ] && grep -Iq . "$root/$f" 2>/dev/null || continue
+    case "$f" in product-template/*) home="$root/product-template" ;; *) home="$root" ;; esac
+    dir="$(dirname "$root/$f")"
+    {
+      grep -oE "$pat" "$root/$f" | sed -E 's|^[^.t]||' | while IFS= read -r ref; do
+        case "$ref" in
+          ../*) t="$root/${ref#../}" ;;
+          ./*) t="$home/${ref#./}" ;;
+          *) t="$home/$ref" ;;
+        esac
+        printf '%s\t%s\n' "$ref" "$t"
+      done
+      case "$f" in
+        *.md | *.mdc)
+          sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\([^)<> ]+\)' | sed -E 's/^\]\(//; s/\)$//' \
+            | while IFS= read -r ref; do
+              case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
+              printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
+            done
+          ;;
+      esac
+    } | sort -u | while IFS="$tab" read -r ref t; do
+      [ -e "$t" ] && continue
+      case "$ref" in *.github/workflows/*) [ -e "$t.example" ] && continue ;; esac
+      printf '%s -> %s\n' "$f" "$ref"
+    done
+  done
+}
+
+# Known dead references, one per line: <kind> <file> -> <reference>. An entry no apply below
+# produces fails as stale, so the list can only shrink. Kinds:
+#   fixture  a test names a file it writes in its own scratch tree; not a reference to ship
+#   guarded  the script tests that the file (or its profile) is present before it uses it
+#   gap      a real dead reference in a shipped doc or rule. The owner of that file fixes the
+#            text and deletes the line here; the check itself is never loosened to hide one.
+KNOWN_DEAD_REFS="$(
+  cat <<'EOF'
+fixture tools/gate.test.sh -> tools/broken.sh
+fixture tools/gate.test.sh -> tools/fine.sh
+fixture tools/gate.test.sh -> tools/x.test.sh
+fixture product-template/tools/gate.test.sh -> tools/broken.sh
+fixture product-template/tools/gate.test.sh -> tools/fine.sh
+fixture product-template/tools/gate.test.sh -> tools/x.test.sh
+fixture .githooks/pre-commit.test.sh -> tools/check-gate.sh
+fixture product-template/.githooks/pre-commit.test.sh -> tools/check-gate.sh
+guarded .githooks/pre-commit -> tools/check-gate.sh
+guarded product-template/.githooks/pre-commit -> tools/check-gate.sh
+guarded product-template/.githooks/pre-commit -> tools/gen-agents.sh
+guarded product-template/.githooks/pre-commit -> ./tools/tool-check.sh
+guarded .claude/hooks/prompt-guard.sh -> ./tools/ledger-claims.sh
+guarded product-template/.claude/hooks/prompt-guard.sh -> ./tools/ledger-claims.sh
+gap .cursor/rules/00-master-guidelines.mdc -> 08-roles-and-orchestration.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 09-multi-session-work.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 20-ui-design.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 21-ui-layout.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 22-ui-accessibility-and-i18n.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 24-service-health-and-version.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 25-behaviour-spec.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 26-multi-arch-and-multi-platform-builds.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 29-ui-spacing.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 31-operations-and-reliability.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 33-multi-tenancy-isolation.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 34-offline-and-edge-sync.mdc
+gap .cursor/rules/00-master-guidelines.mdc -> 35-ai-and-llm-features.mdc
+gap .cursor/rules/02-ledger-tracking.mdc -> 09-multi-session-work.mdc
+gap .cursor/rules/03-doc-style.mdc -> 20-ui-design.mdc
+gap .cursor/rules/03-doc-style.mdc -> 21-ui-layout.mdc
+gap .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
+gap .cursor/rules/06-git-and-version-control.mdc -> 09-multi-session-work.mdc
+gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
+gap .cursor/rules/13-api-and-contracts.mdc -> API.md
+gap .cursor/rules/16-delivery-and-ci.mdc -> tools/allocate-name.sh
+gap .cursor/rules/30-inclusive-wording.mdc -> 22-ui-accessibility-and-i18n.mdc
+gap CODE_STYLE.md -> .cursor/rules/20-ui-design.mdc
+gap CODE_STYLE.md -> .cursor/rules/21-ui-layout.mdc
+gap CODE_STYLE.md -> .cursor/rules/22-ui-accessibility-and-i18n.mdc
+gap CODE_STYLE.md -> DESIGN.md
+gap CODE_STYLE.md -> LAYOUT.md
+gap CONTRIBUTING.md -> .cursor/rules/08-roles-and-orchestration.mdc
+gap SETUP.md -> ./tools/seat-worktree.sh
+gap SETUP.md -> .cursor/rules/09-multi-session-work.mdc
+gap docs/decisions.md -> tools/allocate-name.sh
+gap docs/docs.md -> spec/README.md
+gap product-template/CODE_STYLE.md -> .cursor/rules/04-tdd-and-testing.mdc
+gap product-template/SECURITY.md -> .cursor/rules/14-security-and-secrets.mdc
+gap product-template/SETUP.md -> ./tools/seat-worktree.sh
+gap product-template/SETUP.md -> ./tools/tool-check.sh
+gap product-template/SETUP.md -> .cursor/rules/09-multi-session-work.mdc
+EOF
+)"
+ALL_PROFILES=interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai
+seen="$(mktemp "${TMPDIR:-/tmp}/apply-refs.XXXXXX")"
+for v in single-repo superproject; do
+  for w in none "$ALL_PROFILES"; do
+    label=all
+    [ "$w" = none ] && label=none
+    root="$(setup_project "$v")"
+    init_git "$root"
+    OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with "$w" 2>&1)"
+    gaps="$(ref_gaps "$root")"
+    [ -n "$gaps" ] && printf '%s\n' "$gaps" >>"$seen"
+    unknown="$(while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      grep -qxF -- "$g" <<<"$(sed -E 's/^[a-z]+ //' <<<"$KNOWN_DEAD_REFS")" || printf '%s\n' "$g"
+    done <<<"$gaps")"
+    if [ -z "$unknown" ]; then
+      pass "$v profiles $label: every named tool, workflow and link exists, or is known"
+    else
+      fail "$v profiles $label: dead references not in KNOWN_DEAD_REFS:"
+      printf '%s\n' "$unknown" | sed 's/^/         /'
+    fi
+    rm -rf "$root"
+  done
+done
+stale="$(while IFS= read -r k; do
+  grep -qxF -- "${k#* }" "$seen" || printf '%s\n' "$k"
+done <<<"$KNOWN_DEAD_REFS")"
+if [ -z "$stale" ]; then
+  pass "refs: every KNOWN_DEAD_REFS entry is still produced"
+else
+  fail "refs: KNOWN_DEAD_REFS entries no apply produces (delete them):"
+  printf '%s\n' "$stale" | sed 's/^/         /'
+fi
+bad_kind="$(grep -vE '^(fixture|guarded|gap) ' <<<"$KNOWN_DEAD_REFS")"
+[ -z "$bad_kind" ] && pass "refs: every known entry has a kind" \
+  || fail "refs: known entries without a kind: $bad_kind"
+rm -f "$seen"
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (test_apply.sh)"
