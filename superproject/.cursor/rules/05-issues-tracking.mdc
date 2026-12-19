@@ -135,6 +135,9 @@ lead-ins**, not `###` headings, in this order:
 - **Solution options.** - all viable fixes, best first, each with its trade-offs; or the explicit
   `none yet - needs investigation` marker from rule 4.
 
+`Severity:` is the first field line; `Status:`, `State:` and `Products:` follow it in any order,
+and a field above `Severity:` is a finding (`tools/issue-register.sh --check` reports it).
+
 Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
 `**Refinements.**`) and a trailing `Recommended:` line are allowed after the narrative fields.
 
@@ -165,8 +168,9 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
   list. Smaller registers stay flat with one `##` per entry. Bands carry the primary severity
   sort; the ID-ascending tie-break still applies within a band. An entry sits in the band its
   `Severity:` names; one filed under another band is a finding.
-- **Summary table.** Keep a short summary table at the end, in the **same row order** as the
-  entries, with columns `ID | Title | Severity`. Code tokens in it are backticked as anywhere
+- **Summary table.** Keep a short summary table at the end, with columns `ID | Title | Severity`
+  and one row per entry carrying that entry's severity. Its row order and titles come from
+  `--write`, which renders them from the entries. Code tokens in it are backticked as anywhere
   else.
 - **Ids are never reused.** The register's footer records the highest id ever issued, with its
   prefix, in the exact line `tools/issue-register.sh` reads ("Ids at or below `R-42` have been
