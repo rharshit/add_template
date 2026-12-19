@@ -32,6 +32,7 @@ artifacts      .cursor/rules/26-multi-arch-and-multi-platform-builds.mdc
 artifacts      tools/multiarch-check.sh
 artifacts      tools/multiarch-check.test.sh
 artifacts      tools/multiarch.conf
+artifacts      .github/workflows/release.yml.example
 
 spec           .cursor/rules/25-behaviour-spec.mdc
 spec           docs/spec/

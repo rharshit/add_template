@@ -64,6 +64,7 @@ superproject/tools/install-git-hooks.sh|the root also sets push.recurseSubmodule
 superproject/.github/workflows/ci.yml.example|root CI checks out the products and runs the root gate
 superproject/.github/workflows/dependency-audit.yml.example|root audit checks out the products
 superproject/product-template/.github/workflows/ci.yml.example|a product may check out the root
+superproject/product-template/.github/workflows/release.yml.example|a product checks out the root for its target-matrix checker
 superproject/.gitignore|the root tracks submodule pointers only, so no dependency or build entries
 superproject/docs/docs.md|the root docs/ index lists workspace-wide, cross-product docs
 superproject/product-template/docs/docs.md|a product's docs/ index; workspace docs live at the root

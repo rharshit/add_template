@@ -1,0 +1,41 @@
+# Release pipeline - rename to `release.yml` and fill in the placeholders to activate.
+#
+# Shipped as `.example`, staged off: turning a release pipeline on is an owner decision, taken once
+# its secrets exist. It ships with the artifacts profile (rule 26,
+# .cursor/rules/26-multi-arch-and-multi-platform-builds.mdc).
+#
+# A release builds every target in the target matrix, multiarch.conf beside the checker, and
+# nowhere else. The first step runs multiarch-check.sh, which fails the job when a build file
+# names fewer targets than the matrix or builds for the runner's architecture alone, so a release
+# can never ship one platform by accident. A product of a superproject has no checker of its own:
+# it reads the workspace root's, checked out beside it at workspace-root/ as ci.yml.example shows.
+# Pin every action to a full commit sha (rule 14).
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and publish every target
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
+
+      - name: Every build names every target in the matrix
+        run: |
+          c=tools/multiarch-check.sh
+          [ -f "$c" ] || c=workspace-root/tools/multiarch-check.sh
+          bash "$c"
+
+      # One build per target in the matrix, through the same command a developer runs; a target
+      # that cannot be produced yet is a recorded gap in multiarch.conf, never a silent skip.
+      - name: Build and publish every target
+        run: <<FILL: RELEASE_BUILD_COMMAND>>
