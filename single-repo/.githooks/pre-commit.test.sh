@@ -86,6 +86,14 @@ printf 'secret-files: id_rsa\n' >"$R/tools/gate.conf"
 stage tls.key 'neutral\n'
 check refused "secret-files: an unstaged edit that drops *.key still refuses it"
 git -C "$R" checkout -q -- tools/gate.conf
+# An empty value is a choice too: no key or credential name is refused, while .env still is.
+printf 'secret-files:\n' >"$R/tools/gate.conf"
+git -C "$R" add tools/gate.conf
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: an empty secret-files"
+stage tls.key 'neutral\n'
+check ok "secret-files: an empty value refuses no key or credential name"
+stage .env 'A=1\n'
+check refused "secret-files: an empty value still refuses .env"
 git -C "$R" rm -q tools/gate.conf
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop secret-files"
 # The shipped .gitignore ignores the same names, so a secret file never shows as untracked work
