@@ -635,11 +635,15 @@ ref_gaps() {
       done
       case "$f" in
         *.md | *.mdc)
-          sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\([^)<> ]+\)' | sed -E 's/^\]\(//; s/\)$//' \
-            | while IFS= read -r ref; do
-              case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
-              printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
-            done
+          # Inline links in each form (a title, angle brackets) and reference definitions.
+          {
+            sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\((<[^>]*>|[^)<> ]+)([ 	]+"[^"]*")?\)' \
+              | sed -E 's/^\]\(//; s/\)$//; s/[ 	]+"[^"]*"$//; s/^<(.*)>$/\1/'
+            sed -nE 's/^ {0,3}\[[^]]+\]:[ 	]+<?([^ >]+)>?.*/\1/p' "$root/$f"
+          } | while IFS= read -r ref; do
+            case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
+            printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
+          done
           ;;
       esac
     } | sort -u | while IFS="$tab" read -r ref t; do
