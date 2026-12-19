@@ -157,6 +157,31 @@ for nl in 20 21; do
   fi
 done
 
+# The registry summary has the same cap: 20 entries print all 20 and no "... and" line; 21 print
+# 20 and "... and 1 more".
+for nr in 20 21; do
+  root="$(make_project "reg-$nr")"
+  mkdir -p "$root/.cursor/ledger/reg-live"
+  printf -- '- [P1.T1] status: started - one\n' >"$root/.cursor/ledger/reg-live/current.md"
+  {
+    printf '# Active prompt ledgers\n\n## Prompts\n\n'
+    i=1
+    while [ $i -le "$nr" ]; do
+      printf -- '- [entry-%s] status: active - one entry\n' "$i"
+      i=$((i + 1))
+    done
+  } >"$root/.cursor/ledger/prompts.md"
+  out="$(run_guard "$root")"
+  n="$(printf '%s\n' "$out" | grep -c '^      - \[entry-')"
+  [ "$n" -eq 20 ] && pass "reg-$nr: $nr registry entries print 20 summary lines" \
+    || fail "reg-$nr: $nr registry entries print 20 summary lines (got $n)"
+  if [ "$nr" -eq 20 ]; then
+    assert_lacks "reg-20: no '... and' line in the summary" "$out" "more - read .cursor/ledger/prompts.md"
+  else
+    assert_contains "reg-21: the summary says one more" "$out" "... and 1 more - read .cursor/ledger/prompts.md"
+  fi
+done
+
 # A session that already owns a ledger gets one line, not the whole protocol.
 root="$(make_project owner)"
 mkdir -p "$root/.cursor/ledger/own-ab12"
