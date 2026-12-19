@@ -11,12 +11,28 @@ desktop.ini
 *~
 *.sublime-workspace
 
-# Local environment (never commit; .env.example IS tracked)
+# Local environment (never commit; .env.example IS tracked). Every `.env.<name>` is local - a
+# stage's, a test's, a mode's `.local` - so the rule is the family with the one tracked name taken
+# back out.
 .env
-.env.local
-.env.*.local
-.env.production
-.env.development
+.env.*
+!.env.example
+
+# Key and credential files: a private key, a keystore, an SSH identity (each named, never id_*, so
+# a file such as id_mapping.md stays visible), a cloud credentials file, the package-registry and
+# netrc tokens. The pre-commit hook refuses the same names, whatever they hold (tools/gate.conf
+# secret-files); a project that tracks one on purpose takes it back out here with a ! line.
+*.pem
+*.key
+*.p12
+*.jks
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+credentials.json
+.npmrc
+.netrc
 
 # Cursor local state (keep .cursor/rules tracked)
 .cursor/projects/
