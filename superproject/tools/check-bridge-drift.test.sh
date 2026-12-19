@@ -4,7 +4,8 @@
 #
 # Builds a scratch superproject root with three rules and two products, then breaks the product
 # bridges one way at a time. Then makes the check profile-aware: an always-on rule of an
-# opt-in profile is required only of a product that declares that profile.
+# opt-in profile is required only of a product that declares that profile. Rules 23, 30 and 32,
+# core but read on relevance, are required of every product.
 #
 # Run:  bash tools/check-bridge-drift.test.sh   (exits 0 on pass, 1 on fail)
 
@@ -200,6 +201,41 @@ run
   || fail "profiles: no .template-version, the declaration alone counts (rc=$RC out=$OUT)"
 both prod-two 00-a.mdc 01-b.mdc 02-c.mdc
 rm -f "$R/.cursor/rules/09-ms.mdc"
+
+# --- core rules read on relevance: 23, 30 and 32 bind every product ---
+# They are in no profile and not always on, yet every product's bridge lists them, so a product
+# that drops one from either file is a finding, whatever profiles it declares.
+for r in 23-time 30-words 32-privacy; do
+  printf -- '---\ndescription: %s\nalwaysApply: false\n---\n# %s\n' "$r" "$r" >"$R/.cursor/rules/$r.mdc"
+done
+CORE3=(23-time.mdc 30-words.mdc 32-privacy.mdc)
+both prod-one 00-a.mdc 02-c.mdc "${CORE3[@]}"
+both prod-two 00-a.mdc 01-b.mdc 02-c.mdc "${CORE3[@]}"
+both product-template 00-a.mdc 02-c.mdc "${CORE3[@]}"
+run
+[ "$RC" -eq 0 ] && pass "core on relevance: products listing 23, 30 and 32 are verified" \
+  || fail "core on relevance: products listing 23, 30 and 32 are verified (rc=$RC out=$OUT)"
+for drop in 23-time.mdc 30-words.mdc 32-privacy.mdc; do
+  keep=()
+  for r in "${CORE3[@]}"; do [ "$r" = "$drop" ] || keep+=("$r"); done
+  bridge prod-one AGENTS.md 00-a.mdc 02-c.mdc "${keep[@]}"
+  bridge prod-one CLAUDE.md 00-a.mdc 02-c.mdc "${keep[@]}"
+  run
+  { [ "$RC" -eq 1 ] && contains "$OUT" "prod-one: CLAUDE.md is missing $drop" \
+    && contains "$OUT" "prod-one: AGENTS.md is missing $drop"; } \
+    && pass "core on relevance: a product that drops $drop is a finding" \
+    || fail "core on relevance: a product that drops $drop is a finding (rc=$RC out=$OUT)"
+done
+both prod-one 00-a.mdc 02-c.mdc "${CORE3[@]}"
+bridge prod-one AGENTS.md 00-a.mdc 02-c.mdc 23-time.mdc 30-words.mdc
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "prod-one: AGENTS.md is missing 32-privacy.mdc"; } \
+  && pass "core on relevance: a rule dropped from one file only is a finding" \
+  || fail "core on relevance: a rule dropped from one file only is a finding (rc=$RC out=$OUT)"
+rm -f "$R/.cursor/rules/23-time.mdc" "$R/.cursor/rules/30-words.mdc" "$R/.cursor/rules/32-privacy.mdc"
+both prod-one 00-a.mdc 02-c.mdc
+both prod-two 00-a.mdc 01-b.mdc 02-c.mdc
+both product-template 00-a.mdc 02-c.mdc
 
 # The tool's profile-to-rule map is the template's profiles.manifest, where that is at hand.
 MANIFEST="$HERE/../../profiles.manifest"
