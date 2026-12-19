@@ -24,13 +24,15 @@
 # character that is not a letter, so `fixed,` and `open;` read as fixed and open.
 #
 # --check findings (one per line, then the verdict): duplicate id; missing Severity or State;
-#   State not open|fixed; Severity not critical|high|medium|low; fields not in the order Severity,
-#   Status, then State and Products in either order (Status and Products optional; the first
+#   State not open|fixed; Severity not critical|high|medium|low; Severity not the first field
+#   (Status, State and Products follow it in any order; Status and Products optional; the first
 #   line of each counts);
 #   entries out of order (severity, then numeric id); an entry under a band heading (## Critical,
 #   ## High, ## Medium, ## Low) its Severity does not name; summary table not matching the entries
-#   (ids, order, title, severity; the row of only "-" cells means no entries, and an em-dash
-#   row is named); "Used ids" footer missing, below the highest id, or carrying another prefix.
+#   (exactly one row per entry, carrying its severity; the row of only "-" cells means no
+#   entries, and an em-dash row is named); "Used ids" footer missing, below the highest id, or
+#   carrying another prefix. The summary's row order and titles are not checked: --write renders
+#   them from the entries, and registers in use keep other orders and shortened titles.
 #   The footer value is `<PREFIX>-<n>` (`R-42`, the shipped form) or a bare `42`. A banded
 #   register (any ## Critical, ## High, ## Medium or ## Low heading) needs a "Contents:" list,
 #   one line per severity with entries, e.g. "- **[High](#high)** - `R-01`, `R-03`"; a missing or
@@ -118,8 +120,9 @@ parse() {
       if (id != "") printf "E\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", id, title, sev, st, ord, band, lv
       id = ""
     }
-    # field: the first line of each field, ranked Severity 1, Status 2, State 3, Products 3: State
-    # and Products may come in either order (the live registers write Products first).
+    # field: the first line of each field, ranked Severity 1, then Status, State and Products 2:
+    # Severity leads and the other three come in any order (registers in use write Status after
+    # State, and Products first).
     function field(k, name) {
       if (name in seenf) return
       seenf[name] = 1
@@ -171,8 +174,8 @@ parse() {
     }
     id != "" && /^\*\*Severity:\*\*/ { field(1, "Severity") }
     id != "" && /^\*\*Status:\*\*/ { field(2, "Status") }
-    id != "" && /^\*\*State:\*\*/ { field(3, "State") }
-    id != "" && /^\*\*Products:\*\*/ { field(3, "Products") }
+    id != "" && /^\*\*State:\*\*/ { field(2, "State") }
+    id != "" && /^\*\*Products:\*\*/ { field(2, "Products") }
     id != "" && /^\*\*Severity:\*\*/ && !hs {
       v = $0; sub(/^\*\*Severity:\*\*/, "", v); sev = first(v); hs = 1; next
     }
@@ -229,7 +232,7 @@ check() {
       if (num($2) > max) max = num($2)
       if ($4 == "") find($2 ": missing Severity")
       else if (rank($4) < 0) find($2 ": severity \"" $4 "\" is not critical|high|medium|low")
-      if ($6 != "") find($2 ": " $6 " (the order is Severity, Status, then State and Products)")
+      if ($6 != "") find($2 ": " $6 " (Severity comes first; Status, State and Products follow in any order)")
       if ($7 != "" && rank($4) >= 0 && $4 != $7)
         find($2 ": severity " $4 " but filed under ## " toupper(substr($7, 1, 1)) substr($7, 2))
       if ($5 == "") find($2 ": missing State")
@@ -290,21 +293,20 @@ check() {
         }
         if (em) find("summary placeholder row uses an em-dash; write - in each cell")
         if (dash || em) { ph++; continue }
-        m++; rid[m] = c[1]; rti[m] = c[2]; rsv[m] = c[3]
+        m++; rid[m] = c[1]; rsv[m] = c[3]
       }
       if (n == 0 && m > 0) find("summary has " m " row(s) but there are no entries")
       if (n > 0 && ph > 0) find("summary has the placeholder row but there are " n " entries")
-      for (i = 1; i <= m; i++) rows[rid[i]]++
-      miss = 0
-      for (i = 1; i <= n; i++) if (!(id[i] in rows)) { find("summary is missing a row for " id[i]); miss++ }
-      for (i = 1; i <= m; i++) if (!(rid[i] in seen)) { find("summary row " rid[i] " has no entry"); miss++ }
-      if (!miss && n == m) {
-        for (i = 1; i <= n; i++) {
-          if (rid[i] != id[i]) { find("summary row " i " is " rid[i] ", expected " id[i] " (order)"); continue }
-          if (rti[i] != ti[i]) find("summary title for " id[i] " differs: \"" rti[i] "\" vs \"" ti[i] "\"")
-          if (rsv[i] != sv[i]) find("summary severity for " id[i] " differs: \"" rsv[i] "\" vs \"" sv[i] "\"")
-        }
-      } else if (!miss && n != m) find("summary has " m " row(s), entries are " n)
+      # One row per entry, matched by id, with the severity of that entry. Row order and titles
+      # are rendered by --write, so they are not compared.
+      for (i = 1; i <= m; i++) { rows[rid[i]]++; rsvof[rid[i]] = rsv[i] }
+      for (i = 1; i <= n; i++) {
+        if (!(id[i] in rows)) find("summary is missing a row for " id[i])
+        else if (rows[id[i]] > 1) find("summary has " rows[id[i]] " rows for " id[i])
+        else if (rsvof[id[i]] != sv[i])
+          find("summary severity for " id[i] " differs: \"" rsvof[id[i]] "\" vs \"" sv[i] "\"")
+      }
+      for (i = 1; i <= m; i++) if (!(rid[i] in seen)) find("summary row " rid[i] " has no entry")
       # footer
       if (!hasfoot) find("Used ids footer line (Ids at or below `N` have been used) is missing")
       else {
