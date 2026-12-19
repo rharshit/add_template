@@ -261,7 +261,7 @@ git -C "$R" rm -q tools/check-gate.sh
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the check-gate stub"
 
 # A refusal never suggests bypassing the hooks; the exec-bit hint names the command that
-# fixes the staged mode; and the no-perl warning says what the secret scan loses.
+# fixes the staged mode.
 mkdir -p "$R/tools"
 printf '#!/usr/bin/env bash\necho x\n' >"$R/tools/run.sh"
 chmod 644 "$R/tools/run.sh"
@@ -280,18 +280,52 @@ case "$OUT" in
   *) pass "a refusal never suggests bypassing the hooks" ;;
 esac
 if grep -q 'no-verify' "$HERE/pre-commit"; then fail "the hook never mentions bypassing itself"; else pass "the hook never mentions bypassing itself"; fi
-if grep 'perl not found' "$HERE/pre-commit" | grep -q 'secret'; then pass "the no-perl warning names the secret scan"; else fail "the no-perl warning names the secret scan"; fi
-# Without perl the secret check still runs its two grep patterns, so the warning says it is
-# narrowed to them, never that it is skipped.
-PERL_WARN="$(grep 'perl not found' "$HERE/pre-commit")"
-case "$PERL_WARN" in
-  *"secret check is narrowed"*"private key"*"AWS access key"*) pass "the no-perl warning says the secret check is narrowed, and to what" ;;
-  *) fail "the no-perl warning says the secret check is narrowed, and to what ($PERL_WARN)" ;;
-esac
-case "$PERL_WARN" in
-  *skip*secret*) fail "the no-perl warning never says the secret check is skipped ($PERL_WARN)" ;;
-  *) pass "the no-perl warning never says the secret check is skipped" ;;
-esac
+# Without perl, run for real on a PATH that has no perl: the secret check still runs its two grep
+# patterns, so a private key block and an AWS access key id are still refused, and the warning
+# says the check is narrowed to them, never that it is skipped.
+NOPERL="$W/noperl-bin"
+mkdir -p "$NOPERL"
+OLDIFS="$IFS"
+IFS=:
+for d in $PATH; do
+  [ -d "$d" ] || continue
+  for x in "$d"/*; do
+    n="${x##*/}"
+    case "$n" in perl*) continue ;; esac
+    [ -x "$x" ] && [ ! -e "$NOPERL/$n" ] && ln -s "$x" "$NOPERL/$n"
+  done
+done
+IFS="$OLDIFS"
+# noperl_run: run the hook on what is staged with perl off PATH; sets RC and OUT, then cleans up.
+noperl_run() {
+  OUT="$(cd "$R" && PATH="$NOPERL" "$NOPERL/bash" .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  git -C "$R" reset -q
+  git -C "$R" clean -qfd -e .githooks >/dev/null 2>&1
+}
+if [ -x "$NOPERL/git" ] && [ ! -e "$NOPERL/perl" ]; then
+  stage clean.txt 'fine\n'
+  noperl_run
+  l="no perl: a clean file is accepted"
+  [ "$RC" -eq 0 ] && pass "$l" || fail "$l (rc=$RC out=$OUT)"
+  l="no perl: the warning says the secret check is narrowed, and to what"
+  case "$OUT" in
+    *"perl not found"*"secret check is narrowed"*"private key"*"AWS access key"*) pass "$l" ;;
+    *) fail "$l ($OUT)" ;;
+  esac
+  l="no perl: the warning never says the secret check is skipped"
+  case "$OUT" in *skip*secret*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  stage pk.txt "-----BEGIN RSA ""PRIVATE KEY-----\nabc\n"
+  noperl_run
+  l="no perl: a staged private key block is still refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"possible secret"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  stage ak.txt "key = $KEY\n"
+  noperl_run
+  l="no perl: a staged AWS access key id is still refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"possible secret"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+else
+  fail "no perl: a PATH without perl could be built ($NOPERL)"
+fi
 
 # The checker contract for every shipped checker: 0 passes, 1 refuses, 2 (could not check)
 # warns and lets the commit through, any other code refuses. Each runs with stdin closed, so one
