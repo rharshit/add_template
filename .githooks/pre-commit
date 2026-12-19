@@ -81,6 +81,8 @@ touches() {
       add tools/tests/test_ledger_locks.sh
       ;;
     tools/check-variant-sync.sh) add tools/tests/test_variant_sync.sh ;;
+    # The template README's run-them-all loop and each copy's tools index are what it reads.
+    README.md | */tools/README.md) add tools/tests/test_tools_index.sh ;;
     */.github/workflows/*) add tools/tests/test_workflow_examples.sh ;;
   esac
 }
