@@ -114,9 +114,10 @@ moves the message to `read/` with `mailbox.sh handled`; `mailbox.sh hold` stops 
 ## Liveness
 
 Each worker's state is **readable from outside without asking it**: its last commit, its ledger's
-last update, its last report. `tools/work-status.sh` prints it, read-only, with every lock and its
-heartbeat. The coordinator checks on a fixed cadence (the rollcall) and acts on
-what it reads:
+last update, its last report. `tools/work-status.sh` prints most of it, read-only: each prompt and
+its owner, every lock and its heartbeat, each branch's last commit and the newest report; a
+ledger's last update is read from its file. The coordinator checks on a fixed cadence (the
+rollcall) and acts on what it reads:
 
 | State | Action |
 |-------|--------|
