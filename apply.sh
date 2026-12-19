@@ -10,9 +10,10 @@
 # files (the core, plus any opt-in profiles named with --with) into that project, makes sure the
 # project ignores this template folder, writes .template-version, installs the git hooks,
 # best-effort installs the external plugin(s), then STAGES exactly the applied files by path and
-# prints the commit command - it never commits for you. In the copied CLAUDE.md, AGENTS.md and
-# rule 00 it drops the index table rows that link a file of a profile not chosen, so no index row
-# links nothing.
+# prints the commit command - it never commits for you. In every copied Markdown file (.md, .mdc)
+# a link to a file of a profile not chosen is written as its link text, and in CLAUDE.md,
+# AGENTS.md and rule 00 an index table row that links such a file is dropped, so nothing links
+# nowhere.
 #
 # Portable bash (macOS bash 3.2 and typical Linux). No dependencies beyond git and coreutils.
 #
@@ -200,30 +201,101 @@ FILES="$(while IFS= read -r rel; do
 done <<<"$ALL_FILES")"
 LEFT_OUT="$(comm -23 <(printf '%s\n' "$ALL_FILES") <(printf '%s\n' "$FILES") | sed '/^$/d')"
 
-# The agent index files and rule 00's index list every rule in a table. A row that links a file
-# of a profile not chosen would be a dead link, so it is dropped (not marked: a marked row still
-# links nothing). Only whole table rows go; prose that names such a rule stays as written.
+# A Markdown link to a file of a profile not chosen would be a dead link. In every shipped .md
+# and .mdc file such a link is written as its link text, so the words stay and nothing links
+# nowhere; a code span or a fenced block is copied as it stands. The agent index files and rule
+# 00's index list every rule in a table: there a row that links a left-out file is dropped whole
+# (a row of plain text would list nothing).
 filtered() { # <rel>: true when apply.sh rewrites <rel> rather than copying it byte for byte
   [ -n "$LEFT_OUT" ] || return 1
+  case "$1" in
+    *.md | *.mdc) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+index_file() { # <rel>: true for a file whose index table rows are dropped
   case "$1" in
     CLAUDE.md | AGENTS.md | .cursor/rules/00-master-guidelines.mdc) return 0 ;;
     *) return 1 ;;
   esac
 }
 render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
-  local d
-  d="$(dirname "$2")/"
-  [ "$d" = ./ ] && d=""
+  local d rows=0
+  d="$(dirname "$2")"
+  [ "$d" = . ] && d=""
+  index_file "$2" && rows=1
   if filtered "$2"; then
-    # A link is relative to the file, so a left-out path is matched with the file's folder cut.
-    LEFT_OUT="$(sed -n "s|^$d||p" <<<"$LEFT_OUT")" awk '
-      BEGIN { n = split(ENVIRON["LEFT_OUT"], gone, "\n") }
-      /^\|/ {
-        for (i = 1; i <= n; i++) {
-          if (index($0, "](" gone[i] ")") || index($0, "](" gone[i] "#")) next
+    # A link is relative to the file, so each target is resolved from the file's own folder.
+    LEFT_OUT="$LEFT_OUT" LINK_DIR="$d" DROP_ROWS="$rows" awk '
+      BEGIN {
+        n = split(ENVIRON["LEFT_OUT"], g, "\n")
+        for (i = 1; i <= n; i++) if (g[i] != "") gone[g[i]] = 1
+        dir = ENVIRON["LINK_DIR"]
+        rows = (ENVIRON["DROP_ROWS"] == "1")
+      }
+      # resolve <target>: the variant-relative file a link from this file names, the #anchor
+      # dropped; empty for a URL, an absolute path, or one that climbs out of the variant.
+      function resolve(t, p, m, parts, i, k, out) {
+        if (t ~ /^[A-Za-z][A-Za-z0-9+.-]*:/ || t ~ /^\//) return ""
+        sub(/#.*/, "", t)
+        if (t == "") return ""
+        p = (dir == "") ? t : dir "/" t
+        m = split(p, parts, "/")
+        k = 0
+        for (i = 1; i <= m; i++) {
+          if (parts[i] == "" || parts[i] == ".") continue
+          if (parts[i] == "..") { if (k == 0) return ""; k--; continue }
+          out[++k] = parts[i]
+        }
+        p = ""
+        for (i = 1; i <= k; i++) p = p (i > 1 ? "/" : "") out[i]
+        return p
+      }
+      # target <link>: the (target) part of a whole [text](target) match.
+      function target(l) { sub(/^\[[^]]*\]\(/, "", l); sub(/\)$/, "", l); return l }
+      # unlink <line>: each [text](target) outside a code span whose target is a left-out file
+      # becomes its text; a code span is copied as it stands.
+      function unlink(s, out, c, run, rest, j, whole, txt) {
+        if (index(s, "](") == 0) return s
+        out = ""
+        while (s != "") {
+          c = substr(s, 1, 1)
+          if (c == "`") {
+            match(s, /^`+/)
+            run = substr(s, 1, RLENGTH)
+            rest = substr(s, RLENGTH + 1)
+            j = index(rest, run)
+            if (j == 0) { out = out s; break }
+            out = out run substr(rest, 1, j - 1 + length(run))
+            s = substr(rest, j + length(run))
+            continue
+          }
+          if (c == "[" && match(s, /^\[[^]]*\]\([^)<> ]+\)/)) {
+            whole = substr(s, 1, RLENGTH)
+            s = substr(s, RLENGTH + 1)
+            if ((resolve(target(whole)) in gone)) {
+              txt = whole
+              sub(/\]\([^)<> ]+\)$/, "", txt)
+              out = out substr(txt, 2)
+            } else out = out whole
+            continue
+          }
+          out = out c
+          s = substr(s, 2)
+        }
+        return out
+      }
+      /^[ \t]*```/ { fence = !fence; print; next }
+      fence { print; next }
+      # An index row that links a left-out file goes whole: a row of plain text would list nothing.
+      rows && /^\|/ {
+        s = $0
+        while (match(s, /\[[^]]*\]\([^)<> ]+\)/)) {
+          if ((resolve(target(substr(s, RSTART, RLENGTH))) in gone)) next
+          s = substr(s, RSTART + RLENGTH)
         }
       }
-      { print }
+      { print unlink($0) }
     ' "$1"
   else
     cat "$1"
@@ -385,7 +457,8 @@ if [ "$DRY" -eq 1 ]; then
   printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
   printf 'install the git hooks, and stage the files above by path. Nothing was changed.\n'
   if filtered CLAUDE.md; then
-    printf 'CLAUDE.md, AGENTS.md and rule 00 would lose the index rows that link a file left out.\n'
+    printf 'A link to a file left out would be written as its text; CLAUDE.md, AGENTS.md and\n'
+    printf 'rule 00 would lose the index rows that link one.\n'
   fi
   if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
     printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$TARGET"
