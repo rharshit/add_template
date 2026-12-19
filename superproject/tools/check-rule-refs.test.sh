@@ -155,6 +155,21 @@ run
 [ "$RC" -eq 0 ] && pass "\"defer here\" reciprocated by a rule NN mention: ok" \
   || fail "\"defer here\" reciprocated by a rule NN mention: ok (rc=$RC $OUT)"
 
+# Two more one-way claims must be reciprocated the same way: a rule that calls itself "the short
+# form of rule NN", or says it "sits beside rule NN", needs rule NN to point back.
+for claim in "This rule is the short form of rule 04." "It sits beside rule 04 for time."; do
+  fresh
+  printf '\n%s\n' "$claim" >>"$D/19-data.mdc"
+  run
+  { [ "$RC" -eq 1 ] && contains "$OUT" "19-data.mdc:5" && contains "$OUT" "rule 04"; } \
+    && pass "one-way claim with no link back: finding ($claim)" \
+    || fail "one-way claim with no link back: finding ($claim) (rc=$RC $OUT)"
+  printf '\nData rules: rule 19.\n' >>"$D/04-tdd.mdc"
+  run
+  [ "$RC" -eq 0 ] && pass "the claim reciprocated by rule 04: ok ($claim)" \
+    || fail "the claim reciprocated by rule 04: ok ($claim) (rc=$RC $OUT)"
+done
+
 # Not references: a fenced code block, a single-digit item number, a web link, a placeholder.
 fresh
 {
