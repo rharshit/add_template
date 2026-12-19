@@ -17,8 +17,11 @@
 #   (c) "rule NN (topic)", "rule NN, \"topic\"", or a link to a rule file followed by "(topic)",
 #       where a word of the topic (four letters or more) appears nowhere in rule NN (case and
 #       line breaks ignored; a plural also matches its singular)
-#   (d) a paragraph saying a rule "defers here" or rules "defer here", naming rule NN, where rule
-#       NN never points back ("rule MM" or a link to MM-*.mdc, MM being this rule's number)
+#   (d) a one-way claim about another rule where that rule never points back ("rule MM" or a
+#       link to MM-*.mdc, MM being this rule's number): a paragraph saying a rule "defers here"
+#       or rules "defer here", for every rule it names; or "the short form of" or "sits beside",
+#       for the rule named right after the phrase ("rule NN" or a link to NN-*.mdc, across a line
+#       break)
 #
 # Profiles: a rule of an opt-in profile ships only with that profile, so in a project whose
 # <root>/.template-version has a "profiles:" line (apply.sh writes it), (a) or (b) for a missing
@@ -176,7 +179,8 @@ anchors() {
 #   R <line> <NN>              a "rule NN" mention
 #   T <line> <NN> <topic>      a topic claimed for rule NN
 #   L <line> <target>          a relative link
-#   D <line> <NN>              a rule named in a "defer here" paragraph
+#   D <line> <NN>              a rule a one-way claim names (defer here, short form of, sits
+#                              beside)
 # shellcheck disable=SC2016  # awk program
 SCAN='
 function emit_rule_refs(s, low, start, m, p, nn, rest, topic) {
@@ -231,12 +235,22 @@ function spans_out(s, out) {
   }
   return out s
 }
-function close_para(i, k, list) {
+# A "short form of" or "sits beside" claim ties this rule to the one rule named right after it.
+function close_para(i, k, list, low, m, nn) {
   if (inpara && defer_here && self != "") {
     k = split(refs, list, " ")
     for (i = 1; i <= k; i++) if (list[i] != self) printf "D\t%d\t%s\n", para_start, list[i]
   }
-  inpara = 0; refs = ""; defer_here = 0
+  if (inpara && claim_line && self != "") {
+    low = tolower(ptext)
+    while (match(low, /(short form of|sits? beside)[ \t]+(the )?(rule |\[`?)?[0-9][0-9]/)) {
+      m = substr(low, RSTART, RLENGTH)
+      nn = substr(m, length(m) - 1, 2)
+      if (nn != self) printf "D\t%d\t%s\n", claim_line, nn
+      low = substr(low, RSTART + RLENGTH)
+    }
+  }
+  inpara = 0; refs = ""; defer_here = 0; claim_line = 0; ptext = ""
 }
 /^[ \t]*```/ { close_para(); code = !code; next }
 code { next }
@@ -244,6 +258,8 @@ code { next }
 {
   if (!inpara) { inpara = 1; para_start = FNR; refs = "" }
   if (tolower($0) ~ /defers? here/) defer_here = 1
+  if (claim_line == 0 && tolower($0) ~ /short form of|sits? beside/) claim_line = FNR
+  ptext = ptext " " $0
   emit_rule_refs($0)
   emit_links(spans_out($0))
 }
@@ -312,7 +328,8 @@ while IFS= read -r file; do
         rf="$(rule_file "$a")"
         [ -n "$rf" ] || continue
         grep -qiE "(rule $self([^0-9]|\$))|(^|[^0-9])$self-[a-z]" "$rf" \
-          || finding "$rel:$line: says rule $a defers here, but rule $a never points to rule $self"
+          || finding "$rel:$line: claims a tie to rule $a (defers here, short form of, sits beside), \
+but rule $a never points to rule $self"
         ;;
     esac
   done <<EOT
