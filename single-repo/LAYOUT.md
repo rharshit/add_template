@@ -34,6 +34,23 @@ Every spacing value comes from this scale. A value not on the scale is a bug.
 | `<space-lg>` | `<value>` | `<<FILL: between sections>>` |
 | `<space-xl>` | `<value>` | `<<FILL: page or window padding>>` |
 
+## Spacing floors
+
+The floors [`29-ui-spacing.mdc`](.cursor/rules/29-ui-spacing.mdc) requires: defaults a component may raise but never
+lower. Each is a token from the scale above; by default the floors are the scale's first two
+steps.
+
+| Floor | Token | Value |
+|-------|-------|-------|
+| Container padding, every side | `<<FILL: scale token>>` | `<value>` |
+| Sibling gap, between adjacent elements | `<<FILL: scale token>>` | `<value>` |
+| Group gap, between groups of siblings | `<<FILL: scale token>>` | `<value>` |
+| Popover and menu maximum width | `<<FILL: scale token or computed value>>` | `<value>` |
+| Popover and menu maximum height | `<<FILL: scale token or computed value>>` | `<value>` |
+
+A value that rule leaves open is chosen from the scale by whoever specifies the fix and recorded
+here.
+
 ## Per-state container sizes
 
 | State | Composition | Computed minimum | Default | Maximum |
