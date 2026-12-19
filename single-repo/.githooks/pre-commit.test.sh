@@ -507,6 +507,7 @@ if [ -f "$HERE/../tools/check-current-state.sh" ]; then
   hook_run
   l="a current-state block naming a missing workflow is refused"
   case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  mkdir -p "$R/.cursor/rules"
   stage .cursor/rules/16-delivery-and-ci.mdc "# 16\n\n## Current state (2026-01-01)\n\n<<""FILL: the workflows>>\n"
   hook_run
   l="a current-state block still holding a fill marker warns and lets the commit through"
