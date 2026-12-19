@@ -20,8 +20,10 @@
 #   (d) a one-way claim about another rule where that rule never points back ("rule MM" or a
 #       link to MM-*.mdc, MM being this rule's number): a paragraph saying a rule "defers here"
 #       or rules "defer here", for every rule it names; or "the short form of" or "sits beside",
-#       for the rule named right after the phrase ("rule NN" or a link to NN-*.mdc, across a line
-#       break)
+#       for the one rule named right after the phrase, a line break allowed: plain "rule NN", or a
+#       link whose text is the rule file ([`NN-name.mdc`](...)). Not matched, by decision: link
+#       text "[rule NN](...)" and a list such as "rules NN and MM" - write the claim as plain
+#       "rule NN", as the template's rules do
 #
 # Profiles: a rule of an opt-in profile ships only with that profile, so in a project whose
 # <root>/.template-version has a "profiles:" line (apply.sh writes it), (a) or (b) for a missing

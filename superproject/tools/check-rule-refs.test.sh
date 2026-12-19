@@ -170,6 +170,34 @@ for claim in "This rule is the short form of rule 04." "It sits beside rule 04 f
     || fail "the claim reciprocated by rule 04: ok ($claim) (rc=$RC $OUT)"
 done
 
+# A short-form or sits-beside claim ties this rule to the one rule named right after the phrase,
+# not to every rule its paragraph names: a claim on rule 23 (which points back) beside a mention of
+# rule 04 (which does not) is clean, and a claim on rule 04 beside rule 23 finds 04 alone.
+fresh
+printf '\nThis is the short form of rule 23; see rule 04 for tests.\n' >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a claim is scoped to the rule after the phrase, not its paragraph" \
+  || fail "a claim is scoped to the rule after the phrase, not its paragraph (rc=$RC $OUT)"
+fresh
+printf '\nThis is the short form of rule 04; rule 23 covers time.\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "rule 04" && ! contains "$OUT" "tie to rule 23"; } \
+  && pass "a claim on rule 04 beside rule 23 finds 04 alone" \
+  || fail "a claim on rule 04 beside rule 23 finds 04 alone (rc=$RC $OUT)"
+# A rule naming itself is not a claim about another rule.
+fresh
+printf '\nIt sits beside rule 19 and nothing else.\n' >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a rule saying it sits beside itself is clean" \
+  || fail "a rule saying it sits beside itself is clean (rc=$RC $OUT)"
+# The rule may follow the phrase on the next line.
+fresh
+printf '\nThis is the short form of\nrule 04, read first.\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "19-data.mdc:5" && contains "$OUT" "rule 04"; } \
+  && pass "a claim split across a line break is found" \
+  || fail "a claim split across a line break is found (rc=$RC $OUT)"
+
 # Not references: a fenced code block, a single-digit item number, a web link, a placeholder.
 fresh
 {

@@ -136,6 +136,27 @@ n="$(printf '%s\n' "$out" | grep -c "^      - many-[0-9]* (")"
 assert_contains "many: says how many more there are" "$out" "... and 5 more"
 assert_contains "many: still counts every live ledger" "$out" "(25 live under .cursor/ledger/)"
 
+# The cap's boundary: exactly 20 live ledgers print all 20 and no "... and" line; 21 print 20 and
+# "... and 1 more".
+for nl in 20 21; do
+  root="$(make_project "edge-$nl")"
+  i=1
+  while [ $i -le "$nl" ]; do
+    mkdir -p "$root/.cursor/ledger/edge-$i"
+    printf -- '- [P1.T1] status: started - one\n' >"$root/.cursor/ledger/edge-$i/current.md"
+    i=$((i + 1))
+  done
+  out="$(run_guard "$root")"
+  n="$(printf '%s\n' "$out" | grep -c "^      - edge-[0-9]* (")"
+  [ "$n" -eq 20 ] && pass "edge-$nl: $nl live ledgers print 20 hint lines" \
+    || fail "edge-$nl: $nl live ledgers print 20 hint lines (got $n)"
+  if [ "$nl" -eq 20 ]; then
+    assert_lacks "edge-20: no '... and' line" "$out" "... and"
+  else
+    assert_contains "edge-21: says one more" "$out" "... and 1 more - list"
+  fi
+done
+
 # A session that already owns a ledger gets one line, not the whole protocol.
 root="$(make_project owner)"
 mkdir -p "$root/.cursor/ledger/own-ab12"
