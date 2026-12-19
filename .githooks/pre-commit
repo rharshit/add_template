@@ -12,7 +12,9 @@
 #        - a staged file runs the test beside it: <name>.test.sh, or <stem>.test.sh for <stem>.sh
 #          and for <stem>.conf (the configuration a tool reads), and for an agent hook under
 #          .claude/hooks/ whatever its language (command-guard.py runs command-guard.test.sh);
-#        - the template tests in tools/tests/ run for the paths they read, per TOUCHES below.
+#        - the template tests in tools/tests/ run for the paths they read, per TOUCHES below;
+#        - a staged variant hook or tool script runs that variant's tools/guard-faults.test.sh
+#          (a product path, the superproject's);
 #      A test that no longer exists in the index is skipped; a deleted file still runs the test
 #      beside it, because a deletion can break it.
 #   3. The red step of strict TDD: the failing test is committed first, alone. When every staged
@@ -46,6 +48,16 @@ touches() {
   # stem rule in the loop below maps only .sh and .conf, so a Python hook is mapped here.
   case "$1" in
     */.claude/hooks/*.*) add "${1%.*}.test.sh" ;;
+  esac
+  # A variant's guard-fault test plants each guarded fault through that variant's hooks and tools,
+  # so a staged hook, gate or tool script can break it. A product ships none: its hooks and tools
+  # are the workspace root's, so a product path runs the superproject's.
+  case "$1" in
+    single-repo/.githooks/* | single-repo/tools/*.sh) add single-repo/tools/guard-faults.test.sh ;;
+    superproject/.githooks/* | superproject/tools/*.sh | superproject/product-template/.githooks/* | \
+      superproject/product-template/tools/*.sh)
+      add superproject/tools/guard-faults.test.sh
+      ;;
   esac
   # Any shipped file could carry an audit id, so every shipped path runs the scan.
   case "$1" in
