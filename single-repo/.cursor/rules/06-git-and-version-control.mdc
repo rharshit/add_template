@@ -193,7 +193,9 @@ evolves. At minimum, ignore:
 # The agent ledger directory (see 02-ledger-tracking.mdc)
 ```
 
-`.env.example` is **always tracked**; `.env` is **never** tracked. Rule files under
+`.env.example` is **always tracked**; `.env` and every other `.env.<name>` are **never** tracked;
+the pre-commit hook refuses them, and by base name the key and credential files of
+`secret-files:` in `tools/gate.conf` (its comment gives the default). Rule files under
 `.cursor/rules/` are **always tracked**; the ledger under `.cursor/ledger/` is **never** tracked.
 
 ## Checklist before each commit
