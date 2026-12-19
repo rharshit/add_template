@@ -36,8 +36,8 @@ to every prompt.
 
 The hook only injects the directive; it detects nothing and mutates nothing, and always exits 0 so a
 hook problem never blocks a prompt. If it ever fails to fire, this rule stands on its own and must
-still be followed. Agents other than Claude Code have no equivalent hook: for them this file **is**
-the enforcement.
+still be followed. No hook is wired for agents other than Claude Code here: for them this file
+**is** the enforcement.
 
 ## Applies to every code implementation
 
