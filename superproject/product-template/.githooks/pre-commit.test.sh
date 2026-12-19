@@ -467,6 +467,54 @@ git -C "$R" rm -q --cached gprod
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop gprod"
 rm -rf "$GP"
 
+# A rule's dated current-state block names the workflows on disk: staging a workflow file or rule
+# 16 runs tools/check-current-state.sh on an export of the index (--root), through the checker
+# contract. Staging anything else does not run it.
+for crc in 1 2 5; do
+  put_stub check-current-state "$crc" 'ran $1 $(ls "$2/.github/workflows" 2>/dev/null)'
+  mkdir -p "$R/.github/workflows"
+  stage .github/workflows/ci.yml 'name: ci\n'
+  hook_run
+  verdict_is "$crc" "check-current-state exit $crc, a workflow staged: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-current-state reads the staged tree through --root"
+    case "$(cat "$W/checker.log")" in 'ran --root ci.yml') pass "$l" ;; *) fail "$l ($(cat "$W/checker.log"))" ;; esac
+    l="check-current-state: the refusal names the current-state block"
+    case "$OUT" in *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    : >"$W/checker.log"
+    mkdir -p "$R/.cursor/rules"
+    stage .cursor/rules/16-delivery-and-ci.mdc '# 16\n'
+    hook_run
+    l="check-current-state runs when rule 16 is staged"
+    if [ "$RC" -ne 0 ] && [ -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+    : >"$W/checker.log"
+    stage ok.txt 'fine\n'
+    hook_run
+    l="check-current-state does not run without a workflow or rule 16 staged"
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+  fi
+  drop_stub check-current-state
+done
+# With the real checker, where this project ships it: a block naming a workflow that is not there
+# is refused; a block still holding a fill marker cannot be judged, so the hook warns.
+if [ -f "$HERE/../tools/check-current-state.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/check-current-state.sh" "$R/tools/"
+  git -C "$R" add tools/check-current-state.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: the current-state checker"
+  mkdir -p "$R/.cursor/rules"
+  stage .cursor/rules/16-delivery-and-ci.mdc '# 16\n\n## Current state (2026-01-01)\n\nCI runs `ci.yml`.\n'
+  hook_run
+  l="a current-state block naming a missing workflow is refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  stage .cursor/rules/16-delivery-and-ci.mdc "# 16\n\n## Current state (2026-01-01)\n\n<<""FILL: the workflows>>\n"
+  hook_run
+  l="a current-state block still holding a fill marker warns and lets the commit through"
+  case "$RC:$OUT" in 0:*"could not check"*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
+  git -C "$R" rm -q tools/check-current-state.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the current-state checker"
+fi
+
 # Forward-only migrations (rule 16). A migration is compared with the DEFAULT branch, not
 # HEAD: one added on this branch may still be edited before it merges; one already on the default
 # branch is never edited, renamed or deleted. The default branch comes from a `default-branch:`
