@@ -67,6 +67,10 @@ ways, against the template at the sha `.template-version` records: an update to 
 left untouched, a file the template added or removed, and a file both sides changed (a merge), with
 the template commits since. It exits 1 when there is something to take - the way to bring a
 project forward.
+The recorded base is rendered (links to left-out files written as text, index rows dropped) by
+today's `apply.sh`, not the one that applied it, so a change to that rendering between versions
+shows as drift: on a file the template left alone the line reads `changed`, counted as the
+project's own edit, and on a file the template also changed it reads `merge`.
 
 For a superproject, after `apply.sh superproject`, add each product:
 
