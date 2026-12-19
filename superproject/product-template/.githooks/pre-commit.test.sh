@@ -370,6 +370,28 @@ for crc in 1 2 5; do
   drop_stub check-hook-timeouts
 done
 
+# gen-agents --check reads the staged briefs and wrappers, from an export of the index: an
+# unstaged edit can neither fail nor pass it. The stub reads its repository's top level, as the
+# real tool does, and fails on a brief that says "bad".
+mkdir -p "$R/tools"
+printf '#!/usr/bin/env bash\ncd "$(git rev-parse --show-toplevel)" || exit 2\n! grep -q bad docs/agents/x.md\n' \
+  >"$R/tools/gen-agents.sh"
+git -C "$R" add tools/gen-agents.sh
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: a gen-agents stub"
+mkdir -p "$R/docs/agents"
+stage docs/agents/x.md 'good\n'
+printf 'bad\n' >"$R/docs/agents/x.md"
+hook_run
+[ "$RC" -eq 0 ] && pass "gen-agents: an unstaged bad edit cannot fail the check" \
+  || fail "gen-agents: an unstaged bad edit cannot fail the check (rc=$RC out=$OUT)"
+mkdir -p "$R/docs/agents"
+stage docs/agents/x.md 'bad\n'
+printf 'good\n' >"$R/docs/agents/x.md"
+hook_run
+[ "$RC" -ne 0 ] && pass "gen-agents: an unstaged good edit cannot pass the check" \
+  || fail "gen-agents: an unstaged good edit cannot pass the check (rc=$RC out=$OUT)"
+drop_stub gen-agents
+
 # stage_gitlink <path>: stage a gitlink (mode 160000), as a superproject records a product bump.
 stage_gitlink() {
   git -C "$R" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,$1"
@@ -613,6 +635,18 @@ G add db/migrations/002.sql
 mig refused "migrations: a default branch that does not exist falls back to HEAD"
 l="migrations: the fallback to HEAD is said, naming the missing branch"
 case "$OUT" in *no-such-branch*HEAD*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+# The gate.conf keys are read from the index, never the working tree: an unstaged edit of
+# gate.conf can neither switch the migration check off nor on.
+conf 'migrations-dir: db/migrations\n'
+printf 'migrations-dir: elsewhere\n' >"$R/tools/gate.conf"
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G add db/migrations/001.sql
+mig refused "gate.conf: an unstaged edit that drops migrations-dir does not switch the check off"
+conf 'default-branch: main\n'
+printf 'migrations-dir: db/migrations\n' >"$R/tools/gate.conf"
+printf 'create table a (id bigint);\n' >"$R/db/migrations/001.sql"
+G add db/migrations/001.sql
+mig ok "gate.conf: an unstaged edit that adds migrations-dir does not switch the check on"
 G checkout -q main
 G branch -q -D feature
 G rm -q -r db tools/gate.conf
