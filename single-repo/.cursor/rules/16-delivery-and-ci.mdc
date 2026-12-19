@@ -6,7 +6,8 @@ alwaysApply: false
 # Delivery, CI, and change management
 
 Extends master guidelines §22. Read this before changing the pipeline, cutting a release, writing
-a migration, or defining what "done" means.
+a migration, or defining what "done" means. A release that ships a binary, an image or an installer
+builds it for every target architecture and platform: rule 26 (artifacts profile).
 
 ## Current state, as of <<FILL: YYYY-MM-DD>>
 
