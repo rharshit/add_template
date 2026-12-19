@@ -6,7 +6,10 @@ alwaysApply: false
 # Errors, logging, and observability
 
 Extends master guidelines §9 (errors and logging), §18 (logging), and §20 (reliability and
-operability). Read this before adding a `catch`, a log line, a metric, or an error type.
+operability). Read this before adding a `catch`, a log line, a metric, or an error type. The time
+on every log line is an absolute instant, as
+[`23-time-and-timezones.mdc`](23-time-and-timezones.mdc) requires; the health and readiness paths
+a service exposes are rule 24 (service profile).
 
 ## Error handling
 
