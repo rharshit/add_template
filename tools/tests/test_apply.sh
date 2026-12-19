@@ -798,6 +798,8 @@ guarded tools/gate.conf -> ./tools/multiarch-check.sh
 guarded tools/gate.sh -> ./tools/multiarch-check.sh
 guarded product-template/tools/gate.conf -> ./tools/multiarch-check.sh
 guarded product-template/tools/gate.sh -> ./tools/multiarch-check.sh
+guarded tools/gate.conf -> ../tools/multiarch-check.sh
+guarded product-template/tools/gate.conf -> ../tools/multiarch-check.sh
 guarded .githooks/pre-commit -> tools/check-bridge-drift.sh
 guarded .githooks/pre-commit -> tools/check-gitlinks.sh
 guarded product-template/.githooks/pre-commit -> tools/check-bridge-drift.sh
