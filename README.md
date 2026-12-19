@@ -334,7 +334,7 @@ The self-tests in `tools/tests/` guard the enforcement machinery, beside each sh
 lock protocol in the multi-session rules:
 
 ```bash
-for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
+for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh template/.githooks/*.test.sh template/*/.githooks/*.test.sh template/*/.claude/hooks/*.test.sh template/superproject/product-template/.githooks/*.test.sh template/superproject/product-template/.claude/hooks/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
 ```
 
 `test_command_guard.sh` drives the command guard with commands it must block and commands it
