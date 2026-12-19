@@ -50,7 +50,8 @@
 #
 # Portability: POSIX-ish bash 3.2 (macOS default), no `mapfile`, no bash 4 features. Unicode
 # matching goes through `perl`, because BSD grep has no `-P`. If perl is unavailable, the unicode
-# checks are skipped with a warning rather than failing the commit.
+# checks are skipped and the secret check narrowed to its grep patterns, with a warning that says
+# so, rather than failing the commit.
 #
 # Install once per clone:  ./tools/install-git-hooks.sh
 # A refused commit is fixed, never bypassed: rule 06 bans skipping the hooks.
@@ -71,7 +72,11 @@ warn() { printf '%spre-commit: %s%s\n' "$YEL" "$1" "$RST" >&2; }
 STATUS=0
 HAVE_PERL=0
 command -v perl >/dev/null 2>&1 && HAVE_PERL=1
-[ "$HAVE_PERL" -eq 0 ] && warn "perl not found - skipping the emoji, glyph and secret checks: install perl"
+# Without perl the emoji and glyph checks cannot run at all, and the secret check falls back to its
+# two grep patterns, so the warning says exactly what is lost rather than calling it skipped.
+NO_PERL="perl not found - the secret check is narrowed to private key and AWS access key"
+NO_PERL="$NO_PERL patterns (2 of its 9), and the emoji and glyph checks do not run: install perl"
+[ "$HAVE_PERL" -eq 0 ] && warn "$NO_PERL"
 
 # Skip binaries and vendored trees. Extend for this project as needed.
 SKIP_RE='(^|/)(node_modules|vendor|dist|build|target|\.venv|venv|__pycache__|\.git)/|\.(png|jpe?g|gif|ico|svg|pdf|zip|gz|tgz|tar|jar|war|class|so|dylib|dll|exe|bin|woff2?|ttf|eot|mp4|mp3|lock)$'
