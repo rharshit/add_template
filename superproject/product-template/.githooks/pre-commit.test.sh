@@ -78,6 +78,14 @@ stage tls.key 'neutral\n'
 check refused "secret-files: a name still on the list is refused"
 stage .env.local 'A=1\n'
 check refused "secret-files: every .env.<name> is refused whatever the key says"
+# The key is read from the index: an unstaged edit of gate.conf neither adds a name nor drops one.
+printf 'secret-files: *.key id_rsa .npmrc\n' >"$R/tools/gate.conf"
+stage .npmrc 'registry=x\n'
+check ok "secret-files: an unstaged edit that adds .npmrc does not refuse it"
+printf 'secret-files: id_rsa\n' >"$R/tools/gate.conf"
+stage tls.key 'neutral\n'
+check refused "secret-files: an unstaged edit that drops *.key still refuses it"
+git -C "$R" checkout -q -- tools/gate.conf
 git -C "$R" rm -q tools/gate.conf
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop secret-files"
 # The shipped .gitignore ignores the same names, so a secret file never shows as untracked work
