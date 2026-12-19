@@ -654,6 +654,33 @@ if [ -f "$HERE/../tools/check-current-state.sh" ]; then
   hook_run
   l="a current-state block still holding a fill marker warns and lets the commit through"
   case "$RC:$OUT" in 0:*"could not check"*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
+  # The check reads the index, not the disk: a workflow taken out of the index but left on disk
+  # is gone for the commit, so a block still naming it is refused; and an unstaged edit to rule 16
+  # is not what the commit records, so it is not judged.
+  mkdir -p "$R/.github/workflows" "$R/.cursor/rules"
+  printf 'name: ci\n' >"$R/.github/workflows/ci.yml"
+  printf '# 16\n\n## Current state (2026-01-01)\n\nCI runs `ci.yml`.\n' \
+    >"$R/.cursor/rules/16-delivery-and-ci.mdc"
+  git -C "$R" add .github/workflows/ci.yml .cursor/rules/16-delivery-and-ci.mdc
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: a workflow and its block"
+  git -C "$R" rm -q --cached .github/workflows/ci.yml
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  git -C "$R" reset -q
+  l="a workflow taken out of the index but left on disk, still named by rule 16, is refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  printf 'on: push\n' >>"$R/.github/workflows/ci.yml"
+  git -C "$R" add .github/workflows/ci.yml
+  printf '# 16\n\n## Current state (2026-01-01)\n\nCI runs `missing.yml`.\n' \
+    >"$R/.cursor/rules/16-delivery-and-ci.mdc"
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  git -C "$R" reset -q
+  git -C "$R" checkout -q -- .github/workflows/ci.yml .cursor/rules/16-delivery-and-ci.mdc
+  l="an unstaged edit to rule 16 is not judged"
+  [ "$RC" -eq 0 ] && pass "$l" || fail "$l (rc=$RC out=$OUT)"
+  git -C "$R" rm -q .github/workflows/ci.yml .cursor/rules/16-delivery-and-ci.mdc
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the workflow and its block"
   git -C "$R" rm -q tools/check-current-state.sh
   git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the current-state checker"
 fi
