@@ -6,13 +6,17 @@ alwaysApply: false
 # Delivery, CI, and change management
 
 Extends master guidelines §22. Read this before changing the pipeline, cutting a release, writing
-a migration, or defining what "done" means.
+a migration, or defining what "done" means. A release that ships a binary, an image or an installer
+builds it for every target architecture and platform: rule 26 (artifacts profile).
 
 ## Current state, as of <<FILL: YYYY-MM-DD>>
 
 The rules below describe a project whose pipeline runs. Record what is true today, so nobody
 claims a result no machine produced, and re-check it - and the date in the heading - whenever a
-workflow file is added, renamed or removed:
+workflow file is added, renamed or removed. `tools/check-current-state.sh` does the check: a
+workflow named here that is missing, a workflow present that no block names, or a block with no
+date is a finding; when no other finding stands, a block still holding a fill marker reports
+"could not check":
 
 - **Pipeline:** <<FILL: active, or staged as .example files (with the D-n that keeps it off), or none>>.
 - **Branch protection:** <<FILL: enforced by the host, or by process only>>.

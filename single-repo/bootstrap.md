@@ -45,11 +45,12 @@ Each step below is its own task and its own commit - the task-execution workflow
 8. **Fill `tools/gate.conf`** with the format, lint, type-check and test commands from
    `CODE_STYLE.md`, and run `./tools/gate.sh --tests` until it passes with nothing important
    `SKIPPED`.
-9. **Activate CI**: rename `.github/workflows/ci.yml.example` to `ci.yml`, pin its actions to
-   commit shas, and fill its placeholders; it runs the same gate. Do the same for
-   `dependency-audit.yml.example` once `tools/audit.conf` names a scanner. If the owner decides to
-   keep CI off for now, record that in `docs/decisions.md` and leave the `.example` files as they
-   are. Either way, fill the "Current state" block of rule 16 to match.
+9. **Ask the owner about CI**: turning it on is the owner's decision, taken once any secret its
+   workflows read exists, and is recorded in `docs/decisions.md` either way. If it is on: rename
+   `.github/workflows/ci.yml.example` to `ci.yml`, pin its actions to commit shas, and fill its
+   placeholders; it runs the same gate. Do the same for `dependency-audit.yml.example` once
+   `tools/audit.conf` names a scanner. If it stays off, leave the `.example` files as they are.
+   Either way, fill the "Current state" block of rule 16 to match.
    Fill `.github/CODEOWNERS` with the user or team that reviews each path.
 10. **Prove bootstrapping is complete**: choose the register prefix in `issues.md` (replace its
    PREFIX placeholder, capitals and digits) and set its used-ids footer to `<PREFIX>-0`; then

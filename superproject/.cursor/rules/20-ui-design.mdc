@@ -105,6 +105,7 @@ updating those views and their tests in the same change (§3).
 ## Checklist
 
 - [ ] Style change made in the token source-of-truth module - no new literals in any view, template, stylesheet, or paint routine
+- [ ] A design-language change was approved before any component moved, and is applied to every component it touches in the same phase
 - [ ] Tokens are named semantically, by role rather than appearance
 - [ ] `DESIGN.md` updated to match: tokens, per-component treatment, theme variants
 - [ ] The base look still comes from the styling system; no per-element overrides added

@@ -29,8 +29,8 @@ with separate release cycles are a superproject, even if they are small.
 
 If a single-repo project later grows into a superproject, switch variants rather than patching
 rules by hand - `00-master-guidelines.mdc`, `03-doc-style.mdc`, `05-issues-tracking.mdc`,
-`06-git-and-version-control.mdc`, `10-architecture-and-modularity.mdc`, and
-`13-api-and-contracts.mdc` all change meaning.
+`06-git-and-version-control.mdc`, `09-multi-session-work.mdc` (multi-session profile),
+`10-architecture-and-modularity.mdc`, and `13-api-and-contracts.mdc` all change meaning.
 
 ## Start a new project
 
@@ -123,7 +123,7 @@ marker.
 Work through them in this order:
 
 1. **`.cursor/rules/00-master-guidelines.mdc`** - the `## Repository shape` table. This declares
-   what kind of project this is, and gates which rules apply.
+   what kind of project this is; which rules apply was already chosen by `apply.sh --with`.
 2. **`README.md`** - what the project is, its stack, its layout, its status.
 3. **`CODE_STYLE.md`** - the `## Toolchain and environment` table, naming conventions, the log
    format, and the error type. This is what makes the agnostic rules concrete.
@@ -133,7 +133,9 @@ Work through them in this order:
 6. **`.env.example`** - every variable, with a comment and a non-secret placeholder. In a
    superproject each product carries its own; the root reads no variables and has none.
 7. **`.gitignore`** - the dependency directory and build output for your ecosystem.
-8. **`.github/workflows/ci.yml.example`** - fill in and rename to `ci.yml`.
+8. **`.github/workflows/ci.yml.example`** - fill it in. Renaming it to `ci.yml` turns CI on, which
+   is the owner's decision once the secrets its workflows read exist, recorded in
+   `docs/decisions.md` either way (`bootstrap.md`, rule 16).
 9. **`SECURITY.md`** - the reporting contact and supported versions.
 10. Nothing to delete: a profile you did not choose was never copied (`apply.sh --with`). To add
     one later, re-run `apply.sh --force` with the full profile list. **It overwrites the files you
@@ -283,9 +285,12 @@ something checks it:
 It asserts that the topology-neutral rules are byte-identical, that no rule exists in only one
 variant, and - in the other direction - that each topology-sensitive rule actually *does* differ,
 since an identical one means the superproject copy was never adapted. It also compares every
-shared enforcement file (`.githooks/`, `.claude/`, `tools/`, `.editorconfig`, `.gitattributes`)
-of `single-repo/` with the superproject root and with `superproject/product-template/`; a file only
-one variant carries is allowed.
+shared file - everything under `.githooks/`, `.claude/`, `tools/`, `.github/` and `docs/`, and
+every file at the variant root (root docs and dotfiles) - of `single-repo/` with the superproject
+root and with `superproject/product-template/`, and the superproject root with the product
+template for a file `single-repo/` lacks. A file only one of a pair carries is allowed. A file
+both carry must be byte-identical unless the checker's `EXPECTED_DIFFER` list names it with its
+reason; a listed copy that is identical, or no longer exists, is a finding.
 
 **Run it after editing any rule.** When you change a shared rule, change it in both variants in
 the same edit.

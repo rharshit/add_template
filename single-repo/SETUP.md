@@ -190,9 +190,10 @@ Hooks live in `.githooks/` and are version controlled, so everyone gets the same
 pre-commit hook also runs `tools/gate.sh --staged`, and the hooks' own tests sit beside them
 (`.githooks/*.test.sh`).
 
-**Several sessions at once** (multi-session profile): give each its own working tree with
-`./tools/seat-worktree.sh create <name>` - two sessions in one folder share one index and one
-build output ([`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc)).
+**Several sessions at once**: give each its own working tree with
+`./tools/seat-worktree.sh create <name>` (multi-session profile) - two sessions in one folder
+share one index and one build output
+([`09-multi-session-work.mdc`](.cursor/rules/09-multi-session-work.mdc)).
 
 ## Troubleshooting
 

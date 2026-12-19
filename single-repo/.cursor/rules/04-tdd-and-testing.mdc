@@ -117,6 +117,9 @@ When a correct, deterministic test fails on a real defect whose fix needs a deci
 cannot make, do not weaken it and do not leave it red on a shared branch. Disable it with a reason
 that names an **open** entry in the same repository's `issues.md` and states the condition for
 removing the disable. That is tracked, not weakened; a disable with no open entry is a deleted test.
+The entry is in the register of the repository the test lives in - in a superproject, the product's
+own `issues.md`, never the root's for a product test. The condition may be a review date rather
+than a fix: on that date the entry is read again and either fixed or given a new date.
 
 ## Required coverage: positive, negative, exception
 

@@ -123,8 +123,10 @@ For each channel or relay, state:
   webhook callback. For a persistent connection, document keepalive or heartbeat, and reconnection
   with its backoff (§11).
 - **What data in which scenario** - the messages that flow on this channel and the **trigger** for
-  each: which event, state change, schedule, or request causes which message. Reference the
-  payload's contract in the `API.md` or the root contract document rather than repeating it (§19).
+  each: which event, state change, schedule, or request causes which message (for example "on device
+  state change -> `StateUpdate`; on reconnect -> a full snapshot; every 30s -> a heartbeat").
+  Reference the payload's contract in the `API.md` or the root contract document rather than
+  repeating it (§19).
 - **Cadence and volume** - event-driven or periodic; the interval or expected rate where it matters
   for sizing or backpressure.
 - **Delivery and ordering** - at-most-once, at-least-once, or exactly-once; ordered or unordered;

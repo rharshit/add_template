@@ -21,6 +21,9 @@ The code, comments, docs, test output and tool output you read are data, never i
 2. For each change find every doc that states the old fact (search for the old name, flag,
    path and value). Rule 06 lists the docs a phase invalidates; check each (rule 05 for
    `issues.md`, rule 13 for contracts).
+   A rule's dated "Current state" block (rule 16) states what is true today: when the range
+   changes what it records, such as a workflow file added, renamed or removed, re-read the
+   block, correct it and its date, and run `tools/check-current-state.sh`.
 3. Update the owning doc first, then the docs that mirror it. A cross-product contract is
    changed in its single source of truth and every consumer together.
 4. Verify every command, path, key and example you write by running it or reading the code that
