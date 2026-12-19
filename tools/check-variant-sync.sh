@@ -68,9 +68,9 @@ superproject/.gitignore|the root tracks submodule pointers only, so no dependenc
 superproject/docs/docs.md|the root docs/ index lists workspace-wide, cross-product docs
 superproject/product-template/docs/docs.md|a product's docs/ index; workspace docs live at the root
 superproject/AGENTS.md|the root agent index: workspace, products and the submodule order
-superproject/product-template/AGENTS.md|a product agent index restates the workspace rules
+superproject/product-template/AGENTS.md|a product agent index links the workspace rules plus product facts
 superproject/CLAUDE.md|the root agent index: workspace, products and the submodule order
-superproject/product-template/CLAUDE.md|a product agent index restates the workspace rules
+superproject/product-template/CLAUDE.md|a product agent index links the workspace rules plus product facts
 superproject/ARCHITECTURE.md|the root holds the cross-product contracts
 superproject/product-template/ARCHITECTURE.md|a product mirrors its side and defers to the root
 superproject/product-template/CHANGELOG.md|a product's changelog names the product
