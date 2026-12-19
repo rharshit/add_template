@@ -203,6 +203,13 @@ printf '# 19 - Data\n\nTime follows rule 23.\n\nIt sits beside rule 19.\n' >"$D/
 run
 [ "$RC" -eq 0 ] && pass "a self claim with two rule files numbered 19 is clean" \
   || fail "a self claim with two rule files numbered 19 is clean (rc=$RC $OUT)"
+# The link back is read the way the claim is, a line break allowed inside "rule NN".
+fresh
+printf '\nThis is the short form of rule 04.\n' >>"$D/19-data.mdc"
+printf '\nData rules are in rule\n  19, kept apart.\n' >>"$D/04-tdd.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a link back split across a line break counts" \
+  || fail "a link back split across a line break counts (rc=$RC $OUT)"
 # The rule may follow the phrase on the next line.
 fresh
 printf '\nThis is the short form of\nrule 04, read first.\n' >>"$D/19-data.mdc"
