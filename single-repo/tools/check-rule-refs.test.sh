@@ -190,6 +190,37 @@ printf '\nIt sits beside rule 19 and nothing else.\n' >>"$D/19-data.mdc"
 run
 [ "$RC" -eq 0 ] && pass "a rule saying it sits beside itself is clean" \
   || fail "a rule saying it sits beside itself is clean (rc=$RC $OUT)"
+# A claim on this rule's own number is never one-way, however it is written: with the number on
+# the next line, and with two rule files sharing the number.
+fresh
+printf '# 19 - Data\n\nTime follows rule 23.\n\nIt sits beside rule\n19 only.\n' >"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a self claim split across a line break is clean" \
+  || fail "a self claim split across a line break is clean (rc=$RC $OUT)"
+fresh
+printf '# 19 - Also data\n\nTime follows rule 23.\n' >"$D/19-also.mdc"
+printf '# 19 - Data\n\nTime follows rule 23.\n\nIt sits beside rule 19.\n' >"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a self claim with two rule files numbered 19 is clean" \
+  || fail "a self claim with two rule files numbered 19 is clean (rc=$RC $OUT)"
+# The link back is read the way the claim is, a line break allowed inside "rule NN".
+fresh
+printf '\nThis is the short form of rule 04.\n' >>"$D/19-data.mdc"
+printf '\nData rules are in rule\n  19, kept apart.\n' >>"$D/04-tdd.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a link back split across a line break counts" \
+  || fail "a link back split across a line break counts (rc=$RC $OUT)"
+# A bare number after the phrase is no rule: the word "rule" or the rule-file link form is needed.
+fresh
+printf '\nThis is the short form of 04 pages of notes.\n' >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a bare number after the phrase is no claim" \
+  || fail "a bare number after the phrase is no claim (rc=$RC $OUT)"
+fresh
+printf '\nThis is the short form of [`04-tdd.mdc`](04-tdd.mdc).\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "rule 04"; } && pass "the rule-file link form is still a claim" \
+  || fail "the rule-file link form is still a claim (rc=$RC $OUT)"
 # The rule may follow the phrase on the next line.
 fresh
 printf '\nThis is the short form of\nrule 04, read first.\n' >>"$D/19-data.mdc"

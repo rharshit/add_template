@@ -162,6 +162,14 @@ run_hook
 expect_ran "a tool runs the self-test beside it, and not the other variant's; the gate also test_apply" \
   "single-repo/tools/gate.test.sh single-repo/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh tools/tests/test_tools_index.sh"
 
+# A tool's test has no row of its own in the index, so staging one alone does not run it.
+fresh
+stub single-repo/tools/x.test.sh
+(cd "$R" && G add -- single-repo/tools/x.test.sh)
+run_hook
+expect_ran "a staged tool test alone runs itself and its variant's guard faults, not the index" \
+  "single-repo/tools/guard-faults.test.sh single-repo/tools/x.test.sh $SYNC"
+
 fresh
 touch_and_stage single-repo/tools/gate.conf
 run_hook

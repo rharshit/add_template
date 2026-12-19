@@ -245,7 +245,7 @@ function close_para(i, k, list, low, m, nn) {
   }
   if (inpara && claim_line && self != "") {
     low = tolower(ptext)
-    while (match(low, /(short form of|sits? beside)[ \t]+(the )?(rule |\[`?)?[0-9][0-9]/)) {
+    while (match(low, /(short form of|sits? beside)[ \t]+(the )?(rule |\[`?)[0-9][0-9]/)) {
       m = substr(low, RSTART, RLENGTH)
       nn = substr(m, length(m) - 1, 2)
       if (nn != self) printf "D\t%d\t%s\n", claim_line, nn
@@ -329,7 +329,11 @@ while IFS= read -r file; do
       D)
         rf="$(rule_file "$a")"
         [ -n "$rf" ] || continue
-        grep -qiE "(rule $self([^0-9]|\$))|(^|[^0-9])$self-[a-z]" "$rf" \
+        # The rule file is read as one line, whitespace runs folded to a space, so a link back
+        # split across a line break counts, as the claim does. (No pipe into grep -q: under
+        # pipefail an early match can fail the writer.)
+        body="$(tr -s '[:space:]' ' ' <"$rf")"
+        grep -qiE "(rule $self([^0-9]|\$))|(^|[^0-9])$self-[a-z]" <<<"$body" \
           || finding "$rel:$line: claims a tie to rule $a (defers here, short form of, sits beside), \
 but rule $a never points to rule $self"
         ;;

@@ -131,7 +131,7 @@ while IFS= read -r f; do
   [ -z "$f" ] && continue
   printf '%s' "$f" | grep -qE "$SKIP_RE" && continue
   # A symlink's blob is its target path, not file content: no text check applies to it.
-  [ "$(git ls-files -s -- "$f" | cut -c1-6)" = 120000 ] && continue
+  [ "$(git --literal-pathspecs ls-files -s -- "$f" | cut -c1-6)" = 120000 ] && continue
   is_binary "$f" && continue
   mkdir -p "$B/$(dirname "$f")"
   git show ":$f" >"$B/$f" 2>/dev/null || continue
