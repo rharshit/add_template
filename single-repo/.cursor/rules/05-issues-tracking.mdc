@@ -178,8 +178,8 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
 holding a lock, so two callers arriving together both build the map and the second
 overwrites the first. Any handle obtained from the discarded map is then orphaned.
 
-**Evidence.** `src/config/registry.ts:44-58`; reproduced by starting two request handlers
-before the first completes (`tests/config/registry_race_test.ts:31`).
+**Evidence.** `Registry.load` (`src/config/registry.ts:44-58`); reproduced by starting two
+request handlers before the first completes (`tests/config/registry_race_test.ts:31`).
 
 **Solution options.**
 1. Replace the lazy check with the platform's guaranteed-once initializer. Removes the race
