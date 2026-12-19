@@ -51,6 +51,25 @@ stage e.md "smile \360\237\230\200\n"
 check refused "emoji refused"
 stage .env 'A=1\n'
 check refused "environment file refused"
+# A type change is staged content too: a tracked symlink replaced by a regular file holding a key
+# is scanned and refused; a regular file replaced by a symlink commits without breaking the hook.
+ln -s seed.txt "$R/link.txt"
+printf 'plain\n' >"$R/plain.txt"
+git -C "$R" add link.txt plain.txt
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: a link and a file"
+rm "$R/link.txt"
+printf 'key = %s\n' "$KEY" >"$R/link.txt"
+git -C "$R" add link.txt
+check refused "a symlink replaced by a file holding a secret is refused"
+rm "$R/link.txt"
+ln -s seed.txt "$R/link.txt"
+rm "$R/plain.txt"
+ln -s seed.txt "$R/plain.txt"
+git -C "$R" add plain.txt
+check ok "a file replaced by a symlink commits"
+git -C "$R" checkout -q -- plain.txt
+git -C "$R" rm -q link.txt plain.txt
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the link and the file"
 # Secret files are refused by NAME, whatever they hold: every .env.<name> but .env.example, and the
 # key and credential file names (a binary keystore never reaches the content scan, and a key file
 # may hold nothing the secret patterns know). Each is staged with neutral content, some nested. The
