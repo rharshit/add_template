@@ -6,8 +6,9 @@ workspace's, so the workspace root's test covers them): `guard-faults.test.sh` p
 fault - an attribution line on a merge, revert or fixup commit, a checker given nothing to read, a
 gate step whose tool is missing, an oversized or non-executable staged file - in scratch
 repositories built from the project's own hooks and tools, and fails when a guard lets one through;
-CI runs it weekly. A new guard gets its case there. `./tools/gate.sh --tests` runs every test. Some
-tools exist only where their variant or profile ships them - the table says which.
+CI runs it weekly once the schedule trigger in `ci.yml.example` is on (CI ships off). A new guard
+gets its case there. `./tools/gate.sh --tests` runs every test. Some tools exist only where their
+variant or profile ships them - the table says which.
 
 ## The checker contract
 
