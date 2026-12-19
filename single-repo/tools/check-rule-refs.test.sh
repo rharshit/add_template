@@ -190,6 +190,19 @@ printf '\nIt sits beside rule 19 and nothing else.\n' >>"$D/19-data.mdc"
 run
 [ "$RC" -eq 0 ] && pass "a rule saying it sits beside itself is clean" \
   || fail "a rule saying it sits beside itself is clean (rc=$RC $OUT)"
+# A claim on this rule's own number is never one-way, however it is written: with the number on
+# the next line, and with two rule files sharing the number.
+fresh
+printf '# 19 - Data\n\nTime follows rule 23.\n\nIt sits beside rule\n19 only.\n' >"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a self claim split across a line break is clean" \
+  || fail "a self claim split across a line break is clean (rc=$RC $OUT)"
+fresh
+printf '# 19 - Also data\n\nTime follows rule 23.\n' >"$D/19-also.mdc"
+printf '# 19 - Data\n\nTime follows rule 23.\n\nIt sits beside rule 19.\n' >"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a self claim with two rule files numbered 19 is clean" \
+  || fail "a self claim with two rule files numbered 19 is clean (rc=$RC $OUT)"
 # The rule may follow the phrase on the next line.
 fresh
 printf '\nThis is the short form of\nrule 04, read first.\n' >>"$D/19-data.mdc"
