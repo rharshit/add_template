@@ -57,6 +57,10 @@ else
   fail "root CI: the install step comes before the gate step (install '$i', gate '$g')"
 fi
 
+# A product's replaced gate can stop answering the way the root hook and CI read it; the root CI
+# example runs the gate contract check over every product, beside the other root checks.
+has "root CI: runs the gate contract check" "$CI" "run: ./tools/check-gate-contract.sh"
+
 # Every variant's gate runs the same shell step, so the single-repo and product CI examples show
 # the same commented install step before their gate step.
 for pair in "single-repo CI:$TEMPLATE_ROOT/single-repo/.github/workflows/ci.yml.example" \
