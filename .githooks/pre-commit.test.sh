@@ -183,6 +183,18 @@ run_hook
 expect_ran "the gate runs its variant's guard faults" \
   "superproject/tools/gate.test.sh superproject/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh"
 fresh
+stub superproject/product-template/tools/x.sh
+(cd "$R" && G add -- superproject/product-template/tools/x.sh)
+run_hook
+expect_ran "a product's tool script runs the workspace root's guard faults" \
+  "superproject/tools/guard-faults.test.sh $SYNC"
+fresh
+stub superproject/.githooks/x
+(cd "$R" && G add -- superproject/.githooks/x)
+run_hook
+expect_ran "a superproject hook runs its guard faults, test_hooks and test_apply" \
+  "superproject/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh tools/tests/test_hooks.sh"
+fresh
 stub superproject/product-template/.githooks/pre-commit
 (cd "$R" && G add -- superproject/product-template/.githooks/pre-commit)
 run_hook
