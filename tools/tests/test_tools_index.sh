@@ -8,6 +8,11 @@
 # cell of a table row, written "| `<name>` |", in that variant's tools/README.md. A row that names
 # a file no variant ships is stale and fails too: the index describes the template, not its past.
 #
+# The template README's run-them-all loop is the one command a person runs after editing the
+# enforcement machinery, so its globs must reach every tracked self-test: each *.test.sh (a tool's,
+# a git hook's or an agent hook's, in any copy or at the template root) and each
+# tools/tests/test_*.sh. A test the loop never reaches is never run between batches.
+#
 # Run:  bash tools/tests/test_tools_index.sh   (exits 0 on pass, 1 on fail)
 
 set -uo pipefail
@@ -97,6 +102,32 @@ for v in $VARIANTS; do
     fail "$v: the contract names the scoped-checker nothing-to-check case"
   fi
 done
+
+# The README loop: the globs on its `for t in ... ; do bash "$t"` line, with the template folder's
+# name (template/) taken off, expanded from the template root.
+LOOP="$(grep -m1 -E '^for t in .*; do bash "\$t"' "$TEMPLATE_ROOT/README.md" 2>/dev/null)"
+if [ -z "$LOOP" ]; then
+  fail "the template README has a run-them-all loop over the self-tests"
+else
+  globs="$(printf '%s\n' "$LOOP" | sed -E 's/^for t in //; s/; do .*//')"
+  reached="$(cd "$TEMPLATE_ROOT" && for g in $globs; do
+    g="${g#template/}"
+    for f in $g; do [ -f "$f" ] && printf '%s\n' "$f"; done
+  done | LC_ALL=C sort -u)"
+  if git -C "$TEMPLATE_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    tests="$(git -C "$TEMPLATE_ROOT" ls-files -- '*.test.sh' 'tools/tests/test_*.sh' | LC_ALL=C sort -u)"
+  else
+    tests="$(cd "$TEMPLATE_ROOT" && find . -type f \( -name '*.test.sh' -o -path './tools/tests/test_*.sh' \) \
+      | sed 's|^\./||' | LC_ALL=C sort -u)"
+  fi
+  unreached="$(LC_ALL=C comm -23 <(printf '%s\n' "$tests") <(printf '%s\n' "$reached") | sed '/^$/d')"
+  if [ -n "$tests" ] && [ -z "$unreached" ]; then
+    pass "the README loop reaches every self-test ($(printf '%s\n' "$tests" | grep -c .) files)"
+  else
+    fail "the README loop reaches every self-test; it misses $(printf '%s\n' "$unreached" | grep -c .):"
+    printf '%s\n' "$unreached" | sed 's/^/         /'
+  fi
+fi
 
 echo ""
 if [ "$FAILS" -eq 0 ]; then
