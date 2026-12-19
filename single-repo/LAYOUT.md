@@ -48,8 +48,8 @@ steps.
 | Popover and menu maximum width | `<<FILL: scale token or computed value>>` | `<value>` |
 | Popover and menu maximum height | `<<FILL: scale token or computed value>>` | `<value>` |
 
-A value that rule leaves open is chosen from the scale by whoever specifies the fix and recorded
-here.
+A value that rule leaves open is chosen from the scale by whoever specifies the fix, and is
+recorded here.
 
 ## Per-state container sizes
 
