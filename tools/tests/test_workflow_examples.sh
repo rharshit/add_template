@@ -28,6 +28,11 @@ SP="$TEMPLATE_ROOT/superproject"
 PT="$SP/product-template"
 TOKEN='secrets.SUBMODULE_TOKEN'
 
+# code_line <file> <fixed string>: the number of the first line holding the string that is not a
+# YAML comment, or nothing.
+code_line() {
+  awk -v s="$2" '!/^[ \t]*#/ && index($0, s) { print NR; exit }' "$1" 2>/dev/null
+}
 # has <label> <file> <fixed string>
 has() {
   if [ -f "$2" ] && grep -qF -- "$3" "$2"; then pass "$1"; else fail "$1 ($2 lacks '$3')"; fi
@@ -117,16 +122,20 @@ for v in single-repo superproject superproject/product-template; do
   f="$TEMPLATE_ROOT/$v/.github/workflows/release.yml.example"
   has "$v release: ships release.yml.example" "$f" "name: Release"
   has "$v release: staged off until renamed" "$f" "rename to \`release.yml\`"
-  has "$v release: runs the target-matrix check" "$f" "multiarch-check.sh"
   has "$v release: the targets come from multiarch.conf" "$f" "multiarch.conf"
-  has "$v release: a product reads the workspace root's checker" "$f" \
-    "workspace-root/tools/multiarch-check.sh"
-  i="$(grep -nF -- 'multiarch-check.sh' "$f" 2>/dev/null | grep -v '#' | head -1 | cut -d: -f1)"
-  b="$(grep -nF -- '- name: Build and publish every target' "$f" 2>/dev/null | head -1 | cut -d: -f1)"
-  if [ -n "$i" ] && [ -n "$b" ] && [ "$i" -lt "$b" ]; then
-    pass "$v release: the matrix check runs before the build"
+  # The checks below read code lines only: a match in a comment never passes them.
+  c="$(code_line "$f" 'c=tools/multiarch-check.sh')"
+  w="$(code_line "$f" 'workspace-root/tools/multiarch-check.sh')"
+  r="$(code_line "$f" 'bash "$c"')"
+  b="$(code_line "$f" '- name: Build and publish every target')"
+  [ -n "$c" ] && pass "$v release: a code line names the target-matrix check" \
+    || fail "$v release: a code line names the target-matrix check"
+  [ -n "$w" ] && pass "$v release: a product falls back to the workspace root's checker" \
+    || fail "$v release: a product falls back to the workspace root's checker"
+  if [ -n "$c" ] && [ -n "$r" ] && [ -n "$b" ] && [ "$c" -lt "$r" ] && [ "$r" -lt "$b" ]; then
+    pass "$v release: a bash line runs the matrix check before the build"
   else
-    fail "$v release: the matrix check runs before the build (check '$i', build '$b')"
+    fail "$v release: a bash line runs the matrix check before the build (name '$c', run '$r', build '$b')"
   fi
 done
 if awk '$1 == "artifacts" && $2 == ".github/workflows/release.yml.example" { f = 1 } END { exit !f }' \
