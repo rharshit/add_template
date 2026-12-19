@@ -50,8 +50,9 @@ and it is listed first in [`AGENTS.md`](../../AGENTS.md) for that reason.
 ## Location and layout
 
 `.cursor/ledger/` at the **ledger root** - the repository root, or, in a superproject, the
-workspace root. The whole directory is **gitignored** and must stay that way - never `git add`
-anything under it.
+workspace root: the primary checkout that `tools/workspace-root.sh` prints. Every linked worktree,
+and in a superproject every product, uses that one ledger, never one of its own. The whole
+directory is **gitignored** and must stay that way - never `git add` anything under it.
 
 ```text
 .cursor/ledger/
