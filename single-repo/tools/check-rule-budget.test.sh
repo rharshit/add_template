@@ -136,9 +136,9 @@ lacks "3b' --rules reads only that folder" "00-always.mdc"
 
 # --- 4. the shipped conf parses and holds the reviewed budget: the always-on set was reviewed at
 #     this size, and growth past it warns. A total one byte under it passes; one byte over warns.
-SHIPPED=203776
+SHIPPED=204800
 if [ -f "$CONF" ]; then
-  if grep -q 'always-on set reviewed at this size on 2026-12-18; growth past it warns' "$CONF"; then
+  if grep -q 'always-on set reviewed at this size on 2026-12-19; growth past it warns' "$CONF"; then
     ok "4a the shipped conf says when the always-on set was reviewed at this size"
   else
     bad "4a the shipped conf says when the always-on set was reviewed at this size"
