@@ -7,7 +7,9 @@ alwaysApply: false
 
 Applies to **projects with a user interface only**. Extends master guidelines §25. Aligns with
 [`20-ui-design.mdc`](20-ui-design.mdc) (style tokens) and
-[`21-ui-layout.mdc`](21-ui-layout.mdc) (geometry).
+[`21-ui-layout.mdc`](21-ui-layout.mdc) (geometry), with
+[`29-ui-spacing.mdc`](29-ui-spacing.mdc) (padding and gaps) and
+[`30-inclusive-wording.mdc`](30-inclusive-wording.mdc) (the wording of every interface string).
 
 Accessibility is not a late pass. Retrofitting it means rebuilding component structure, focus
 management, and every hardcoded string - which is why it belongs in the same change set as the
