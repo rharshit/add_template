@@ -172,7 +172,7 @@ briefs ([`docs/agents/`](../../docs/agents/)), each step names its agent:
 | Prove the phase on the merged tree, in the running product | verifier | `verifier` |
 | Orient in unfamiliar code (optional) | any | `explorer` |
 | Create or remove a session's worktree (multi-session profile, rule 09) | the session that works in it, or the coordinator for a stopped one | - |
-| Merge reviewed shas, run the batch, push (multi-session profile, rule 08) | integrator | `integrator` |
+| Merge reviewed shas, run the batch, push (multi-session profile, rule 08) | integrator: the session wearing the hat pushes, never the agent | `integrator` (merges only) |
 
 A reviewer reads a named range (`<base>..<sha>`), never "the working tree"; no agent commits or
 pushes on its own - the session that owns the task commits it. The one named exception is the
