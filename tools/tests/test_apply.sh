@@ -703,6 +703,13 @@ mkdir -p "$root/template/single-repo/docs"
   printf 'An ![img](%s) image.\n' "$G9"
   printf 'Two: [x](%s) and [y](%s).\n\n' "$G9" "$G8"
   printf '```\n[f1](%s)\n```\n\n~~~\n[f2](%s)\n~~~\n' "$G9" "$G9"
+  # A longer fence holding a ``` block closes only on its own run, so the block stays code.
+  printf '\n````\n```\n[f3](%s)\n```\n[f4](%s)\n````\n\n' "$G9" "$G9"
+  # An escaped bracket is no link; a link whose text is an image is rewritten from the inside;
+  # a target with balanced parentheses is read whole.
+  printf 'An \\[esc](%s) bracket.\n' "$G9"
+  printf 'A [![badge](%s)](../README.md) badge.\n' "$G9"
+  printf 'A [pa](%s#a(b)) tail.\n' "$G9"
 } >"$root/template/single-repo/docs/planted.md"
 OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
 want="$(
@@ -716,6 +723,10 @@ want="$(
   printf 'An img image.\n'
   printf 'Two: x and y.\n\n'
   printf '```\n[f1](%s)\n```\n\n~~~\n[f2](%s)\n~~~\n' "$G9" "$G9"
+  printf '\n````\n```\n[f3](%s)\n```\n[f4](%s)\n````\n\n' "$G9" "$G9"
+  printf 'An \\[esc](%s) bracket.\n' "$G9"
+  printf 'A [badge](../README.md) badge.\n'
+  printf 'A pa tail.\n'
 )"
 got="$(cat "$root/docs/planted.md" 2>&1)"
 if [ "$got" = "$want" ]; then
