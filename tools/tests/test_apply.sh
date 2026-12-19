@@ -676,9 +676,11 @@ rm -rf "$root"
 #   guarded  the script tests that the file (or its profile) is present before it uses it
 #   gap      a real dead reference in a shipped doc or rule. The owner of that file fixes the
 #            text and deletes the line here; the check itself is never loosened to hide one.
-# Several gaps name a file that ships only with the multi-session profile (rule 11's slot.sh,
-# slot.conf and usage.conf; a product's ../tools/seat-worktree.sh): a core-only apply leaves the
-# file out while the text that names it stays, saying which profile carries it.
+# A Markdown link to a file the chosen profiles leave out is never a gap: apply.sh writes it as
+# its link text, so no applied project carries one. The gaps left are tool paths in prose that
+# name a file shipping only with the multi-session profile (rule 11's slot.sh, slot.conf and
+# usage.conf; a product's ../tools/seat-worktree.sh): a core-only apply leaves the file out while
+# the text that names it stays, saying which profile carries it.
 KNOWN_DEAD_REFS="$(
   cat <<'EOF'
 fixture tools/gate.test.sh -> tools/broken.sh
@@ -739,29 +741,13 @@ guarded .githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit -> tools/check-current-state.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-current-state.sh
-gap .cursor/rules/00-master-guidelines.mdc -> 22-ui-accessibility-and-i18n.mdc
-gap .cursor/rules/02-ledger-tracking.mdc -> 09-multi-session-work.mdc
-gap .cursor/rules/03-doc-style.mdc -> 20-ui-design.mdc
-gap .cursor/rules/03-doc-style.mdc -> 21-ui-layout.mdc
 gap .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
-gap .cursor/rules/06-git-and-version-control.mdc -> 09-multi-session-work.mdc
-gap .cursor/rules/07-task-execution-workflow.mdc -> 08-roles-and-orchestration.mdc#integrator-duties
-gap docs/agents/README.md -> integrator.md
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
 gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/usage.conf
 gap .cursor/rules/16-delivery-and-ci.mdc -> tools/allocate-name.sh
-gap .cursor/rules/30-inclusive-wording.mdc -> 22-ui-accessibility-and-i18n.mdc
-gap CODE_STYLE.md -> .cursor/rules/20-ui-design.mdc
-gap CODE_STYLE.md -> .cursor/rules/21-ui-layout.mdc
-gap CODE_STYLE.md -> .cursor/rules/22-ui-accessibility-and-i18n.mdc
-gap CODE_STYLE.md -> DESIGN.md
-gap CODE_STYLE.md -> LAYOUT.md
-gap CONTRIBUTING.md -> .cursor/rules/08-roles-and-orchestration.mdc
 gap SETUP.md -> ./tools/seat-worktree.sh
-gap SETUP.md -> .cursor/rules/09-multi-session-work.mdc
 gap docs/decisions.md -> tools/allocate-name.sh
-gap docs/docs.md -> spec/README.md
 gap product-template/SETUP.md -> ../tools/seat-worktree.sh
 EOF
 )"
