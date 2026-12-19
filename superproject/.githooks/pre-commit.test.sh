@@ -51,6 +51,53 @@ stage e.md "smile \360\237\230\200\n"
 check refused "emoji refused"
 stage .env 'A=1\n'
 check refused "environment file refused"
+# Secret files are refused by NAME, whatever they hold: every .env.<name> but .env.example, and the
+# key and credential file names (a binary keystore never reaches the content scan, and a key file
+# may hold nothing the secret patterns know). Each is staged with neutral content, some nested. The
+# SSH identities are named one by one, so a look-alike such as id_mapping.md still commits.
+for n in .env.staging .env.test.local sub/.env.production server.pem tls.key store.p12 app.jks \
+  id_rsa id_dsa id_ecdsa sub/id_ed25519 credentials.json .npmrc .netrc; do
+  mkdir -p "$R/sub"
+  stage "$n" 'neutral\n'
+  check refused "secret file refused by name: $n"
+done
+for n in .env.example id_mapping.md .envrc; do
+  mkdir -p "$R/sub"
+  stage "$n" 'neutral\n'
+  check ok "a look-alike of a secret file name is accepted: $n"
+done
+# The key and credential names are the gate.conf key secret-files, read from the index, with the
+# list above as its default: a project that tracks its .npmrc names the files it still refuses.
+mkdir -p "$R/tools"
+printf 'secret-files: *.key id_rsa\n' >"$R/tools/gate.conf"
+git -C "$R" add tools/gate.conf
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: secret-files"
+stage .npmrc 'registry=x\n'
+check ok "secret-files: a name the project dropped from the list commits"
+stage tls.key 'neutral\n'
+check refused "secret-files: a name still on the list is refused"
+stage .env.local 'A=1\n'
+check refused "secret-files: every .env.<name> is refused whatever the key says"
+git -C "$R" rm -q tools/gate.conf
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop secret-files"
+# The shipped .gitignore ignores the same names, so a secret file never shows as untracked work
+# to stage; .env.example and the look-alikes stay visible.
+if [ -f "$HERE/../.gitignore" ]; then
+  GI="$W/gitignore-check"
+  git init -q -b main "$GI"
+  cp "$HERE/../.gitignore" "$GI/.gitignore"
+  for n in .env .env.staging .env.test.local sub/.env.production server.pem tls.key store.p12 \
+    app.jks id_rsa id_dsa id_ecdsa sub/id_ed25519 credentials.json .npmrc .netrc; do
+    if git -C "$GI" check-ignore -q -- "$n"; then pass ".gitignore ignores the secret file $n"; else
+      fail ".gitignore ignores the secret file $n"
+    fi
+  done
+  for n in .env.example id_mapping.md .envrc; do
+    if git -C "$GI" check-ignore -q -- "$n"; then fail ".gitignore leaves the look-alike $n visible"; else
+      pass ".gitignore leaves the look-alike $n visible"
+    fi
+  done
+fi
 stage t.txt 'trailing \n'
 check refused "trailing whitespace refused"
 stage n.txt 'no final newline'
