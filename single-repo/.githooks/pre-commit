@@ -9,7 +9,8 @@
 #   1. No emojis anywhere                       (00-master-guidelines.mdc SS13)
 #   2. No committed secrets                     (14-security-and-secrets.mdc)
 #   3. No agent ledger staged                   (02-ledger-tracking.mdc)
-#   4. No environment file staged               (00-master-guidelines.mdc SS7, SS11)
+#   4. No environment, key or credential file staged, by name; the key and credential names
+#      are tools/gate.conf `secret-files:`     (00-master-guidelines.mdc SS7, SS11; 14)
 #   5. No trailing whitespace, no missing final newline
 #   6. Markdown: no tabs, no unicode arrows/curly quotes/ellipsis, no bare code fences
 #   7. No merge-conflict markers; warn on an oversized file
@@ -205,15 +206,49 @@ done <<EOF
 $STAGED
 EOF
 
-# ---- 4. Environment files ---------------------------------------------------------------------
+# The gate.conf keys are read from the staged gate.conf, so an unstaged edit can neither switch a
+# check off nor on.
+conf_key() { # conf_key <key>: the value of `<key>: <value>` in the staged tools/gate.conf, or nothing
+  git cat-file -e :tools/gate.conf 2>/dev/null || return 0
+  git show :tools/gate.conf 2>/dev/null | sed -n "s/^$1:[[:space:]]*//p" | head -1 \
+    | sed 's/[[:space:]]*$//'
+}
+
+# ---- 4. Secret files, by name -----------------------------------------------------------------
+# Refused by NAME, whatever the file holds: a binary keystore never reaches the content scan, and a
+# key file may hold nothing the secret patterns know. Every `.env.<name>` but `.env.example` is
+# local, whatever the key below says. The key and credential names are the `secret-files:` key of
+# tools/gate.conf (globs on the base name), with SECRET_FILES as the default: many projects track a
+# project .npmrc or a public *.pem fixture, and drop that name there. The SSH identities are named
+# one by one, never id_*, so a file such as id_mapping.md still commits.
+SECRET_FILES='*.pem *.key *.p12 *.jks id_rsa id_dsa id_ecdsa id_ed25519 credentials.json .npmrc .netrc'
+if git cat-file -e :tools/gate.conf 2>/dev/null \
+  && git show :tools/gate.conf 2>/dev/null | grep -q '^secret-files:'; then
+  SECRET_FILES="$(conf_key secret-files)"
+fi
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  case "$(basename "$f")" in
-    .env | .env.local | .env.production | .env.development | .env.*.local)
+  base="$(basename "$f")"
+  case "$base" in
+    .env.example) continue ;;
+    .env | .env.*)
       fail "environment file must not be committed (only .env.example is tracked): $f"
       STATUS=1
+      continue
       ;;
   esac
+  set -f
+  for pat in $SECRET_FILES; do
+    # shellcheck disable=SC2254 # each secret-files entry is a glob by design
+    case "$base" in
+      $pat)
+        fail "key or credential file must not be committed (secret-files in tools/gate.conf): $f"
+        STATUS=1
+        break
+        ;;
+    esac
+  done
+  set +f
 done <<EOF
 $STAGED
 EOF
@@ -334,13 +369,6 @@ EOF
 # default branch: `default-branch:` in tools/gate.conf, else origin's HEAD branch, else main (the
 # local branch, else origin's copy); none of those here, HEAD is compared with, and said. A path
 # matching the `migrations-exempt:` glob (where * also matches /) is skipped.
-# The keys are read from the staged gate.conf, so an unstaged edit can neither switch the check off
-# nor on.
-conf_key() { # conf_key <key>: the value of `<key>: <value>` in the staged tools/gate.conf, or nothing
-  git cat-file -e :tools/gate.conf 2>/dev/null || return 0
-  git show :tools/gate.conf 2>/dev/null | sed -n "s/^$1:[[:space:]]*//p" | head -1 \
-    | sed 's/[[:space:]]*$//'
-}
 MIG_DIR="$(conf_key migrations-dir)"
 MIG_TOUCHED=""
 if [ -n "$MIG_DIR" ]; then
