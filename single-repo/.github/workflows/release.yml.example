@@ -4,11 +4,11 @@
 # its secrets exist. It ships with the artifacts profile (rule 26,
 # .cursor/rules/26-multi-arch-and-multi-platform-builds.mdc).
 #
-# A release builds every target in the target matrix, multiarch.conf beside the checker, and
-# nowhere else. The step after the checkout runs multiarch-check.sh, which fails the job when a
-# build file names fewer targets than the matrix or builds for the runner's architecture alone, so
-# a release can never ship one platform by accident. A product of a superproject has no checker of its own:
-# it reads the workspace root's, checked out beside it at workspace-root/ as ci.yml.example shows.
+# A release builds every target in the target matrix, multiarch.conf beside the checker, and nowhere
+# else. The step after the checkout runs multiarch-check.sh, which fails the job when a build file
+# names fewer targets than the matrix or builds for the runner's architecture alone, so a release
+# can never ship one platform by accident. A product of a superproject has no checker of its own: it
+# reads the workspace root's, checked out beside it at workspace-root/ as ci.yml.example shows.
 # Pin every action to a full commit sha (rule 14).
 
 name: Release
