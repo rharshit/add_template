@@ -85,6 +85,11 @@ touches() {
     README.md | */tools/README.md) add tools/tests/test_tools_index.sh ;;
     */.github/workflows/*) add tools/tests/test_workflow_examples.sh ;;
   esac
+  # Each tool and conf has a row in its tools index: a new, renamed or deleted one changes it.
+  case "$1" in
+    */tools/*.test.sh) ;;
+    */tools/*.sh | */tools/*.conf) add tools/tests/test_tools_index.sh ;;
+  esac
 }
 
 EXPORT="$(mktemp -d "${TMPDIR:-/tmp}/tpl-pre-commit.XXXXXX")" || {
