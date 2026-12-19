@@ -62,6 +62,9 @@ before the build changes.
 - `tools/multiarch-check.sh` reads the matrix and checks that the build files name every target;
   the gate runs it on every run whenever its `multiarch` step is configured in `tools/gate.conf`.
 - Any target that cannot be produced is an entry in `issues.md` or `TODO.md` with the reason.
+- The profile ships `.github/workflows/release.yml.example`, staged off: renaming it to
+  `release.yml` turns the release pipeline on, which is an owner decision. Before any build, it runs
+  `tools/multiarch-check.sh`, so a release cannot ship fewer targets than the matrix.
 
 ## Checklist
 

@@ -67,6 +67,10 @@ ways, against the template at the sha `.template-version` records: an update to 
 left untouched, a file the template added or removed, and a file both sides changed (a merge), with
 the template commits since. It exits 1 when there is something to take - the way to bring a
 project forward.
+The recorded base is rendered (links to left-out files written as text, index rows dropped) by
+today's `apply.sh`, not the one that applied it, so a change to that rendering between versions
+shows as drift: on a file the template left alone the line reads `changed`, counted as the
+project's own edit, and on a file the template also changed it reads `merge`.
 
 For a superproject, after `apply.sh superproject`, add each product:
 
@@ -334,7 +338,7 @@ The self-tests in `tools/tests/` guard the enforcement machinery, beside each sh
 lock protocol in the multi-session rules:
 
 ```bash
-for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
+for t in template/tools/tests/*.sh template/*/tools/*.test.sh template/superproject/product-template/tools/*.test.sh template/.githooks/*.test.sh template/*/.githooks/*.test.sh template/*/.claude/hooks/*.test.sh template/superproject/product-template/.githooks/*.test.sh template/superproject/product-template/.claude/hooks/*.test.sh; do bash "$t" || echo "FAILED: $t"; done
 ```
 
 `test_command_guard.sh` drives the command guard with commands it must block and commands it
