@@ -214,7 +214,7 @@ git -C "$R" rm -q tools/check-gate.sh
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the check-gate stub"
 
 # A refusal never suggests bypassing the hooks; the exec-bit hint names the command that
-# fixes the staged mode; and the no-perl warning says the secret scan is lost too.
+# fixes the staged mode; and the no-perl warning says what the secret scan loses.
 mkdir -p "$R/tools"
 printf '#!/usr/bin/env bash\necho x\n' >"$R/tools/run.sh"
 chmod 644 "$R/tools/run.sh"
@@ -234,6 +234,17 @@ case "$OUT" in
 esac
 if grep -q 'no-verify' "$HERE/pre-commit"; then fail "the hook never mentions bypassing itself"; else pass "the hook never mentions bypassing itself"; fi
 if grep 'perl not found' "$HERE/pre-commit" | grep -q 'secret'; then pass "the no-perl warning names the secret scan"; else fail "the no-perl warning names the secret scan"; fi
+# Without perl the secret check still runs its two grep patterns, so the warning says it is
+# narrowed to them, never that it is skipped.
+PERL_WARN="$(grep 'perl not found' "$HERE/pre-commit")"
+case "$PERL_WARN" in
+  *"secret check is narrowed"*"private key"*"AWS access key"*) pass "the no-perl warning says the secret check is narrowed, and to what" ;;
+  *) fail "the no-perl warning says the secret check is narrowed, and to what ($PERL_WARN)" ;;
+esac
+case "$PERL_WARN" in
+  *skip*secret*) fail "the no-perl warning never says the secret check is skipped ($PERL_WARN)" ;;
+  *) pass "the no-perl warning never says the secret check is skipped" ;;
+esac
 
 # The checker contract for every shipped checker: 0 passes, 1 refuses, 2 (could not check)
 # warns and lets the commit through, any other code refuses. Each runs with stdin closed, so one
