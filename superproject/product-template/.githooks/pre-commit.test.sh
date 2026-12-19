@@ -994,6 +994,18 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   G rm -q -r tools
   G rm -q --cached .githooks/pre-commit
   G commit -q -m "chore: drop the lock tools"
+  # The workspace resolver runs with stdin closed, as every checker does: one that reads stdin
+  # must never swallow the caller's input or wait on it. The stub counts what it was given.
+  mkdir -p "$R/tools"
+  printf '#!/usr/bin/env bash\nwc -c >"%s/ws-stdin.log"\nexit 1\n' "$W" >"$R/tools/workspace-root.sh"
+  printf '#!/usr/bin/env bash\nexit 2\n' >"$R/tools/ledger-claims.sh"
+  stage ws.txt 'ws\n'
+  OUT="$(cd "$R" && printf 'caller input\n' | bash .githooks/pre-commit 2>&1)"
+  l="locks: the workspace resolver runs with stdin closed"
+  [ "$(tr -d ' ' <"$W/ws-stdin.log" 2>/dev/null)" = 0 ] && pass "$l" \
+    || fail "$l (it read $(tr -d ' ' <"$W/ws-stdin.log" 2>/dev/null) bytes)"
+  git -C "$R" reset -q
+  rm -rf "$R/tools" "$R/ws.txt" "$W/ws-stdin.log"
 fi
 
 echo ""
