@@ -610,20 +610,28 @@ G commit -q -m "chore: drop the demo"
 # locked staged paths. The lock key is ledger-claims.sh's own: the first 16 hex characters of the
 # SHA-1 of the workspace-relative path, a product's linked worktree folded onto the product. The
 # real ledger-claims.sh takes the locks when it ships beside this hook; otherwise the test makes
-# the lock directories itself and the hook only needs the file to exist.
+# the lock directories itself and the hook only needs the file to exist. ledger-claims.sh ships
+# only at the workspace root - a product of a superproject never carries it - so the fixtures put
+# it there alone, and the hook must look for it at the root, not in the committing repository.
 if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   REAL_CLAIMS=0
   [ -f "$HERE/../tools/ledger-claims.sh" ] && REAL_CLAIMS=1
-  # lock_repo <repo>: give the repository the hook, workspace-root.sh and ledger-claims.sh.
-  lock_repo() {
-    mkdir -p "$1/tools" "$1/.githooks"
-    cp "$HERE/pre-commit" "$1/.githooks/pre-commit"
-    cp "$HERE/../tools/workspace-root.sh" "$1/tools/"
+  # lock_ws <workspace root>: give the workspace root ledger-claims.sh (untracked until a
+  # lock_repo of the same folder commits its tools/).
+  lock_ws() {
+    mkdir -p "$1/tools"
     if [ "$REAL_CLAIMS" -eq 1 ]; then
       cp "$HERE/../tools/ledger-claims.sh" "$1/tools/"
     else
       printf '#!/usr/bin/env bash\nexit 2\n' >"$1/tools/ledger-claims.sh"
     fi
+  }
+  # lock_repo <repo>: give the repository the hook and workspace-root.sh, as every repository
+  # that runs the hook ships them, and commit its tools/.
+  lock_repo() {
+    mkdir -p "$1/tools" "$1/.githooks"
+    cp "$HERE/pre-commit" "$1/.githooks/pre-commit"
+    cp "$HERE/../tools/workspace-root.sh" "$1/tools/"
     git -C "$1" add .githooks/pre-commit tools
     git -C "$1" -c core.hooksPath=/dev/null commit -q -m "chore: the lock tools"
   }
@@ -656,6 +664,7 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
       fail "$2 (rc=$RC out=$OUT)"
     fi
   }
+  lock_ws "$R"
   lock_repo "$R"
   take x.txt other
   take sub/z.txt other
@@ -689,7 +698,8 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   rm -rf "$R/.cursor/ledger" "$R/x.txt" "$R/y.txt" "$R/mine.txt" "$R/sub"
 
   # A product of a superproject, and a linked worktree of that product, key a path on the
-  # product's own checkout, as ledger-claims.sh folds it.
+  # product's own checkout, as ledger-claims.sh folds it. The product carries the hook and
+  # workspace-root.sh; ledger-claims.sh sits at the workspace root only.
   WSR="$W/ws"
   PRD="$W/prd-origin"
   git init -q -b main "$PRD"
@@ -699,6 +709,7 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   git init -q -b main "$WSR"
   git -C "$WSR" -c protocol.file.allow=always submodule add -q "$PRD" prod >/dev/null 2>&1
   git -C "$WSR" -c core.hooksPath=/dev/null commit -q -m "chore: add prod"
+  lock_ws "$WSR"
   lock_repo "$WSR/prod"
   git -C "$WSR/prod" worktree add -q -b seat "$WSR/prod-seat" >/dev/null 2>&1
   R_SAVED="$R"
@@ -714,6 +725,16 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   lockrun refused "locks: in a product's linked worktree, the path folds onto the product" \
     "$WSR/prod-seat" me
   git -C "$WSR/prod-seat" reset -q
+  # A workspace with a ledger but without ledger-claims.sh is not a multi-session workspace: no
+  # lock check runs, so a lock left in its ledger refuses nothing and draws no warning.
+  mv "$WSR/tools/ledger-claims.sh" "$WSR/tools/ledger-claims.sh.off"
+  printf 'a4\n' >"$WSR/prod/a.txt"
+  git -C "$WSR/prod" add a.txt
+  lockrun ok "locks: a workspace without ledger-claims.sh runs no lock check" "$WSR/prod" me
+  l="locks: a workspace without ledger-claims.sh draws no lock warning"
+  case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  git -C "$WSR/prod" reset -q
+  mv "$WSR/tools/ledger-claims.sh.off" "$WSR/tools/ledger-claims.sh"
   rm -rf "$WSR/.cursor/ledger"
   lockrun ok "locks: no ledger at the workspace root, no lock check" "$WSR/prod" me
   G rm -q -r tools
