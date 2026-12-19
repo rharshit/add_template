@@ -18,7 +18,7 @@ Every checker follows one contract, so a script, a hook or CI can read any of th
 | `0` | verified - the property holds |
 | `0` | nothing to check - a scoped checker (`check-gate.sh`, `check-bridge-drift.sh`) whose scope is empty on this commit, which is normal; it prints `VERDICT: nothing to check`, never `verified` |
 | `1` | a finding - the property does not hold; the lines above the verdict say where |
-| `2` | could not check - bad usage, missing input, not a git repository, or nothing to check |
+| `2` | could not check - bad usage, missing input, not a git repository, or nothing to read |
 | `3` | incomplete: refused by the hook, failed by CI - nothing failed, but a step was skipped for a missing tool (`gate.sh`, `check-gate.sh`, `audit.sh`) |
 
 The last line printed is the verdict: `VERDICT: verified`, `VERDICT: finding`,
