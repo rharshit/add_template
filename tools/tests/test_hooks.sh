@@ -246,6 +246,30 @@ for c in $COPIES; do
   fi
 done
 
+# ---- agent hooks: each ships its own test -------------------------------------------------------
+# A project applied from any variant keeps .claude/hooks/ but not this template's tools/tests/, so
+# each agent hook carries a sibling <stem>.test.sh that the project can run, and that test passes
+# here in every copy.
+for c in $COPIES; do
+  hooks="$TEMPLATE_ROOT/$c/.claude/hooks"
+  [ -d "$hooks" ] || continue
+  for h in "$hooks"/*; do
+    [ -f "$h" ] || continue
+    case "$h" in *.test.sh) continue ;; esac
+    name="$(basename "$h")"
+    t="$hooks/${name%.*}.test.sh"
+    if [ ! -f "$t" ]; then
+      fail "$c agent hook $name: ships .claude/hooks/${name%.*}.test.sh"
+      continue
+    fi
+    if OUT="$(bash "$t" 2>&1 </dev/null)"; then
+      pass "$c agent hook $name: its shipped test passes"
+    else
+      fail "$c agent hook $name: its shipped test passes ($(grep 'FAIL' <<<"$OUT" | head -5))"
+    fi
+  done
+done
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (test_hooks.sh)"
