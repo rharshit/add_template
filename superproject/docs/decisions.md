@@ -7,9 +7,10 @@ log is for rulings that are not architecture.
 
 ## Conventions
 
-- **One id space**: `D-<n>`, never reused. Take the next number from the highest below
-  (`tools/allocate-name.sh decisions --prefix D- --floor <highest n>` where several sessions write
-  at once, so the first reservation in an existing log does not start again at 1).
+- **One id space**: `D-<n>`, never reused. Take the next number from the highest below. Where
+  several sessions write at once, reserve it with
+  `tools/allocate-name.sh decisions --prefix D- --floor <highest n>` (multi-session profile), so
+  the first reservation in an existing log does not start again at 1.
 - **The latest entry wins, and names what it supersedes**; a superseded entry stays, marked.
 - **The answer is quoted verbatim**; anything else in the entry is the recorder's words.
 - Every time is an instant in UTC (rule 23).
