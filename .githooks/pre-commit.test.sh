@@ -55,7 +55,8 @@ fresh() {
   # The checker stub's verdict is set per case through STUB_SYNC_RC.
   sed -i.bak 's/^exit 0$/exit "${STUB_SYNC_RC:-0}"/' "$R/tools/check-variant-sync.sh"
   rm -f "$R/tools/check-variant-sync.sh.bak"
-  for t in apply hooks command_guard prompt_guard ledger_locks variant_sync workflow_examples; do
+  for t in apply hooks command_guard prompt_guard ledger_locks variant_sync workflow_examples \
+    tools_index; do
     stub "tools/tests/test_$t.sh"
   done
   stub .githooks/commit-msg
@@ -87,6 +88,8 @@ fresh() {
   stub apply.sh
   printf 'core: x\n' >"$R/profiles.manifest"
   printf '# readme\n' >"$R/README.md"
+  printf 'license\n' >"$R/LICENSE"
+  printf '# tools\n' >"$R/single-repo/tools/README.md"
   (cd "$R" && G init -q && G add -A && G commit -q -m "chore: seed")
   : >"$STUB_LOG"
   : >"$STUB_LOG.env"
@@ -118,12 +121,23 @@ expect_ran() {
 SYNC=tools/check-variant-sync.sh
 
 fresh
-touch_and_stage README.md
+touch_and_stage LICENSE
 run_hook
 expect_ran "a path no test covers runs the sync check only" "$SYNC"
 
+# The template README's run-them-all loop and each copy's tools index are what
+# test_tools_index reads, so staging either runs it.
 fresh
 touch_and_stage README.md
+run_hook
+expect_ran "the template README runs test_tools_index" "$SYNC tools/tests/test_tools_index.sh"
+fresh
+touch_and_stage single-repo/tools/README.md
+run_hook
+expect_ran "a copy's tools index runs test_tools_index" "$SYNC tools/tests/test_tools_index.sh"
+
+fresh
+touch_and_stage LICENSE
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" tools/check-variant-sync.sh >>"$STUB_LOG"\necho DRIFT-FOUND\nexit 1\n' >"$R/$SYNC"
 (cd "$R" && G add -- "$SYNC")
 run_hook
