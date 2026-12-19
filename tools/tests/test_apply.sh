@@ -612,6 +612,10 @@ done
 # `../../tools/<x>` is the project's tools/<x>); failing that, as a command run from a product,
 # one level below the project root, so `../tools/<x>` is the project's tools/<x>. A workflow
 # ships as <name>.example, inactive until renamed, so either name satisfies it.
+# The link forms the census reads: the title (double or single quotes, or parentheses) and the
+# inline link around a target, in angle brackets or with one level of balanced parentheses.
+TITLE="[[:space:]]+(\"[^\"]*\"|'[^']*'|\\([^()]*\\))"
+INLINE="\\]\\([[:space:]]*(<[^>]*>|([^()<>[:space:]]|\\([^()<>[:space:]]*\\))+)($TITLE)?[[:space:]]*\\)"
 ref_gaps() {
   local root="$1" f home dir ref t tab pat
   tab="$(printf '\t')"
@@ -635,11 +639,14 @@ ref_gaps() {
       done
       case "$f" in
         *.md | *.mdc)
-          # Inline links in each form (a title, angle brackets) and reference definitions.
+          # Inline links in every form a reader follows - spaces inside the parentheses, angle
+          # brackets, one level of parentheses in the target, a title in double or single quotes
+          # or in parentheses - and reference definitions, a footnote ([^n]:) being no link.
           {
-            sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\((<[^>]*>|[^)<> ]+)([ 	]+"[^"]*")?\)' \
-              | sed -E 's/^\]\(//; s/\)$//; s/[ 	]+"[^"]*"$//; s/^<(.*)>$/\1/'
-            sed -nE 's/^ {0,3}\[[^]]+\]:[ 	]+<?([^ >]+)>?.*/\1/p' "$root/$f"
+            sed 's/`[^`]*`//g' "$root/$f" | grep -oE "$INLINE" \
+              | sed -E "s/^\\]\\([[:space:]]*//; s/[[:space:]]*\\)\$//; s/$TITLE\$//; s/^<(.*)>\$/\\1/"
+            sed -nE -e 's/^ {0,3}\[[^]^][^]]*\]:[[:space:]]*<([^>]*)>.*/\1/p' \
+              -e 's/^ {0,3}\[[^]^][^]]*\]:[[:space:]]*([^[:space:]<]+).*/\1/p' "$root/$f"
           } | while IFS= read -r ref; do
             case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
             printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
