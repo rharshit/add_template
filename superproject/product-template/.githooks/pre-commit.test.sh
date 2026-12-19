@@ -392,6 +392,41 @@ hook_run
   || fail "gen-agents: an unstaged good edit cannot pass the check (rc=$RC out=$OUT)"
 drop_stub gen-agents
 
+# The always-on budget: a staged rule (or the budget's conf) runs tools/check-rule-budget.sh on an
+# export of the index. Over the budget is a warning, never a refusal - trimming is a decision, not
+# a blocked commit - and a staged path that is no rule does not run it.
+put_stub check-rule-budget 1 'ran $*'
+mkdir -p "$R/.cursor/rules"
+stage .cursor/rules/00-x.mdc '---\nalwaysApply: true\n---\n# x\n'
+hook_run
+l="rule budget: a staged rule over the budget is accepted"
+[ "$RC" -eq 0 ] && pass "$l" || fail "$l (rc=$RC out=$OUT)"
+l="rule budget: the hook warns that the always-on rules are over their budget"
+case "$OUT" in *"always-on rules"*budget*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+l="rule budget: the check reads the staged rules through --rules"
+case "$(cat "$W/checker.log")" in "ran --rules "*/.cursor/rules*) pass "$l" ;; *) fail "$l ($(cat "$W/checker.log"))" ;; esac
+: >"$W/checker.log"
+stage ok.txt 'fine\n'
+hook_run
+l="rule budget: no rule staged, no budget check"
+if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+drop_stub check-rule-budget
+# With the real checker, where this project ships it: a budget of 10 bytes and one always-on rule.
+if [ -f "$HERE/../tools/check-rule-budget.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/check-rule-budget.sh" "$R/tools/"
+  printf 'BUDGET_BYTES=10\n' >"$R/tools/check-rule-budget.conf"
+  git -C "$R" add tools/check-rule-budget.sh tools/check-rule-budget.conf
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: the rule budget"
+  mkdir -p "$R/.cursor/rules"
+  stage .cursor/rules/00-x.mdc '---\nalwaysApply: true\n---\n# a rule well over ten bytes\n'
+  hook_run
+  l="rule budget: the real check over its budget warns and lets the commit through"
+  case "$RC:$OUT" in 0:*"always-on rules"*budget*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
+  git -C "$R" rm -q tools/check-rule-budget.sh tools/check-rule-budget.conf
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the rule budget"
+fi
+
 # stage_gitlink <path>: stage a gitlink (mode 160000), as a superproject records a product bump.
 stage_gitlink() {
   git -C "$R" update-index --add --cacheinfo "160000,1111111111111111111111111111111111111111,$1"
