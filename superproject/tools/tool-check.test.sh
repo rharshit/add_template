@@ -108,6 +108,20 @@ grep -Eq '^mandatory[[:space:]]+python3([[:space:]|]|$)' "$CONF_FILE" \
 grep -Eq '^optional[[:space:]]+python3([[:space:]|]|$)' "$CONF_FILE" \
   && fail "python3 is listed only once, as mandatory" \
   || pass "python3 is listed only once, as mandatory"
+# The shell tools shellcheck and shfmt are mandatory: tools/gate.sh runs both on every shell file,
+# a missing one makes the gate incomplete (exit 3), and the pre-commit hook refuses an incomplete
+# gate, so no commit that stages a shell file can land without them. The conf says so beside them.
+for t in shellcheck shfmt; do
+  grep -Eq "^mandatory[[:space:]]+$t([[:space:]|]|\$)" "$CONF_FILE" \
+    && pass "$t is mandatory in the shipped conf" \
+    || fail "$t is mandatory in the shipped conf"
+  grep -Eq "^optional[[:space:]]+$t([[:space:]|]|\$)" "$CONF_FILE" \
+    && fail "$t is listed only once, as mandatory" \
+    || pass "$t is listed only once, as mandatory"
+done
+grep -Eiq '^#.*pre-commit.*refuses' "$CONF_FILE" \
+  && pass "the conf names the hook's refusal behind the mandatory shell tools" \
+  || fail "the conf names the hook's refusal behind the mandatory shell tools"
 grep -q '^#.*the one list of the tools this project needs' "$CONF_FILE" \
   && pass "the conf names itself the one dependency list" \
   || fail "the conf names itself the one dependency list"

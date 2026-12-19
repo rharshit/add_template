@@ -252,7 +252,71 @@ case_staged_files() {
     g commit -q -m "chore: add a tool"
 }
 
+# (g) A session in a linked worktree takes its lock in the primary checkout's ledger, the one store
+# every session reads; a lock taken in a private store would never meet another session's.
+case_second_worktree() {
+  local t out key
+  for t in ledger-claims.sh workspace-root.sh; do
+    if [ ! -f "$SRC/tools/$t" ]; then
+      skip "second worktree: $t is not shipped in this project"
+      return 0
+    fi
+  done
+  plain_repo second-worktree || return 0
+  cp -p "$SRC/tools/ledger-claims.sh" tools/
+  printf 'x\n' >x.txt
+  g add tools x.txt && g -c user.email=guard@example.test -c user.name="Guard Test" commit -q \
+    -m "chore: base" || {
+    fail "second worktree: the base commit"
+    return 0
+  }
+  mkdir -p .cursor/ledger
+  g worktree add -q -b seat "$SCRATCH/second-worktree-seat" >/dev/null 2>&1 || {
+    fail "second worktree: a linked worktree is added"
+    return 0
+  }
+  out="$(cd "$SCRATCH/second-worktree-seat" \
+    && bash tools/ledger-claims.sh --take x.txt --prompt guard 2>&1 </dev/null)"
+  if command -v shasum >/dev/null 2>&1; then key="$(printf 'x.txt' | shasum)"; else
+    key="$(printf 'x.txt' | sha1sum)"
+  fi
+  key="$(cut -c1-16 <<<"$key")"
+  if [ -f "$REPO/.cursor/ledger/locks/file-$key/meta" ]; then
+    pass "second worktree: the lock lands in the primary checkout's ledger"
+  else
+    fail "second worktree: the lock lands in the primary checkout's ledger ($out)"
+  fi
+  if [ -e "$SCRATCH/second-worktree-seat/.cursor" ]; then
+    fail "second worktree: no ledger is made in the linked worktree"
+  else
+    pass "second worktree: no ledger is made in the linked worktree"
+  fi
+}
+
+# (h) The agent command guard blocks a whole-tree command that would discard or sweep up work
+# another session has not committed.
+case_command_guard() {
+  local guard="$SRC/.claude/hooks/command-guard.py" c json rc
+  if [ ! -f "$guard" ]; then
+    skip "command guard: .claude/hooks/command-guard.py is not shipped in this project"
+    return 0
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    skip "command guard: python3 is not installed"
+    return 0
+  fi
+  for c in "git stash" "git reset --hard"; do
+    json="$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$c")"
+    printf '%s' "$json" | python3 "$guard" >/dev/null 2>&1
+    rc=$?
+    if [ "$rc" -eq 2 ]; then pass "command guard: '$c' is blocked"; else
+      fail "command guard: '$c' is blocked (exit $rc)"
+    fi
+  done
+}
+
 CASES="merge_trailer revert_generated fixup_scissors empty_inputs gate_missing_tool staged_files"
+CASES="$CASES second_worktree command_guard"
 for c in $CASES; do
   "case_$c"
   cd "$SCRATCH" || exit 1

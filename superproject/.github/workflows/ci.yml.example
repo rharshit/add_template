@@ -61,6 +61,12 @@ jobs:
       - name: Product agent files point at existing root rules
         run: ./tools/check-bridge-drift.sh
 
+      # A product that replaces its skeleton gate must still answer the way the root hook and CI
+      # read it: exit 3 or 0 without its toolchain, the same answer from any folder, exit 2 for an
+      # unknown option. This runs every product gate with only bash and git on PATH.
+      - name: Product gates honour the gate contract
+        run: ./tools/check-gate-contract.sh
+
       - name: No placeholders left
         run: ./tools/check-placeholders.sh
 

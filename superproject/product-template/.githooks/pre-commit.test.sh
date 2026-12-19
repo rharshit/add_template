@@ -410,6 +410,112 @@ for crc in 1 2 5; do
   drop_stub check-gitlinks
 done
 
+# The gate contract at a superproject root: a staged gitlink whose product changed its
+# tools/gate.sh between the recorded commit and the staged one runs tools/check-gate-contract.sh,
+# through the checker contract; a bump that leaves the gate alone does not run it. The product is a
+# real repository, so the hook can compare the two commits.
+GP="$R/gprod"
+git init -q -b main "$GP"
+mkdir -p "$GP/tools"
+printf '#!/usr/bin/env bash\necho "VERDICT: verified"\nexit 0\n' >"$GP/tools/gate.sh"
+printf 'a\n' >"$GP/a.txt"
+git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
+GP0="$(git -C "$GP" rev-parse HEAD)"
+git -C "$R" update-index --add --cacheinfo "160000,$GP0,gprod"
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: record gprod"
+printf 'a2\n' >"$GP/a.txt"
+git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: no gate change"
+GP_SAME="$(git -C "$GP" rev-parse HEAD)"
+printf '#!/usr/bin/env bash\necho changed\necho "VERDICT: verified"\nexit 0\n' >"$GP/tools/gate.sh"
+git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: gate change"
+GP_GATE="$(git -C "$GP" rev-parse HEAD)"
+for crc in 1 2 5; do
+  put_stub check-gate-contract "$crc" 'ran $*'
+  git -C "$R" update-index --cacheinfo "160000,$GP_GATE,gprod"
+  hook_run
+  l="check-gate-contract runs for a bump that changes the product's gate"
+  if grep -q '^ran' "$W/checker.log"; then pass "$l (exit $crc)"; else fail "$l (exit $crc)"; fi
+  verdict_is "$crc" "check-gate-contract exit $crc, a bump that changes the gate: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-gate-contract: the refusal names the gate contract"
+    case "$OUT" in *"gate contract"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    : >"$W/checker.log"
+    git -C "$R" update-index --cacheinfo "160000,$GP_SAME,gprod"
+    hook_run
+    l="check-gate-contract does not run for a bump that leaves the gate alone"
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+  fi
+  drop_stub check-gate-contract
+done
+# With the real checker, where this project ships it: a planted gate that fails without its
+# toolchain (exit 1 where the contract wants 3 or 0) is refused.
+if [ -f "$HERE/../tools/check-gate-contract.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/check-gate-contract.sh" "$R/tools/"
+  git -C "$R" add tools/check-gate-contract.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: the gate contract checker"
+  printf '#!/usr/bin/env bash\necho "VERDICT: finding"\nexit 1\n' >"$GP/tools/gate.sh"
+  git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: a bad gate"
+  git -C "$R" update-index --cacheinfo "160000,$(git -C "$GP" rev-parse HEAD),gprod"
+  hook_run
+  l="a bump to a product gate that breaks the contract is refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"gate contract"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  git -C "$R" rm -q tools/check-gate-contract.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the gate contract checker"
+fi
+git -C "$R" rm -q --cached gprod
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop gprod"
+rm -rf "$GP"
+
+# A rule's dated current-state block names the workflows on disk: staging a workflow file or rule
+# 16 runs tools/check-current-state.sh on an export of the index (--root), through the checker
+# contract. Staging anything else does not run it.
+for crc in 1 2 5; do
+  put_stub check-current-state "$crc" 'ran $1 $(ls "$2/.github/workflows" 2>/dev/null)'
+  mkdir -p "$R/.github/workflows"
+  stage .github/workflows/ci.yml 'name: ci\n'
+  hook_run
+  verdict_is "$crc" "check-current-state exit $crc, a workflow staged: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-current-state reads the staged tree through --root"
+    case "$(cat "$W/checker.log")" in 'ran --root ci.yml') pass "$l" ;; *) fail "$l ($(cat "$W/checker.log"))" ;; esac
+    l="check-current-state: the refusal names the current-state block"
+    case "$OUT" in *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    : >"$W/checker.log"
+    mkdir -p "$R/.cursor/rules"
+    stage .cursor/rules/16-delivery-and-ci.mdc '# 16\n'
+    hook_run
+    l="check-current-state runs when rule 16 is staged"
+    if [ "$RC" -ne 0 ] && [ -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+    : >"$W/checker.log"
+    stage ok.txt 'fine\n'
+    hook_run
+    l="check-current-state does not run without a workflow or rule 16 staged"
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+  fi
+  drop_stub check-current-state
+done
+# With the real checker, where this project ships it: a block naming a workflow that is not there
+# is refused; a block still holding a fill marker cannot be judged, so the hook warns.
+if [ -f "$HERE/../tools/check-current-state.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/check-current-state.sh" "$R/tools/"
+  git -C "$R" add tools/check-current-state.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: the current-state checker"
+  mkdir -p "$R/.cursor/rules"
+  stage .cursor/rules/16-delivery-and-ci.mdc '# 16\n\n## Current state (2026-01-01)\n\nCI runs `ci.yml`.\n'
+  hook_run
+  l="a current-state block naming a missing workflow is refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  mkdir -p "$R/.cursor/rules"
+  stage .cursor/rules/16-delivery-and-ci.mdc "# 16\n\n## Current state (2026-01-01)\n\n<<""FILL: the workflows>>\n"
+  hook_run
+  l="a current-state block still holding a fill marker warns and lets the commit through"
+  case "$RC:$OUT" in 0:*"could not check"*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
+  git -C "$R" rm -q tools/check-current-state.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the current-state checker"
+fi
+
 # Forward-only migrations (rule 16). A migration is compared with the DEFAULT branch, not
 # HEAD: one added on this branch may still be edited before it merges; one already on the default
 # branch is never edited, renamed or deleted. The default branch comes from a `default-branch:`

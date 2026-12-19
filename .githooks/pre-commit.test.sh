@@ -74,6 +74,8 @@ fresh() {
     mkdir -p "$R/$v/.claude/hooks" "$R/$v/.cursor/rules"
     printf 'x\n' >"$R/$v/.claude/hooks/command-guard.py"
     printf 'x\n' >"$R/$v/.claude/hooks/prompt-guard.sh"
+    stub "$v/.claude/hooks/command-guard.test.sh"
+    stub "$v/.claude/hooks/prompt-guard.test.sh"
     printf '{}\n' >"$R/$v/.claude/settings.json"
     printf 'x\n' >"$R/$v/.cursor/rules/02-ledger-tracking.mdc"
     printf 'x\n' >"$R/$v/.cursor/rules/09-multi-session-work.mdc"
@@ -161,12 +163,15 @@ expect_ran "a variant hook runs its own test, test_hooks and test_apply" \
 fresh
 touch_and_stage superproject/.claude/hooks/command-guard.py
 run_hook
-expect_ran "the command guard runs test_command_guard" "$SYNC tools/tests/test_command_guard.sh"
+# An agent hook written in another language than shell still runs the test that ships beside it.
+expect_ran "the command guard runs its own test and test_command_guard" \
+  "superproject/.claude/hooks/command-guard.test.sh $SYNC tools/tests/test_command_guard.sh"
 
 fresh
 touch_and_stage single-repo/.claude/hooks/prompt-guard.sh superproject/.claude/settings.json
 run_hook
-expect_ran "the prompt guard and agent settings run test_prompt_guard" "$SYNC tools/tests/test_prompt_guard.sh"
+expect_ran "the prompt guard and agent settings run its own test and test_prompt_guard" \
+  "single-repo/.claude/hooks/prompt-guard.test.sh $SYNC tools/tests/test_prompt_guard.sh"
 
 fresh
 touch_and_stage superproject/.cursor/rules/09-multi-session-work.mdc

@@ -153,6 +153,17 @@ reg "$W/order2.md" 10 "| R-10 | ten | high |
 run --check "$W/order2.md"
 expect "wrong id order" 1 "order"
 
+# The summary needs one row per entry with its severity; its row order and titles are
+# --write's to render, so a table in another order or with a shorter title still passes.
+E="$(
+  entry R-01 "one" high open
+  entry R-02 "two" low open
+)"
+reg "$W/roworder.md" 2 "| R-02 | two | low |
+| R-01 | one | high |" "$E"
+run --check "$W/roworder.md"
+expect "summary rows in another order are accepted" 0 "VERDICT: verified"
+
 # Summary row missing.
 E="$(
   entry R-01 "one" high open
@@ -162,11 +173,29 @@ reg "$W/missing.md" 2 "| R-01 | one | high |" "$E"
 run --check "$W/missing.md"
 expect "table row missing" 1 "R-02"
 
-# Title mismatch.
+# A summary title unlike the entry's is accepted; --write still renders the entry's title.
 reg "$W/title.md" 2 "| R-01 | uno | high |
 | R-02 | two | low |" "$E"
 run --check "$W/title.md"
-expect "title mismatch" 1 "title"
+expect "a summary title unlike the entry's is accepted" 0 "VERDICT: verified"
+run --write "$W/title.md"
+contains "$(cat "$W/title.md")" '| R-01 | one | high |' && pass "write renders the entry's title" \
+  || fail "write renders the entry's title ($(cat "$W/title.md"))"
+reg "$W/roworder.md" 2 "| R-02 | two | low |
+| R-01 | one | high |" "$E"
+run --write "$W/roworder.md"
+l="write renders the rows in entry order"
+case "$(cat "$W/roworder.md")" in
+  *'| R-01 | one | high |'*'| R-02 | two | low |'*) pass "$l" ;;
+  *) fail "$l ($(cat "$W/roworder.md"))" ;;
+esac
+
+# A row with no entry is still a finding.
+reg "$W/extra.md" 3 "| R-01 | one | high |
+| R-02 | two | low |
+| R-03 | three | low |" "$E"
+run --check "$W/extra.md"
+expect "summary row with no entry" 1 "summary row R-03 has no entry"
 
 # Severity mismatch in the table.
 reg "$W/sevrow.md" 2 "| R-01 | one | medium |
@@ -215,8 +244,8 @@ reg "$W/tick.md" 1 "| R-01 | one | high |" "$E"
 run --check "$W/tick.md"
 expect "state not starting with a letter" 1 'state "`fixed`"'
 
-# Fields run Severity, then Status, then State and Products in either order (the live registers
-# write Products first, a proven form the template accepts); any other order is a finding.
+# Fields run Severity first, then Status, State and Products in any order (registers in use write
+# Status after State, and Products first); a field above Severity is a finding.
 fields() { # fields <id> <field lines...>
   local id="$1"
   shift
@@ -235,7 +264,7 @@ expect "fields in order, Status optional" 0 "VERDICT: verified"
 E="$(fields R-01 '**Severity:** high' '**State:** open' '**Status:** confirmed')"
 reg "$W/forder2.md" 1 "| R-01 | R-01 | high |" "$E"
 run --check "$W/forder2.md"
-expect "State before Status" 1 "R-01: field Status follows State"
+expect "Status after State is accepted" 0 "VERDICT: verified"
 E="$(fields R-01 '**Severity:** high' '**Status:** x' '**Products:** `a`' '**State:** open')"
 reg "$W/forder3.md" 1 "| R-01 | R-01 | high |" "$E"
 run --check "$W/forder3.md"
@@ -247,7 +276,11 @@ expect "State before Products is accepted" 0 "VERDICT: verified"
 E="$(fields R-01 '**Severity:** high' '**Products:** `a`' '**Status:** x' '**State:** open')"
 reg "$W/forder5.md" 1 "| R-01 | R-01 | high |" "$E"
 run --check "$W/forder5.md"
-expect "Products before Status" 1 "R-01: field Status follows Products"
+expect "Products before Status is accepted" 0 "VERDICT: verified"
+E="$(fields R-01 '**Status:** x' '**Severity:** high' '**State:** open')"
+reg "$W/forder6.md" 1 "| R-01 | R-01 | high |" "$E"
+run --check "$W/forder6.md"
+expect "Status above Severity" 1 "R-01: field Severity follows Status"
 
 # Bad state word.
 E="$(entry R-01 "one" high pending)"

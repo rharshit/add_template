@@ -670,15 +670,87 @@ want="$(printf '%s\n' ".cursor/rules/01-x.mdc -> ../../tools/gone.md" \
   || fail "refs: a ../ reference resolves from its file's own folder (got: $got)"
 rm -rf "$root"
 
+# profile_of <reference>: the profile profiles.manifest ships the referenced file with, or nothing.
+profile_of() {
+  local ref="$1"
+  while :; do
+    case "$ref" in ./*) ref="${ref#./}" ;; ../*) ref="${ref#../}" ;; *) break ;; esac
+  done
+  awk -v r="$ref" '!/^#/ && NF >= 2 {
+    if ($2 == r || (substr($2, length($2)) == "/" && index(r, $2) == 1)) { print $1; exit }
+  }' "$TEMPLATE_ROOT/profiles.manifest"
+}
+# profile_named <file> <reference> <profile>: true when every line of <file> naming <reference>
+# names it inside a code span, and the block holding that line names "<profile> profile". A block
+# is the paragraph or the list item holding the line: it runs up to a blank line or the line that
+# starts the list item, and down to a blank line or the next list item, so a re-wrap of the
+# paragraph never moves the name out of it.
+profile_named() {
+  awk -v ref="$2" -v want="$3 profile" '
+    function item(l) { return l ~ /^[ \t]*([-*+]|[0-9]+\.)[ \t]/ }
+    { line[NR] = $0 }
+    END {
+      hits = 0
+      for (i = 1; i <= NR; i++) {
+        if (!index(line[i], ref)) continue
+        hits++
+        s = line[i]; inspan = 0
+        while (match(s, /`[^`]*`/)) {
+          if (index(substr(s, RSTART, RLENGTH), ref)) inspan = 1
+          s = substr(s, RSTART + RLENGTH)
+        }
+        if (!inspan) exit 1
+        a = i
+        while (a > 1 && !item(line[a]) && line[a - 1] !~ /^[ \t]*$/) a--
+        b = i
+        while (b < NR && line[b + 1] !~ /^[ \t]*$/ && !item(line[b + 1])) b++
+        text = ""
+        for (k = a; k <= b; k++) text = text " " line[k]
+        gsub(/[ \t]+/, " ", text)
+        if (!index(text, want)) exit 1
+      }
+      exit (hits ? 0 : 1)
+    }
+  ' "$1"
+}
+root="$(mktemp -d "${TMPDIR:-/tmp}/apply-profile.XXXXXX")"
+printf -- '- **A rule.** Run `tools/slot.sh` (multi-session profile) first.\n' >"$root/same.md"
+printf -- '- **A rule.** Two files hold them (multi-session profile):\n  `tools/slot.conf` holds the count;\n  `tools/usage.conf` holds the floors.\n' \
+  >"$root/up.md"
+printf -- '- **One item** (multi-session profile).\n- **Another item.** Run `tools/slot.sh` here.\n' \
+  >"$root/prev.md"
+printf -- 'Run tools/slot.sh (multi-session profile).\n' >"$root/bare.md"
+profile_named "$root/same.md" tools/slot.sh multi-session \
+  && pass "profile: a code-span mention naming its profile on the same line is accepted" \
+  || fail "profile: a code-span mention naming its profile on the same line is accepted"
+profile_named "$root/up.md" tools/usage.conf multi-session \
+  && pass "profile: the profile named two lines up in the same list item is accepted" \
+  || fail "profile: the profile named two lines up in the same list item is accepted"
+profile_named "$root/prev.md" tools/slot.sh multi-session \
+  && fail "profile: a profile named only in the previous list item is refused" \
+  || pass "profile: a profile named only in the previous list item is refused"
+profile_named "$root/bare.md" tools/slot.sh multi-session \
+  && fail "profile: a mention outside a code span is refused" \
+  || pass "profile: a mention outside a code span is refused"
+[ "$(profile_of ../tools/seat-worktree.sh)" = multi-session ] \
+  && pass "profile: a ../ reference is looked up in the manifest" \
+  || fail "profile: a ../ reference is looked up in the manifest ($(profile_of ../tools/seat-worktree.sh))"
+rm -rf "$root"
+
 # Known dead references, one per line: <kind> <file> -> <reference>. An entry no apply below
 # produces fails as stale, so the list can only shrink. Kinds:
 #   fixture  a test names a file it writes in its own scratch tree; not a reference to ship
 #   guarded  the script tests that the file (or its profile) is present before it uses it
+#   profile  a code-span mention of a file that ships only with a profile, in a block (the
+#            paragraph or list item) that names that profile: the reader is told the file comes
+#            with the profile. Each such entry is checked on every apply that produces it.
 #   gap      a real dead reference in a shipped doc or rule. The owner of that file fixes the
 #            text and deletes the line here; the check itself is never loosened to hide one.
-# Several gaps name a file that ships only with the multi-session profile (rule 11's slot.sh,
-# slot.conf and usage.conf; a product's ../tools/seat-worktree.sh): a core-only apply leaves the
-# file out while the text that names it stays, saying which profile carries it.
+# A Markdown link to a file the chosen profiles leave out is never a gap: apply.sh writes it as
+# its link text, so no applied project carries one. The tool paths left name a file shipping only
+# with the multi-session profile (rule 11's slot.sh, slot.conf and usage.conf; a product's
+# ../tools/seat-worktree.sh): a core-only apply leaves the file out while the text that names it
+# stays, saying which profile carries it, so they are of kind profile.
 KNOWN_DEAD_REFS="$(
   cat <<'EOF'
 fixture tools/gate.test.sh -> tools/broken.sh
@@ -732,30 +804,21 @@ guarded product-template/.githooks/pre-commit -> tools/check-gitlinks.sh
 guarded .githooks/pre-commit -> tools/ledger-claims.sh
 guarded product-template/.githooks/pre-commit -> tools/ledger-claims.sh
 guarded product-template/.githooks/post-merge -> tools/gen-agents.sh
-gap .cursor/rules/00-master-guidelines.mdc -> 22-ui-accessibility-and-i18n.mdc
-gap .cursor/rules/02-ledger-tracking.mdc -> 09-multi-session-work.mdc
-gap .cursor/rules/03-doc-style.mdc -> 20-ui-design.mdc
-gap .cursor/rules/03-doc-style.mdc -> 21-ui-layout.mdc
-gap .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
-gap .cursor/rules/06-git-and-version-control.mdc -> 09-multi-session-work.mdc
-gap .cursor/rules/07-task-execution-workflow.mdc -> 08-roles-and-orchestration.mdc#integrator-duties
-gap docs/agents/README.md -> integrator.md
-gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
-gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
-gap .cursor/rules/11-concurrency-and-resources.mdc -> tools/usage.conf
-gap .cursor/rules/16-delivery-and-ci.mdc -> tools/allocate-name.sh
-gap .cursor/rules/30-inclusive-wording.mdc -> 22-ui-accessibility-and-i18n.mdc
-gap CODE_STYLE.md -> .cursor/rules/20-ui-design.mdc
-gap CODE_STYLE.md -> .cursor/rules/21-ui-layout.mdc
-gap CODE_STYLE.md -> .cursor/rules/22-ui-accessibility-and-i18n.mdc
-gap CODE_STYLE.md -> DESIGN.md
-gap CODE_STYLE.md -> LAYOUT.md
-gap CONTRIBUTING.md -> .cursor/rules/08-roles-and-orchestration.mdc
-gap SETUP.md -> ./tools/seat-worktree.sh
-gap SETUP.md -> .cursor/rules/09-multi-session-work.mdc
-gap docs/decisions.md -> tools/allocate-name.sh
-gap docs/docs.md -> spec/README.md
-gap product-template/SETUP.md -> ../tools/seat-worktree.sh
+guarded tools/guard-faults.test.sh -> tools/ledger-claims.sh
+guarded .githooks/pre-commit -> tools/check-gate-contract.sh
+guarded product-template/.githooks/pre-commit -> tools/check-gate-contract.sh
+guarded .githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
+guarded product-template/.githooks/pre-commit -> tools/check-current-state.sh
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-current-state.sh
+profile .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
+profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
+profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
+profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/usage.conf
+profile .cursor/rules/16-delivery-and-ci.mdc -> tools/allocate-name.sh
+profile SETUP.md -> ./tools/seat-worktree.sh
+profile docs/decisions.md -> tools/allocate-name.sh
+profile product-template/SETUP.md -> ../tools/seat-worktree.sh
 EOF
 )"
 ALL_PROFILES=interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai
@@ -773,6 +836,18 @@ for v in single-repo superproject; do
       [ -n "$g" ] || continue
       grep -qxF -- "$g" <<<"$(sed -E 's/^[a-z]+ //' <<<"$KNOWN_DEAD_REFS")" || printf '%s\n' "$g"
     done <<<"$gaps")"
+    while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      grep -qxF -- "profile $g" <<<"$KNOWN_DEAD_REFS" || continue
+      f="${g%% -> *}"
+      r="${g#* -> }"
+      p="$(profile_of "$r")"
+      if [ -z "$p" ]; then
+        fail "$v profiles $label: $g is of kind profile, but no profile ships $r"
+      elif ! profile_named "$root/$f" "$r" "$p"; then
+        fail "$v profiles $label: $g is of kind profile, but its block does not name the $p profile"
+      fi
+    done <<<"$gaps"
     if [ -z "$unknown" ]; then
       pass "$v profiles $label: every named tool, workflow and link exists, or is known"
     else
@@ -791,7 +866,7 @@ else
   fail "refs: KNOWN_DEAD_REFS entries no apply produces (delete them):"
   printf '%s\n' "$stale" | sed 's/^/         /'
 fi
-bad_kind="$(grep -vE '^(fixture|guarded|gap) ' <<<"$KNOWN_DEAD_REFS")"
+bad_kind="$(grep -vE '^(fixture|guarded|profile|gap) ' <<<"$KNOWN_DEAD_REFS")"
 [ -z "$bad_kind" ] && pass "refs: every known entry has a kind" \
   || fail "refs: known entries without a kind: $bad_kind"
 rm -f "$seen"

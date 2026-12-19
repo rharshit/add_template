@@ -22,14 +22,17 @@
 #  12. Shipped checkers, when present: the gate (tools/gate.sh --staged), register summaries
 #      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
 #      paths (tools/check-portable-paths.sh), the agent harness settings when one is staged
-#      (tools/check-hook-timeouts.sh, on an export of the index), agent wrappers generated from
-#      their briefs (tools/gen-agents.sh --check), and, in a superproject root, each bumped
+#      (tools/check-hook-timeouts.sh, on an export of the index), a rule's current-state block
+#      when a workflow file or rule 16 is staged (tools/check-current-state.sh, on an export of
+#      the index), agent wrappers generated from their briefs (tools/gen-agents.sh --check),
+#      and, in a superproject root, each bumped
 #      product's gate (tools/check-gate.sh), a staged gitlink against its product's checkout
 #      (tools/check-gitlinks.sh --index), and the products' rule bridges when an agent index file
-#      or a gitlink is staged (tools/check-bridge-drift.sh). A gate exit 1 refuses; exit 3
-#      (incomplete: a step skipped for a missing tool) refuses with its own message naming the
-#      tool to install; exit 2 (could not run) warns and lets the commit through; any other code
-#      (a gate stopped part way) refuses. Every other checker: 0 passes, 2 (could not check)
+#      or a gitlink is staged (tools/check-bridge-drift.sh), and the gate contract when a staged
+#      gitlink changes its product's tools/gate.sh (tools/check-gate-contract.sh). A gate exit 1
+#      refuses; exit 3 (incomplete: a step skipped for a missing tool) refuses with its own
+#      message naming the tool to install; exit 2 (could not run) warns and lets the commit
+#      through; any other code (a gate stopped part way) refuses. Every other checker: 0 passes, 2 (could not check)
 #      warns, any other code refuses.
 #  13. A staged .githooks/<name> or <name>.test.sh runs .githooks/<name>.test.sh from an export
 #      of the index. When only tests are staged and only they fail, that is the red step of strict
@@ -470,6 +473,16 @@ if [ -f tools/check-hook-timeouts.sh ] \
 seconds, a command not rooted at the project folder, or a missing hook file \
 (tools/check-hook-timeouts.sh)"
 fi
+# A rule's dated current-state block names the workflows on disk, and goes stale the moment one is
+# added, renamed or removed: a staged workflow file, or a staged rule 16 (whose block it is), runs
+# the check on an export of the index, so the staged workflows and rules are what is compared.
+if [ -f tools/check-current-state.sh ] \
+  && grep -qE '^(\.github/workflows/|\.cursor/rules/16-delivery-and-ci\.mdc$)' <<<"$ALL_STAGED" \
+  && export_index "the current-state check (tools/check-current-state.sh)"; then
+  out="$(bash tools/check-current-state.sh --root "$IDX" 2>&1 </dev/null)"
+  checker_verdict $? "$out" "a rule's current-state block is out of step with the workflows - a \
+named workflow missing, one present and unnamed, or no date (tools/check-current-state.sh)"
+fi
 if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
   out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"
   checker_verdict $? "$out" \
@@ -501,6 +514,29 @@ if [ -f tools/check-gitlinks.sh ] && [ "$GITLINK_STAGED" -eq 1 ]; then
   out="$(bash tools/check-gitlinks.sh --index 2>&1 </dev/null)"
   checker_verdict $? "$out" \
     "a staged gitlink does not match its product's checkout (tools/check-gitlinks.sh --index)"
+fi
+# A bump that changes a product's tools/gate.sh can break the gate's exit contract, which the
+# root hook, the product's own hook and CI all read; check-gate-contract.sh runs every product
+# gate without its toolchain. The product's own history says whether the gate changed between the
+# recorded and the staged commit; a new product, or one git cannot compare, counts as changed.
+# git exports GIT_DIR to a hook and it overrides `git -C`, so it is dropped for the comparison.
+if [ -f tools/check-gate-contract.sh ] && [ "$GITLINK_STAGED" -eq 1 ]; then
+  GATE_BUMPED=0
+  while IFS="$(printf '\t')" read -r meta path; do
+    # meta: :<old mode> <new mode> <old sha> <new sha> <status>
+    read -r omode nmode osha nsha _ <<<"$meta"
+    [ "$nmode" = 160000 ] || continue
+    if [ "$omode" != ":160000" ] || ! env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE \
+      git -C "$path" diff --quiet "$osha" "$nsha" -- tools/gate.sh 2>/dev/null; then
+      GATE_BUMPED=1
+    fi
+  done <<<"$RAW"
+  if [ "$GATE_BUMPED" -eq 1 ]; then
+    out="$(bash tools/check-gate-contract.sh 2>&1 </dev/null)"
+    checker_verdict $? "$out" "a bumped product's gate breaks the gate contract - exit 3 or 0 \
+without its toolchain, the same answer from any folder, exit 2 for an unknown option \
+(tools/check-gate-contract.sh)"
+  fi
 fi
 if [ -f tools/check-bridge-drift.sh ] && { [ "$GITLINK_STAGED" -eq 1 ] \
   || grep -qE '(^|/)(CLAUDE|AGENTS)\.md$' <<<"$ALL_STAGED"; }; then

@@ -10,7 +10,8 @@
 #   2. The self-tests the staged paths touch, and only those (the full set takes minutes):
 #        - a staged test runs itself: any *.test.sh, and tools/tests/test_*.sh;
 #        - a staged file runs the test beside it: <name>.test.sh, or <stem>.test.sh for <stem>.sh
-#          and for <stem>.conf (the configuration a tool reads);
+#          and for <stem>.conf (the configuration a tool reads), and for an agent hook under
+#          .claude/hooks/ whatever its language (command-guard.py runs command-guard.test.sh);
 #        - the template tests in tools/tests/ run for the paths they read, per TOUCHES below.
 #      A test that no longer exists in the index is skipped; a deleted file still runs the test
 #      beside it, because a deletion can break it.
@@ -41,6 +42,11 @@ cd "$TOP" || exit 2
 
 # TOUCHES: which template test reads which staged paths. Keep it in step with tools/tests/.
 touches() {
+  # An agent hook ships its test beside it as <stem>.test.sh whatever the hook's language; the
+  # stem rule in the loop below maps only .sh and .conf, so a Python hook is mapped here.
+  case "$1" in
+    */.claude/hooks/*.*) add "${1%.*}.test.sh" ;;
+  esac
   # Any shipped file could carry an audit id, so every shipped path runs the scan.
   case "$1" in
     single-repo/* | superproject/* | tools/tests/test_no_audit_ids.sh)
