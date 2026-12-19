@@ -783,6 +783,7 @@ fixture product-template/.githooks/pre-commit.test.sh -> tools/check-bridge-drif
 fixture product-template/.githooks/pre-commit.test.sh -> tools/check-gitlinks.sh
 fixture .githooks/pre-commit.test.sh -> tools/ledger-claims.sh
 fixture product-template/.githooks/pre-commit.test.sh -> tools/ledger-claims.sh
+fixture product-template/.githooks/pre-commit.test.sh -> tools/gen-agents.sh
 fixture tools/install-git-hooks.test.sh -> tools/check-gitlinks.sh
 fixture product-template/tools/install-git-hooks.test.sh -> tools/check-gitlinks.sh
 guarded .githooks/pre-commit -> tools/check-gate.sh

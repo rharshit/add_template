@@ -46,7 +46,11 @@
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
-# are read with core.quotepath=off, so a non-ASCII name is scanned rather than skipped.
+# are read with core.quotepath=off, so a non-ASCII name is scanned rather than skipped. The check
+# 12 checkers read the staged file or an export of the index, and the gate.conf keys come from
+# the staged gate.conf. Two read checkouts instead: tools/check-gate.sh and
+# tools/check-bridge-drift.sh read each product's checkout, which tools/check-gitlinks.sh --index
+# ties to the staged gitlink.
 #
 # Portability: POSIX-ish bash 3.2 (macOS default), no `mapfile`, no bash 4 features. Unicode
 # matching goes through `perl`, because BSD grep has no `-P`. If perl is unavailable, the unicode
@@ -329,9 +333,12 @@ EOF
 # default branch: `default-branch:` in tools/gate.conf, else origin's HEAD branch, else main (the
 # local branch, else origin's copy); none of those here, HEAD is compared with, and said. A path
 # matching the `migrations-exempt:` glob (where * also matches /) is skipped.
-conf_key() { # conf_key <key>: the value of `<key>: <value>` in tools/gate.conf, or nothing
-  [ -f tools/gate.conf ] || return 0
-  sed -n "s/^$1:[[:space:]]*//p" tools/gate.conf | head -1 | sed 's/[[:space:]]*$//'
+# The keys are read from the staged gate.conf, so an unstaged edit can neither switch the check off
+# nor on.
+conf_key() { # conf_key <key>: the value of `<key>: <value>` in the staged tools/gate.conf, or nothing
+  git cat-file -e :tools/gate.conf 2>/dev/null || return 0
+  git show :tools/gate.conf 2>/dev/null | sed -n "s/^$1:[[:space:]]*//p" | head -1 \
+    | sed 's/[[:space:]]*$//'
 }
 MIG_DIR="$(conf_key migrations-dir)"
 MIG_TOUCHED=""
@@ -488,8 +495,14 @@ if [ -f tools/check-current-state.sh ] \
   checker_verdict $? "$out" "a rule's current-state block is out of step with the workflows - a \
 named workflow missing, one present and unnamed, or no date (tools/check-current-state.sh)"
 fi
-if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
-  out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"
+# gen-agents.sh works from its repository's top level, so this checkout's tool runs in the export
+# of the index with git told that the export is the work tree: it compares the staged briefs with
+# the staged wrappers.
+if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)' \
+  && export_index "the agent wrapper check (tools/gen-agents.sh --check)"; then
+  gd="$(git rev-parse --absolute-git-dir)"
+  ga="$PWD/tools/gen-agents.sh"
+  out="$(cd "$IDX" && GIT_DIR="$gd" GIT_WORK_TREE="$IDX" bash "$ga" --check 2>&1 </dev/null)"
   checker_verdict $? "$out" \
     "agent wrappers out of step with their briefs (tools/gen-agents.sh --write, then stage them)"
 fi

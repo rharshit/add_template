@@ -134,7 +134,10 @@ for c in $COPIES; do
   for t in gate.sh issue-register.sh check-portable-paths.sh; do
     [ -f "$TEMPLATE_ROOT/$c/tools/$t" ] && cp "$TEMPLATE_ROOT/$c/tools/$t" "$r/tools/"
   done
+  # The hook reads gate.conf from the index, so it is committed, as a project keeps it.
   printf 'migrations-dir: db/migrations\n' >"$r/tools/gate.conf"
+  git -C "$r" add tools/gate.conf
+  git -C "$r" -c core.hooksPath=/dev/null commit -q -m "chore: gate.conf" -- tools/gate.conf
 
   # A run file under tools/ must be executable.
   printf '#!/usr/bin/env bash\necho hi\n' >"$r/tools/run.sh"
