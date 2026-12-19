@@ -103,9 +103,9 @@ The root pre-commit hook also runs `tools/gate.sh --staged` and, for a staged gi
 bumped product's own gate (`tools/check-gate.sh`). The hooks' own tests sit beside them
 (`.githooks/*.test.sh`).
 
-**Several sessions at once** (multi-session profile): give each its own working tree with
-`./tools/seat-worktree.sh create <name>`, and commit product work in the product's own checkout or
-worktree - a root worktree keeps a private copy of each product's objects
+**Several sessions at once**: give each its own working tree with
+`./tools/seat-worktree.sh create <name>` (multi-session profile), and commit product work in the
+product's own checkout or worktree - a root worktree keeps a private copy of each product's objects
 ([`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc)).
 
 ## Verify

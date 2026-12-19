@@ -103,7 +103,9 @@ of truth (§17, §19).>`
 **Commit here first.** The workspace root records this repository's new commit SHA only after it
 is pushed - see the submodule commit order in the workspace `README.md`.
 
-**Agents commit each task by default, with no co-author; `git push` and history rewrites need explicit approval.**
+**Agents commit each task by default, with no co-author; `git push` and history rewrites need
+explicit approval, except a push that a standing grant in
+[rule 01](../.cursor/rules/01-agent-operating-rules.mdc#standing-grants) covers.**
 
 ## Status
 

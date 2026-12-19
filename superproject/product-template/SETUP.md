@@ -200,9 +200,10 @@ pre-commit hook also runs `tools/gate.sh --staged`, and the hooks' own tests sit
 whose inputs the merge changed (the `issues.md` register, for example) and prints what drifted. It
 never blocks a merge or rewrites a file; the rebuild is a task you commit.
 
-**Several sessions at once** (multi-session profile): give each its own working tree with
-the workspace's `../tools/seat-worktree.sh create <name>` - two sessions in one folder share one
-index and one build output (workspace rule 09, `../.cursor/rules/09-multi-session-work.mdc`).
+**Several sessions at once**: give each its own working tree with the workspace's
+`../tools/seat-worktree.sh create <name>` (multi-session profile) - two sessions in one folder
+share one index and one build output (workspace rule 09,
+`../.cursor/rules/09-multi-session-work.mdc`).
 
 **Hooks are per-repository.** Installing them in the workspace root does **not** install them
 here. Run the command above inside this directory as well.

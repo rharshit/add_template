@@ -41,7 +41,8 @@ Run these against a disposable or read-only copy only. The project's real comman
   migrate, contract (rule 16).
 - Application connects as the owner or a superuser; `GRANT ALL` to an application role; the public
   schema left open to everyone. Use least-privilege roles per service.
-- Multi-tenant table with no enforced tenant filter, and no test proving isolation (rule 32).
+- Multi-tenant table with no enforced tenant filter, and no test proving isolation (rule 33,
+  multi-tenant profile).
 
 ### HIGH
 

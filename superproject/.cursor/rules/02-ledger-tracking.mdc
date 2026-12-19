@@ -44,14 +44,16 @@ asks you to edit something - open a ledger before the first edit. The hook detec
 instructs; the agent still writes and maintains the ledger. If the hook does not fire, this rule
 stands on its own and must still be followed.
 
-Agents other than Claude Code have no equivalent hook: for them this file **is** the enforcement,
-and it is listed first in [`AGENTS.md`](../../AGENTS.md) for that reason.
+No prompt hook is wired for agents other than Claude Code here (the git hooks still run on their
+commits): for them this file **is** the enforcement, and it is listed first in
+[`AGENTS.md`](../../AGENTS.md) for that reason.
 
 ## Location and layout
 
 `.cursor/ledger/` at the **ledger root** - the repository root, or, in a superproject, the
-workspace root. The whole directory is **gitignored** and must stay that way - never `git add`
-anything under it.
+workspace root: the primary checkout that `tools/workspace-root.sh` prints. Every linked worktree,
+and in a superproject every product, uses that one ledger, never one of its own. The whole
+directory is **gitignored** and must stay that way - never `git add` anything under it.
 
 ```text
 .cursor/ledger/
@@ -95,7 +97,8 @@ Each prompt has a **stable prompt id** that names its folder: `<intent-slug>-<to
 A session **owns exactly one prompt id** for its whole life and mutates only that folder and its own
 rows in `prompts.md` (and, under rule 09, its own locks and `claims.md` rows). Record the id the moment you create or
 adopt it, and use it for the rest of the session. **When the harness exposes a session id, write it
-into the ledger as a line `session: <id>`**: the prompt hook then recognises the owning session and
+into the ledger as a line `session: <id>`**, with nothing else on that line (the hook compares the
+whole line): the prompt hook then recognises the owning session and
 gives it one line instead of the whole protocol. **Never drive two prompts from one session.** On a
 cold resume - a fresh process with no memory of the id - re-derive ownership by reading `prompts.md`
 and matching the intent you were asked to continue; if more than one entry plausibly matches, **ask
@@ -161,7 +164,7 @@ the paths this prompt is editing and has not yet committed.
 # Ledger: <one-line imperative description of the prompt>
 
 Prompt id: <prompt-id>
-session: <id>  # when the harness gives a session id
+session: <id>
 Started: <when this ledger was created, in relative terms - no fabricated timestamps>
 
 Context:                      # optional; short factual bullets (constraints, prior state, goal)

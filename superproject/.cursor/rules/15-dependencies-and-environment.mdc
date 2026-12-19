@@ -9,7 +9,8 @@ Extends master guidelines §8 (dependencies and infrastructure) and §26 (local 
 onboarding). This rule is deliberately **ecosystem-agnostic**: it states the requirement, and the
 concrete tool that satisfies it for this project is recorded in
 [`CODE_STYLE.md`](../../CODE_STYLE.md) under `## Toolchain and environment` and in
-[`SETUP.md`](../../SETUP.md).
+[`SETUP.md`](../../SETUP.md). A toolchain that builds an artifact another machine runs must build
+it for every target architecture and platform: rule 26 (artifacts profile).
 
 ## Always work inside the project's isolated environment
 
