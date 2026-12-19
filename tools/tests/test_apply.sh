@@ -885,7 +885,11 @@ profile docs/decisions.md -> tools/allocate-name.sh
 profile product-template/SETUP.md -> ../tools/seat-worktree.sh
 EOF
 )"
-ALL_PROFILES=interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai
+# Every profile profiles.manifest names, in its order: a profile added there is censused too.
+ALL_PROFILES="$(awk '!/^#/ && NF >= 2 && !seen[$1]++ { print $1 }' "$TEMPLATE_ROOT/profiles.manifest" \
+  | paste -sd, -)"
+[ -n "$ALL_PROFILES" ] && pass "refs: the census reads its profiles from profiles.manifest ($ALL_PROFILES)" \
+  || fail "refs: the census reads its profiles from profiles.manifest (none found)"
 seen="$(mktemp "${TMPDIR:-/tmp}/apply-refs.XXXXXX")"
 # census <label> <root> [<prefix>]: the dead references of the applied project at <root>, each
 # known or a finding; every one is recorded in $seen for the stale check, and a kind-profile entry
@@ -893,6 +897,11 @@ seen="$(mktemp "${TMPDIR:-/tmp}/apply-refs.XXXXXX")"
 # files of product-template/, so its paths are matched under that prefix.
 census() {
   local label="$1" root="$2" prefix="${3:-}" gaps unknown g f r p
+  # An apply that staged nothing would have no reference to find: the census needs the core.
+  if ! git -C "$root" diff --cached --name-only | grep -qx 'CLAUDE.md'; then
+    fail "$label: the apply staged the core (CLAUDE.md), so there is something to census"
+    return
+  fi
   gaps="$(ref_gaps "$root" | sed "s|^|$prefix|")"
   [ -n "$gaps" ] && printf '%s\n' "$gaps" >>"$seen"
   unknown="$(while IFS= read -r g; do
