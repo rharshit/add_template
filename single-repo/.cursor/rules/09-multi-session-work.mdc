@@ -42,7 +42,8 @@ not the only barrier between two writers.
 These act on the whole working tree or the whole repository, so in a tree another session also
 uses they destroy work that is not yours, and no lock is consulted:
 
-- `git stash` (any form - the stash is per repository, shared by every worktree),
+- `git stash` in any form but `list` and `show`, which only read it (the stash is per repository,
+  shared by every worktree),
 - `git reset --hard`, `git checkout -- .`, `git restore .`, `git clean`,
 - a whole-tree `git add -A` / `git add .` / `git commit -a`.
 
