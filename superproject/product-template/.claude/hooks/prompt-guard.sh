@@ -105,17 +105,24 @@ elif [ -n "$prompt_ledgers" ]; then
   count="$(printf '%s\n' "$prompt_ledgers" | grep -c . || true)"
   count="${count:-0}"
 
+  # One hint line per live ledger, at most 20, like the registry summary below: a busy project
+  # must not flood every prompt. The count above still names them all.
   hint=""
+  shown=0
   while IFS= read -r led; do
     [ -z "$led" ] && continue
+    [ "$shown" -ge 20 ] && break
     id="$(basename "$(dirname "$led")")"
     pending="$(grep -cE "$TASK_RE" "$led" 2>/dev/null || true)"
     pending="${pending:-0}"
     hint="$hint      - $id ($pending task(s) not yet 'completed')
 "
+    shown=$((shown + 1))
   done <<EOF
 $prompt_ledgers
 EOF
+  [ "$count" -gt 20 ] && hint="$hint      ... and $((count - 20)) more - list .cursor/ledger/*/current.md
+"
 
   # Summarise the registry: one line per entry, at most 20, never the whole file.
   registry="(no prompts.md yet - create it)"
