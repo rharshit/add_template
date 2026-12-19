@@ -730,6 +730,10 @@ mkdir -p "$root/template/single-repo/docs"
   printf 'An \\[esc](%s) bracket.\n' "$G9"
   printf 'A [![badge](%s)](../README.md) badge.\n' "$G9"
   printf 'A [pa](%s#a(b)) tail.\n' "$G9"
+  # A closing fence indented four spaces is code, not a close; a line that starts with an inline
+  # span (an info string holding a backtick) opens no fence.
+  printf '\n```\n    ```\n[n4b](%s)\n```\n\n' "$G9"
+  printf '```a``` inline\n\n```\n[n5](%s)\n```\n' "$G9"
 } >"$root/template/single-repo/docs/planted.md"
 OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
 want="$(
@@ -747,6 +751,8 @@ want="$(
   printf 'An \\[esc](%s) bracket.\n' "$G9"
   printf 'A [badge](../README.md) badge.\n'
   printf 'A pa tail.\n'
+  printf '\n```\n    ```\n[n4b](%s)\n```\n\n' "$G9"
+  printf '```a``` inline\n\n```\n[n5](%s)\n```\n' "$G9"
 )"
 got="$(cat "$root/docs/planted.md" 2>&1)"
 if [ "$got" = "$want" ]; then

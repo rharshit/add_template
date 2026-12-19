@@ -301,14 +301,20 @@ render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
       }
       # A fenced block opens with a run of three or more ` or ~, and closes only on a line that is
       # a run of the same character at least as long (spaces around it and a CR allowed), so a
-      # longer fence can hold a ``` block.
+      # longer fence can hold a ``` block. A close indented four or more spaces past the opener
+      # is code, not a close. A backtick run followed by text holding a backtick (```a``` on a
+      # line) is an inline span, not a fence.
       !fence && match($0, /^[ \t]*(```+|~~~+)/) {
         f = substr($0, RSTART, RLENGTH); sub(/^[ \t]*/, "", f)
-        fch = substr(f, 1, 1); flen = length(f); fence = 1; print; next
+        if (substr(f, 1, 1) == "~" || !index(substr($0, RSTART + RLENGTH), "`")) {
+          match($0, /^[ \t]*/); find = RLENGTH
+          fch = substr(f, 1, 1); flen = length(f); fence = 1; print; next
+        }
       }
       fence {
-        f = $0; sub(/^[ \t]*/, "", f); sub(/\r$/, "", f); sub(/[ \t]+$/, "", f)
-        if (length(f) >= flen && f ~ (fch == "~" ? "^~+$" : "^`+$")) fence = 0
+        f = $0; sub(/\r$/, "", f); sub(/[ \t]+$/, "", f)
+        match(f, /^[ \t]*/); lead = RLENGTH; f = substr(f, lead + 1)
+        if (lead < find + 4 && length(f) >= flen && f ~ (fch == "~" ? "^~+$" : "^`+$")) fence = 0
         print; next
       }
       # An index row that links a left-out file goes whole: a row of plain text would list nothing.
