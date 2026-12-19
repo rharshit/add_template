@@ -15,7 +15,8 @@ The rules below describe a project whose pipeline runs. Record what is true toda
 claims a result no machine produced, and re-check it - and the date in the heading - whenever a
 workflow file is added, renamed or removed. `tools/check-current-state.sh` does the check: a
 workflow named here that is missing, a workflow present that no block names, or a block with no
-date is a finding, and while a fill marker remains it reports "could not check":
+date is a finding; when no other finding stands, a block still holding a fill marker reports
+"could not check":
 
 - **Pipeline:** <<FILL: active, or staged as .example files (with the D-n that keeps it off), or none>>.
 - **Branch protection:** <<FILL: enforced by the host, or by process only>>.
