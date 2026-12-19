@@ -410,6 +410,63 @@ for crc in 1 2 5; do
   drop_stub check-gitlinks
 done
 
+# The gate contract at a superproject root: a staged gitlink whose product changed its
+# tools/gate.sh between the recorded commit and the staged one runs tools/check-gate-contract.sh,
+# through the checker contract; a bump that leaves the gate alone does not run it. The product is a
+# real repository, so the hook can compare the two commits.
+GP="$R/gprod"
+git init -q -b main "$GP"
+mkdir -p "$GP/tools"
+printf '#!/usr/bin/env bash\necho "VERDICT: verified"\nexit 0\n' >"$GP/tools/gate.sh"
+printf 'a\n' >"$GP/a.txt"
+git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
+GP0="$(git -C "$GP" rev-parse HEAD)"
+git -C "$R" update-index --add --cacheinfo "160000,$GP0,gprod"
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: record gprod"
+printf 'a2\n' >"$GP/a.txt"
+git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: no gate change"
+GP_SAME="$(git -C "$GP" rev-parse HEAD)"
+printf '#!/usr/bin/env bash\necho changed\necho "VERDICT: verified"\nexit 0\n' >"$GP/tools/gate.sh"
+git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: gate change"
+GP_GATE="$(git -C "$GP" rev-parse HEAD)"
+for crc in 1 2 5; do
+  put_stub check-gate-contract "$crc" 'ran $*'
+  git -C "$R" update-index --cacheinfo "160000,$GP_GATE,gprod"
+  hook_run
+  l="check-gate-contract runs for a bump that changes the product's gate"
+  if grep -q '^ran' "$W/checker.log"; then pass "$l (exit $crc)"; else fail "$l (exit $crc)"; fi
+  verdict_is "$crc" "check-gate-contract exit $crc, a bump that changes the gate: the checker contract"
+  if [ "$crc" = 1 ]; then
+    l="check-gate-contract: the refusal names the gate contract"
+    case "$OUT" in *"gate contract"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+    : >"$W/checker.log"
+    git -C "$R" update-index --cacheinfo "160000,$GP_SAME,gprod"
+    hook_run
+    l="check-gate-contract does not run for a bump that leaves the gate alone"
+    if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
+  fi
+  drop_stub check-gate-contract
+done
+# With the real checker, where this project ships it: a planted gate that fails without its
+# toolchain (exit 1 where the contract wants 3 or 0) is refused.
+if [ -f "$HERE/../tools/check-gate-contract.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/check-gate-contract.sh" "$R/tools/"
+  git -C "$R" add tools/check-gate-contract.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: the gate contract checker"
+  printf '#!/usr/bin/env bash\necho "VERDICT: finding"\nexit 1\n' >"$GP/tools/gate.sh"
+  git -C "$GP" add -A && git -C "$GP" -c core.hooksPath=/dev/null commit -q -m "chore: a bad gate"
+  git -C "$R" update-index --cacheinfo "160000,$(git -C "$GP" rev-parse HEAD),gprod"
+  hook_run
+  l="a bump to a product gate that breaks the contract is refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"gate contract"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  git -C "$R" rm -q tools/check-gate-contract.sh
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the gate contract checker"
+fi
+git -C "$R" rm -q --cached gprod
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop gprod"
+rm -rf "$GP"
+
 # Forward-only migrations (rule 16). A migration is compared with the DEFAULT branch, not
 # HEAD: one added on this branch may still be edited before it merges; one already on the default
 # branch is never edited, renamed or deleted. The default branch comes from a `default-branch:`
