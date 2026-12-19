@@ -24,7 +24,8 @@
 #      paths (tools/check-portable-paths.sh), the agent harness settings when one is staged
 #      (tools/check-hook-timeouts.sh, on an export of the index), a rule's current-state block
 #      when a workflow file or rule 16 is staged (tools/check-current-state.sh, on an export of
-#      the index), agent wrappers generated from their briefs (tools/gen-agents.sh --check),
+#      the index), the always-on budget when a rule is staged (tools/check-rule-budget.sh, on an
+#      export of the index; over the budget only warns), agent wrappers generated from their briefs (tools/gen-agents.sh --check),
 #      and, in a superproject root, each bumped
 #      product's gate (tools/check-gate.sh), a staged gitlink against its product's checkout
 #      (tools/check-gitlinks.sh --index), and the products' rule bridges when an agent index file
@@ -46,11 +47,16 @@
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
-# are read with core.quotepath=off, so a non-ASCII name is scanned rather than skipped.
+# are read with core.quotepath=off, so a non-ASCII name is scanned rather than skipped. The check
+# 12 checkers read the staged file or an export of the index, and the gate.conf keys come from
+# the staged gate.conf. Two read checkouts instead: tools/check-gate.sh and
+# tools/check-bridge-drift.sh read each product's checkout, which tools/check-gitlinks.sh --index
+# ties to the staged gitlink.
 #
 # Portability: POSIX-ish bash 3.2 (macOS default), no `mapfile`, no bash 4 features. Unicode
 # matching goes through `perl`, because BSD grep has no `-P`. If perl is unavailable, the unicode
-# checks are skipped with a warning rather than failing the commit.
+# checks are skipped and the secret check narrowed to its grep patterns, with a warning that says
+# so, rather than failing the commit.
 #
 # Install once per clone:  ./tools/install-git-hooks.sh
 # A refused commit is fixed, never bypassed: rule 06 bans skipping the hooks.
@@ -71,7 +77,11 @@ warn() { printf '%spre-commit: %s%s\n' "$YEL" "$1" "$RST" >&2; }
 STATUS=0
 HAVE_PERL=0
 command -v perl >/dev/null 2>&1 && HAVE_PERL=1
-[ "$HAVE_PERL" -eq 0 ] && warn "perl not found - skipping the emoji, glyph and secret checks: install perl"
+# Without perl the emoji and glyph checks cannot run at all, and the secret check falls back to its
+# two grep patterns, so the warning says exactly what is lost rather than calling it skipped.
+NO_PERL="perl not found - the secret check is narrowed to private key and AWS access key"
+NO_PERL="$NO_PERL patterns (2 of its 9), and the emoji and glyph checks do not run: install perl"
+[ "$HAVE_PERL" -eq 0 ] && warn "$NO_PERL"
 
 # Skip binaries and vendored trees. Extend for this project as needed.
 SKIP_RE='(^|/)(node_modules|vendor|dist|build|target|\.venv|venv|__pycache__|\.git)/|\.(png|jpe?g|gif|ico|svg|pdf|zip|gz|tgz|tar|jar|war|class|so|dylib|dll|exe|bin|woff2?|ttf|eot|mp4|mp3|lock)$'
@@ -324,9 +334,12 @@ EOF
 # default branch: `default-branch:` in tools/gate.conf, else origin's HEAD branch, else main (the
 # local branch, else origin's copy); none of those here, HEAD is compared with, and said. A path
 # matching the `migrations-exempt:` glob (where * also matches /) is skipped.
-conf_key() { # conf_key <key>: the value of `<key>: <value>` in tools/gate.conf, or nothing
-  [ -f tools/gate.conf ] || return 0
-  sed -n "s/^$1:[[:space:]]*//p" tools/gate.conf | head -1 | sed 's/[[:space:]]*$//'
+# The keys are read from the staged gate.conf, so an unstaged edit can neither switch the check off
+# nor on.
+conf_key() { # conf_key <key>: the value of `<key>: <value>` in the staged tools/gate.conf, or nothing
+  git cat-file -e :tools/gate.conf 2>/dev/null || return 0
+  git show :tools/gate.conf 2>/dev/null | sed -n "s/^$1:[[:space:]]*//p" | head -1 \
+    | sed 's/[[:space:]]*$//'
 }
 MIG_DIR="$(conf_key migrations-dir)"
 MIG_TOUCHED=""
@@ -483,8 +496,39 @@ if [ -f tools/check-current-state.sh ] \
   checker_verdict $? "$out" "a rule's current-state block is out of step with the workflows - a \
 named workflow missing, one present and unnamed, or no date (tools/check-current-state.sh)"
 fi
-if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
-  out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"
+# The always-on budget: every always-on rule is read at the start of every session, so a staged
+# rule, or the budget's conf, runs the check on the staged rules. Over the budget warns and never
+# refuses: trimming a rule is a decision, not a blocked commit.
+BUDGET_STAGED=0
+while IFS= read -r f; do
+  case "$f" in .cursor/rules/*.mdc | tools/check-rule-budget.conf) BUDGET_STAGED=1 ;; esac
+done <<<"$ALL_STAGED"
+if [ -f tools/check-rule-budget.sh ] && [ "$BUDGET_STAGED" -eq 1 ] \
+  && export_index "the always-on budget check (tools/check-rule-budget.sh)"; then
+  budget_args=(--rules "$IDX/.cursor/rules")
+  [ -f "$IDX/tools/check-rule-budget.conf" ] \
+    && budget_args+=(--conf "$IDX/tools/check-rule-budget.conf")
+  out="$(bash tools/check-rule-budget.sh "${budget_args[@]}" 2>&1 </dev/null)"
+  rc=$?
+  case "$rc" in
+    0) ;;
+    1)
+      printf '%s\n' "$out" | sed "s|$IDX/||g; s/^/    /" >&2
+      warn "the always-on rules are over their budget (tools/check-rule-budget.sh): trim one, or \
+raise BUDGET_BYTES as a recorded decision"
+      ;;
+    *) warn "could not check (exit $rc), so this check did not run: the always-on budget \
+(tools/check-rule-budget.sh)" ;;
+  esac
+fi
+# gen-agents.sh works from its repository's top level, so this checkout's tool runs in the export
+# of the index with git told that the export is the work tree: it compares the staged briefs with
+# the staged wrappers.
+if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)' \
+  && export_index "the agent wrapper check (tools/gen-agents.sh --check)"; then
+  gd="$(git rev-parse --absolute-git-dir)"
+  ga="$PWD/tools/gen-agents.sh"
+  out="$(cd "$IDX" && GIT_DIR="$gd" GIT_WORK_TREE="$IDX" bash "$ga" --check 2>&1 </dev/null)"
   checker_verdict $? "$out" \
     "agent wrappers out of step with their briefs (tools/gen-agents.sh --write, then stage them)"
 fi

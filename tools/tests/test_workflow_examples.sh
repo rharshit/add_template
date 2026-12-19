@@ -109,6 +109,33 @@ done
 has "root audit: a product's lockfile reaches the root as a gitlink" \
   "$SP/.github/workflows/dependency-audit.yml.example" "gitlink"
 
+# The artifacts profile ships a release example in every copy, staged off like the others: it
+# runs the target-matrix check (tools/multiarch-check.sh, reading multiarch.conf) before it builds,
+# so a release can never ship the build machine's architecture alone. A product of a superproject
+# has no checker of its own and reads the workspace root's.
+for v in single-repo superproject superproject/product-template; do
+  f="$TEMPLATE_ROOT/$v/.github/workflows/release.yml.example"
+  has "$v release: ships release.yml.example" "$f" "name: Release"
+  has "$v release: staged off until renamed" "$f" "rename to \`release.yml\`"
+  has "$v release: runs the target-matrix check" "$f" "multiarch-check.sh"
+  has "$v release: the targets come from multiarch.conf" "$f" "multiarch.conf"
+  has "$v release: a product reads the workspace root's checker" "$f" \
+    "workspace-root/tools/multiarch-check.sh"
+  i="$(grep -nF -- 'multiarch-check.sh' "$f" 2>/dev/null | grep -v '#' | head -1 | cut -d: -f1)"
+  b="$(grep -nF -- '- name: Build and publish every target' "$f" 2>/dev/null | head -1 | cut -d: -f1)"
+  if [ -n "$i" ] && [ -n "$b" ] && [ "$i" -lt "$b" ]; then
+    pass "$v release: the matrix check runs before the build"
+  else
+    fail "$v release: the matrix check runs before the build (check '$i', build '$b')"
+  fi
+done
+if awk '$1 == "artifacts" && $2 == ".github/workflows/release.yml.example" { f = 1 } END { exit !f }' \
+  "$TEMPLATE_ROOT/profiles.manifest"; then
+  pass "profiles.manifest ships release.yml.example with the artifacts profile"
+else
+  fail "profiles.manifest ships release.yml.example with the artifacts profile"
+fi
+
 # A single repository reads only itself: its examples need no extra token.
 for f in "$TEMPLATE_ROOT"/single-repo/.github/workflows/*.example; do
   if grep -qF "$TOKEN" "$f"; then fail "single-repo: $(basename "$f") needs no extra token"; else pass "single-repo: $(basename "$f") needs no extra token"; fi

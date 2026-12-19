@@ -7,7 +7,8 @@ product's checkout. The rules forbid them (rule 06; rule 09 where several sessio
 this hook makes the rule mechanical for an agent harness that runs it.
 
 Blocked:
-  git stash (any form)                 the stash is shared by every worktree of the repository
+  git stash (any form but list, show)  the stash is shared by every worktree of the repository;
+                                       listing or showing it only reads it
   git reset --hard                     discards every uncommitted change
   git checkout [--] .  / restore .     discards every uncommitted change in the tree
   git clean -f...                      deletes untracked files (a dry run with -n alone is allowed)
@@ -61,8 +62,9 @@ def reason_for(args):
     if not args:
         return None
     sub, rest = args[0], args[1:]
-    if sub == "stash":
-        return "git stash is shared by every worktree; commit, or discard by path"
+    if sub == "stash" and rest[:1] not in (["list"], ["show"]):
+        return ("git stash is shared by every worktree; commit, or discard by path "
+                "(git stash list and git stash show only read it, and are allowed)")
     if sub == "reset" and "--hard" in rest:
         return "git reset --hard discards every uncommitted change; restore by path instead"
     if sub in ("checkout", "restore") and whole_tree_paths(rest):

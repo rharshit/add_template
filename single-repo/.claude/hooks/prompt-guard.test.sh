@@ -120,6 +120,22 @@ printf -- 'A note: tasks with status: started are resumed first; status: error s
 out="$(run_guard "$root")"
 assert_contains "count: the task count is anchored to task lines" "$out" "count-ab12 (2 task(s)"
 
+# The live-ledger hint is capped like the registry summary: 25 live ledgers print 20 hint lines
+# and say how many more there are, so a busy project never floods every prompt.
+root="$(make_project many)"
+i=1
+while [ $i -le 25 ]; do
+  mkdir -p "$root/.cursor/ledger/many-$i"
+  printf -- '- [P1.T1] status: started - one\n' >"$root/.cursor/ledger/many-$i/current.md"
+  i=$((i + 1))
+done
+out="$(run_guard "$root")"
+n="$(printf '%s\n' "$out" | grep -c "^      - many-[0-9]* (")"
+[ "$n" -eq 20 ] && pass "many: 25 live ledgers print 20 hint lines" \
+  || fail "many: 25 live ledgers print 20 hint lines (got $n)"
+assert_contains "many: says how many more there are" "$out" "... and 5 more"
+assert_contains "many: still counts every live ledger" "$out" "(25 live under .cursor/ledger/)"
+
 # A session that already owns a ledger gets one line, not the whole protocol.
 root="$(make_project owner)"
 mkdir -p "$root/.cursor/ledger/own-ab12"

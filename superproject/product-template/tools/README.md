@@ -1,12 +1,13 @@
 # Tools
 
-The repository's own scripts. Each `<tool>.sh` has a sibling `<tool>.test.sh`. At the repository
-root one test stands alone: `guard-faults.test.sh` plants each guarded fault - an attribution line
-on a merge, revert or fixup commit, a checker given nothing to read, a gate step whose tool is
-missing, an oversized or non-executable staged file - in scratch repositories built from the
-project's own hooks and tools, and fails when a guard lets one through; CI runs it weekly. A new
-guard gets its case there. `./tools/gate.sh --tests` runs every test. Some tools exist only where
-their variant or profile ships them - the table says which.
+The repository's own scripts. Each `<tool>.sh` has a sibling `<tool>.test.sh`. One test stands
+alone, at the workspace root only (a product of a superproject ships none: its hooks and tools are
+the workspace's, so the root's test covers them): `guard-faults.test.sh` plants each guarded fault -
+an attribution line on a merge, revert or fixup commit, a checker given nothing to read, a gate step
+whose tool is missing, an oversized or non-executable staged file - in scratch repositories built
+from the project's own hooks and tools, and fails when a guard lets one through; CI runs it weekly.
+A new guard gets its case there. `./tools/gate.sh --tests` runs every test. Some tools exist only
+where their variant or profile ships them - the table says which.
 
 ## The checker contract
 
@@ -17,7 +18,7 @@ Every checker follows one contract, so a script, a hook or CI can read any of th
 | `0` | verified - the property holds |
 | `0` | nothing to check - a scoped checker (`check-gate.sh`, `check-bridge-drift.sh`) whose scope is empty on this commit, which is normal; it prints `VERDICT: nothing to check`, never `verified` |
 | `1` | a finding - the property does not hold; the lines above the verdict say where |
-| `2` | could not check - bad usage, missing input, not a git repository, or nothing to check |
+| `2` | could not check - bad usage, missing input, not a git repository, or nothing to read |
 | `3` | incomplete: refused by the hook, failed by CI - nothing failed, but a step was skipped for a missing tool (`gate.sh`, `check-gate.sh`, `audit.sh`) |
 
 The last line printed is the verdict: `VERDICT: verified`, `VERDICT: finding`,

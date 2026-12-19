@@ -783,6 +783,7 @@ fixture product-template/.githooks/pre-commit.test.sh -> tools/check-bridge-drif
 fixture product-template/.githooks/pre-commit.test.sh -> tools/check-gitlinks.sh
 fixture .githooks/pre-commit.test.sh -> tools/ledger-claims.sh
 fixture product-template/.githooks/pre-commit.test.sh -> tools/ledger-claims.sh
+fixture product-template/.githooks/pre-commit.test.sh -> tools/gen-agents.sh
 fixture tools/install-git-hooks.test.sh -> tools/check-gitlinks.sh
 fixture product-template/tools/install-git-hooks.test.sh -> tools/check-gitlinks.sh
 guarded .githooks/pre-commit -> tools/check-gate.sh
@@ -797,6 +798,9 @@ guarded tools/gate.conf -> ./tools/multiarch-check.sh
 guarded tools/gate.sh -> ./tools/multiarch-check.sh
 guarded product-template/tools/gate.conf -> ./tools/multiarch-check.sh
 guarded product-template/tools/gate.sh -> ./tools/multiarch-check.sh
+guarded tools/gate.conf -> ../tools/multiarch-check.sh
+guarded product-template/tools/gate.conf -> ../tools/multiarch-check.sh
+guarded product-template/.github/workflows/release.yml.example -> tools/multiarch-check.sh
 guarded .githooks/pre-commit -> tools/check-bridge-drift.sh
 guarded .githooks/pre-commit -> tools/check-gitlinks.sh
 guarded product-template/.githooks/pre-commit -> tools/check-bridge-drift.sh
@@ -811,6 +815,10 @@ guarded .githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit -> tools/check-current-state.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-current-state.sh
+guarded product-template/.githooks/pre-commit -> tools/check-rule-budget.sh
+guarded product-template/.githooks/pre-commit -> tools/check-rule-budget.conf
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-rule-budget.sh
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-rule-budget.conf
 profile .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
 profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
 profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
@@ -823,39 +831,61 @@ EOF
 )"
 ALL_PROFILES=interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai
 seen="$(mktemp "${TMPDIR:-/tmp}/apply-refs.XXXXXX")"
+# census <label> <root> [<prefix>]: the dead references of the applied project at <root>, each
+# known or a finding; every one is recorded in $seen for the stale check, and a kind-profile entry
+# is checked against the block that names it. A product stamped by `apply.sh product` holds the
+# files of product-template/, so its paths are matched under that prefix.
+census() {
+  local label="$1" root="$2" prefix="${3:-}" gaps unknown g f r p
+  gaps="$(ref_gaps "$root" | sed "s|^|$prefix|")"
+  [ -n "$gaps" ] && printf '%s\n' "$gaps" >>"$seen"
+  unknown="$(while IFS= read -r g; do
+    [ -n "$g" ] || continue
+    grep -qxF -- "$g" <<<"$(sed -E 's/^[a-z]+ //' <<<"$KNOWN_DEAD_REFS")" || printf '%s\n' "$g"
+  done <<<"$gaps")"
+  while IFS= read -r g; do
+    [ -n "$g" ] || continue
+    grep -qxF -- "profile $g" <<<"$KNOWN_DEAD_REFS" || continue
+    f="${g%% -> *}"
+    r="${g#* -> }"
+    p="$(profile_of "$r")"
+    if [ -z "$p" ]; then
+      fail "$label: $g is of kind profile, but no profile ships $r"
+    elif ! profile_named "$root/${f#"$prefix"}" "$r" "$p"; then
+      fail "$label: $g is of kind profile, but its block does not name the $p profile"
+    fi
+  done <<<"$gaps"
+  if [ -z "$unknown" ]; then
+    pass "$label: every named tool, workflow and link exists, or is known"
+  else
+    fail "$label: dead references not in KNOWN_DEAD_REFS:"
+    printf '%s\n' "$unknown" | sed 's/^/         /'
+  fi
+}
+# Each variant with no profile, each profile alone, and all of them; then a product stamped by
+# `apply.sh product` with none and with all, inside a superproject applied with the same set.
 for v in single-repo superproject; do
-  for w in none "$ALL_PROFILES"; do
-    label=all
-    [ "$w" = none ] && label=none
+  for w in none ${ALL_PROFILES//,/ } "$ALL_PROFILES"; do
+    label="$w"
+    [ "$w" = "$ALL_PROFILES" ] && label=all
     root="$(setup_project "$v")"
     init_git "$root"
     OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with "$w" 2>&1)"
-    gaps="$(ref_gaps "$root")"
-    [ -n "$gaps" ] && printf '%s\n' "$gaps" >>"$seen"
-    unknown="$(while IFS= read -r g; do
-      [ -n "$g" ] || continue
-      grep -qxF -- "$g" <<<"$(sed -E 's/^[a-z]+ //' <<<"$KNOWN_DEAD_REFS")" || printf '%s\n' "$g"
-    done <<<"$gaps")"
-    while IFS= read -r g; do
-      [ -n "$g" ] || continue
-      grep -qxF -- "profile $g" <<<"$KNOWN_DEAD_REFS" || continue
-      f="${g%% -> *}"
-      r="${g#* -> }"
-      p="$(profile_of "$r")"
-      if [ -z "$p" ]; then
-        fail "$v profiles $label: $g is of kind profile, but no profile ships $r"
-      elif ! profile_named "$root/$f" "$r" "$p"; then
-        fail "$v profiles $label: $g is of kind profile, but its block does not name the $p profile"
-      fi
-    done <<<"$gaps"
-    if [ -z "$unknown" ]; then
-      pass "$v profiles $label: every named tool, workflow and link exists, or is known"
-    else
-      fail "$v profiles $label: dead references not in KNOWN_DEAD_REFS:"
-      printf '%s\n' "$unknown" | sed 's/^/         /'
-    fi
+    census "$v profiles $label" "$root"
     rm -rf "$root"
   done
+done
+for w in none "$ALL_PROFILES"; do
+  label=all
+  [ "$w" = none ] && label=none
+  root="$(setup_project superproject)"
+  init_git "$root"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh superproject --with "$w" 2>&1)"
+  mkdir -p "$root/prod"
+  init_git "$root/prod"
+  OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod --with "$w" 2>&1)"
+  census "product profiles $label" "$root/prod" product-template/
+  rm -rf "$root"
 done
 stale="$(while IFS= read -r k; do
   grep -qxF -- "${k#* }" "$seen" || printf '%s\n' "$k"
