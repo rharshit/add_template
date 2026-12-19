@@ -51,6 +51,25 @@ stage e.md "smile \360\237\230\200\n"
 check refused "emoji refused"
 stage .env 'A=1\n'
 check refused "environment file refused"
+# A type change is staged content too: a tracked symlink replaced by a regular file holding a key
+# is scanned and refused; a regular file replaced by a symlink commits without breaking the hook.
+ln -s seed.txt "$R/link.txt"
+printf 'plain\n' >"$R/plain.txt"
+git -C "$R" add link.txt plain.txt
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: a link and a file"
+rm "$R/link.txt"
+printf 'key = %s\n' "$KEY" >"$R/link.txt"
+git -C "$R" add link.txt
+check refused "a symlink replaced by a file holding a secret is refused"
+rm "$R/link.txt"
+ln -s seed.txt "$R/link.txt"
+rm "$R/plain.txt"
+ln -s seed.txt "$R/plain.txt"
+git -C "$R" add plain.txt
+check ok "a file replaced by a symlink commits"
+git -C "$R" checkout -q -- plain.txt
+git -C "$R" rm -q link.txt plain.txt
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the link and the file"
 # Secret files are refused by NAME, whatever they hold: every .env.<name> but .env.example, and the
 # key and credential file names (a binary keystore never reaches the content scan, and a key file
 # may hold nothing the secret patterns know). Each is staged with neutral content, some nested. The
@@ -78,6 +97,22 @@ stage tls.key 'neutral\n'
 check refused "secret-files: a name still on the list is refused"
 stage .env.local 'A=1\n'
 check refused "secret-files: every .env.<name> is refused whatever the key says"
+# The key is read from the index: an unstaged edit of gate.conf neither adds a name nor drops one.
+printf 'secret-files: *.key id_rsa .npmrc\n' >"$R/tools/gate.conf"
+stage .npmrc 'registry=x\n'
+check ok "secret-files: an unstaged edit that adds .npmrc does not refuse it"
+printf 'secret-files: id_rsa\n' >"$R/tools/gate.conf"
+stage tls.key 'neutral\n'
+check refused "secret-files: an unstaged edit that drops *.key still refuses it"
+git -C "$R" checkout -q -- tools/gate.conf
+# An empty value is a choice too: no key or credential name is refused, while .env still is.
+printf 'secret-files:\n' >"$R/tools/gate.conf"
+git -C "$R" add tools/gate.conf
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: an empty secret-files"
+stage tls.key 'neutral\n'
+check ok "secret-files: an empty value refuses no key or credential name"
+stage .env 'A=1\n'
+check refused "secret-files: an empty value still refuses .env"
 git -C "$R" rm -q tools/gate.conf
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop secret-files"
 # The shipped .gitignore ignores the same names, so a secret file never shows as untracked work
@@ -97,6 +132,8 @@ if [ -f "$HERE/../.gitignore" ]; then
       pass ".gitignore leaves the look-alike $n visible"
     fi
   done
+else
+  fail ".gitignore ships beside the hooks, so its secret-file names can be checked"
 fi
 stage t.txt 'trailing \n'
 check refused "trailing whitespace refused"

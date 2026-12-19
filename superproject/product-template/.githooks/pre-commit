@@ -113,7 +113,8 @@ NL='
 '
 # Staged files that still exist, newline-separated (bash 3.2 has no mapfile); ALL_STAGED adds the
 # staged deletions.
-STAGED="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR)"
+# T (a type change, such as a symlink replaced by a file) is new content to scan like any other.
+STAGED="$(git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMRT)"
 ALL_STAGED="$(git -c core.quotepath=off diff --cached --name-only --no-renames)"
 [ -z "$ALL_STAGED" ] && exit 0
 
@@ -129,6 +130,8 @@ SCAN=""
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   printf '%s' "$f" | grep -qE "$SKIP_RE" && continue
+  # A symlink's blob is its target path, not file content: no text check applies to it.
+  [ "$(git ls-files -s -- "$f" | cut -c1-6)" = 120000 ] && continue
   is_binary "$f" && continue
   mkdir -p "$B/$(dirname "$f")"
   git show ":$f" >"$B/$f" 2>/dev/null || continue

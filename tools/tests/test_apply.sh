@@ -612,6 +612,10 @@ done
 # `../../tools/<x>` is the project's tools/<x>); failing that, as a command run from a product,
 # one level below the project root, so `../tools/<x>` is the project's tools/<x>. A workflow
 # ships as <name>.example, inactive until renamed, so either name satisfies it.
+# The link forms the census reads: the title (double or single quotes, or parentheses) and the
+# inline link around a target, in angle brackets or with one level of balanced parentheses.
+TITLE="[[:space:]]+(\"[^\"]*\"|'[^']*'|\\([^()]*\\))"
+INLINE="\\]\\([[:space:]]*(<[^>]*>|([^()<>[:space:]]|\\([^()<>[:space:]]*\\))+)($TITLE)?[[:space:]]*\\)"
 ref_gaps() {
   local root="$1" f home dir ref t tab pat
   tab="$(printf '\t')"
@@ -635,11 +639,14 @@ ref_gaps() {
       done
       case "$f" in
         *.md | *.mdc)
-          # Inline links in each form (a title, angle brackets) and reference definitions.
+          # Inline links in every form a reader follows - spaces inside the parentheses, angle
+          # brackets, one level of parentheses in the target, a title in double or single quotes
+          # or in parentheses - and reference definitions, a footnote ([^n]:) being no link.
           {
-            sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\((<[^>]*>|[^)<> ]+)([ 	]+"[^"]*")?\)' \
-              | sed -E 's/^\]\(//; s/\)$//; s/[ 	]+"[^"]*"$//; s/^<(.*)>$/\1/'
-            sed -nE 's/^ {0,3}\[[^]]+\]:[ 	]+<?([^ >]+)>?.*/\1/p' "$root/$f"
+            sed 's/`[^`]*`//g' "$root/$f" | grep -oE "$INLINE" \
+              | sed -E "s/^\\]\\([[:space:]]*//; s/[[:space:]]*\\)\$//; s/$TITLE\$//; s/^<(.*)>\$/\\1/"
+            sed -nE -e 's/^ {0,3}\[[^]^][^]]*\]:[[:space:]]*<([^>]*)>.*/\1/p' \
+              -e 's/^ {0,3}\[[^]^][^]]*\]:[[:space:]]*([^[:space:]<]+).*/\1/p' "$root/$f"
           } | while IFS= read -r ref; do
             case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
             printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
@@ -681,6 +688,19 @@ got="$(ref_gaps "$root" | grep -F 02-y.mdc)"
 [ "$got" = ".cursor/rules/02-y.mdc -> 99-gone.mdc" ] \
   && pass "refs: a reference definition to a missing file is a gap" \
   || fail "refs: a reference definition to a missing file is a gap (got: $got)"
+# Every form a reader follows is read, and nothing else: a footnote definition is no link, and an
+# angle-bracket target may hold a space; spaces inside the parentheses, a definition with no space
+# after its colon, and a title in single quotes or in parentheses are links all the same.
+printf 'x\n' >"$root/.cursor/rules/a b.mdc"
+{
+  printf 'A note[^1], [s][s], [x]( 99-a.mdc ), [t](99-b.mdc '"'"'T'"'"') and [u](99-c.mdc (T)).\n\n'
+  printf '[^1]: a note, not a link\n[s]: <a b.mdc>\n[r]:99-d.mdc\n'
+} >"$root/.cursor/rules/03-z.mdc"
+tgit "$root" add -A
+got="$(ref_gaps "$root" | grep -F 03-z.mdc | tr '\n' ' ')"
+want=".cursor/rules/03-z.mdc -> 99-a.mdc .cursor/rules/03-z.mdc -> 99-b.mdc .cursor/rules/03-z.mdc -> 99-c.mdc .cursor/rules/03-z.mdc -> 99-d.mdc "
+[ "$got" = "$want" ] && pass "refs: each link form a reader follows is read; a footnote is not" \
+  || fail "refs: each link form a reader follows is read; a footnote is not (got: $got)"
 rm -rf "$root"
 
 # The rewriter on a planted Markdown file (not an index file), applied with the multi-session
@@ -703,6 +723,13 @@ mkdir -p "$root/template/single-repo/docs"
   printf 'An ![img](%s) image.\n' "$G9"
   printf 'Two: [x](%s) and [y](%s).\n\n' "$G9" "$G8"
   printf '```\n[f1](%s)\n```\n\n~~~\n[f2](%s)\n~~~\n' "$G9" "$G9"
+  # A longer fence holding a ``` block closes only on its own run, so the block stays code.
+  printf '\n````\n```\n[f3](%s)\n```\n[f4](%s)\n````\n\n' "$G9" "$G9"
+  # An escaped bracket is no link; a link whose text is an image is rewritten from the inside;
+  # a target with balanced parentheses is read whole.
+  printf 'An \\[esc](%s) bracket.\n' "$G9"
+  printf 'A [![badge](%s)](../README.md) badge.\n' "$G9"
+  printf 'A [pa](%s#a(b)) tail.\n' "$G9"
 } >"$root/template/single-repo/docs/planted.md"
 OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
 want="$(
@@ -716,6 +743,10 @@ want="$(
   printf 'An img image.\n'
   printf 'Two: x and y.\n\n'
   printf '```\n[f1](%s)\n```\n\n~~~\n[f2](%s)\n~~~\n' "$G9" "$G9"
+  printf '\n````\n```\n[f3](%s)\n```\n[f4](%s)\n````\n\n' "$G9" "$G9"
+  printf 'An \\[esc](%s) bracket.\n' "$G9"
+  printf 'A [badge](../README.md) badge.\n'
+  printf 'A pa tail.\n'
 )"
 got="$(cat "$root/docs/planted.md" 2>&1)"
 if [ "$got" = "$want" ]; then

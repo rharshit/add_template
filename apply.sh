@@ -254,8 +254,8 @@ render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
         for (i = 1; i <= k; i++) p = p (i > 1 ? "/" : "") out[i]
         return p
       }
-      # A link is [text](target), [text](target "title"), [text](<target>) or both; an image
-      # is the same with a leading !.
+      # A link is [text](target), [text](target "title"), [text](<target>) or both, a target
+      # holding one level of balanced parentheses; an image is the same with a leading !.
       # target <link>: the target of a whole link match, its title and angle brackets dropped.
       function target(l) {
         sub(/^\[[^]]*\]\(/, "", l); sub(/\)$/, "", l); sub(/[ \t]+"[^"]*"$/, "", l)
@@ -265,7 +265,9 @@ render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
       # text <link>: the text of a whole link match.
       function text(l) { sub(/^\[/, "", l); sub(/\]\(.*$/, "", l); return l }
       # unlink <line>: each link or image outside a code span whose target is a left-out file
-      # becomes its text (an image loses its ! with it); a code span is copied as it stands.
+      # becomes its text (an image loses its ! with it); a code span is copied as it stands, and
+      # so is an escaped character. Links nest from the inside: a link whose text holds another
+      # ([![badge](a)](b)) is read from its inner one.
       function unlink(s, out, c, run, rest, j, whole, bang) {
         if (index(s, "](") == 0) return s
         out = ""
@@ -281,10 +283,12 @@ render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
             s = substr(rest, j + length(run))
             continue
           }
+          if (c == "\\") { out = out substr(s, 1, 2); s = substr(s, 3); continue }
           bang = (c == "!" && substr(s, 2, 1) == "[") ? 1 : 0
           if ((c == "[" || bang) \
-            && match(substr(s, bang + 1), /^\[[^]]*\]\((<[^>]*>|[^)<> ]+)([ \t]+"[^"]*")?\)/)) {
+            && match(substr(s, bang + 1), /^\[[^]]*\]\((<[^>]*>|([^()<> ]|\([^()<> ]*\))+)([ \t]+"[^"]*")?\)/)) {
             whole = substr(s, bang + 1, RLENGTH)
+            if (index(text(whole), "[")) { out = out c; s = substr(s, 2); continue }
             if ((resolve(target(whole)) in gone)) out = out text(whole)
             else out = out substr(s, 1, bang) whole
             s = substr(s, bang + RLENGTH + 1)
@@ -295,16 +299,22 @@ render() { # <src> <rel>: print <src> as apply.sh writes it to <rel>
         }
         return out
       }
-      # A fenced block opens with ``` or ~~~ and closes with the same fence.
-      !fence && match($0, /^[ \t]*(```|~~~)/) {
-        fence = substr($0, RSTART + RLENGTH - 3, 3); print; next
+      # A fenced block opens with a run of three or more ` or ~, and closes only on a line that is
+      # a run of the same character at least as long (spaces around it and a CR allowed), so a
+      # longer fence can hold a ``` block.
+      !fence && match($0, /^[ \t]*(```+|~~~+)/) {
+        f = substr($0, RSTART, RLENGTH); sub(/^[ \t]*/, "", f)
+        fch = substr(f, 1, 1); flen = length(f); fence = 1; print; next
       }
-      fence && index($0, fence) && $0 ~ /^[ \t]*(```|~~~)/ { fence = ""; print; next }
-      fence { print; next }
+      fence {
+        f = $0; sub(/^[ \t]*/, "", f); sub(/\r$/, "", f); sub(/[ \t]+$/, "", f)
+        if (length(f) >= flen && f ~ (fch == "~" ? "^~+$" : "^`+$")) fence = 0
+        print; next
+      }
       # An index row that links a left-out file goes whole: a row of plain text would list nothing.
       rows && /^\|/ {
         s = $0
-        while (match(s, /\[[^]]*\]\((<[^>]*>|[^)<> ]+)([ \t]+"[^"]*")?\)/)) {
+        while (match(s, /\[[^]]*\]\((<[^>]*>|([^()<> ]|\([^()<> ]*\))+)([ \t]+"[^"]*")?\)/)) {
           if ((resolve(target(substr(s, RSTART, RLENGTH))) in gone)) next
           s = substr(s, RSTART + RLENGTH)
         }
