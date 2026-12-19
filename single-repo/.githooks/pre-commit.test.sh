@@ -562,6 +562,33 @@ for crc in 1 2 5; do
   fi
   drop_stub check-gate-contract
 done
+# The safe paths: a product recorded for the first time, and a gitlink whose folder is not a
+# repository git can compare in, both count as a changed gate; and git's own hook variables
+# (GIT_DIR, GIT_INDEX_FILE, exported to every hook) never turn the comparison into an error.
+put_stub check-gate-contract 0 'ran $*'
+git -C "$R" update-index --add --cacheinfo "160000,$GP_SAME,gprod-new"
+hook_run
+l="check-gate-contract runs for a product recorded for the first time"
+if grep -q '^ran' "$W/checker.log"; then pass "$l"; else fail "$l (rc=$RC out=$OUT)"; fi
+: >"$W/checker.log"
+git -C "$R" update-index --add --cacheinfo "160000,$GP0,gghost"
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: record gghost"
+mkdir -p "$R/gghost"
+git -C "$R" update-index --cacheinfo "160000,$GP_SAME,gghost"
+hook_run
+l="check-gate-contract runs when the gitlink's folder is not a repository to compare in"
+if grep -q '^ran' "$W/checker.log"; then pass "$l"; else fail "$l (rc=$RC out=$OUT)"; fi
+: >"$W/checker.log"
+git -C "$R" update-index --cacheinfo "160000,$GP_SAME,gprod"
+OUT="$(cd "$R" && GIT_DIR="$R/.git" GIT_INDEX_FILE="$R/.git/index" bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+git -C "$R" reset -q
+l="with GIT_DIR and GIT_INDEX_FILE exported, a bump that leaves the gate alone does not run it"
+if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC $(cat "$W/checker.log"))"; fi
+git -C "$R" rm -q --cached gghost
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop gghost"
+rmdir "$R/gghost"
+drop_stub check-gate-contract
 # With the real checker, where this project ships it: a planted gate that fails without its
 # toolchain (exit 1 where the contract wants 3 or 0) is refused.
 if [ -f "$HERE/../tools/check-gate-contract.sh" ]; then
