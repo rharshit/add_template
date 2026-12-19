@@ -93,6 +93,9 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-current-state.XXXXXX")" || could_not_che
 trap 'rm -rf "$TMP"' EXIT
 
 # blocks <file> <prefix>: writes each block to <prefix>.<k> and prints "<k> TAB <heading line>".
+# awk prints a block's index line while it is still writing that block's file, so the caller
+# writes the index to a file and reads it only after awk has exited: read from a pipe, a block
+# file could be read before it exists, and a dated block would read as undated.
 blocks() {
   awk -v pre="$2" '
     /^(```|~~~)/ { fence = !fence }
@@ -120,6 +123,7 @@ for f in "${FILES[@]}"; do
   fi_n=$((fi_n + 1))
   shown="${f#"$ROOT"/}"
   found=0
+  blocks "$f" "$TMP/$fi_n" >"$TMP/$fi_n.idx"
   while IFS="$(printf '\t')" read -r k line; do
     [ -n "$k" ] || continue
     found=1
@@ -164,7 +168,7 @@ for f in "${FILES[@]}"; do
     listed="$(printf '%s' "$names" | tr '\n' ' ')"
     listed="${listed% }"
     echo "  read: dated ${date:-never}; names ${listed:-no workflow}"
-  done < <(blocks "$f" "$TMP/$fi_n")
+  done <"$TMP/$fi_n.idx"
   if [ "$found" -eq 0 ] && [ "$EXPLICIT" -eq 1 ]; then
     echo "check-current-state: $shown: no current-state block"
     UNFILLED=$((UNFILLED + 1))
