@@ -11,3 +11,7 @@
 
 ## Later
 - [ ] `<A deferred task, piece of debt, or cleanup.>` *(Context: [C1])*
+- [ ] Guard parity for other agents: the prompt guard and the command guard are wired for Claude
+  Code only (`.claude/settings.json`); no equivalent is built for Cursor or any other agent, so
+  for them the rule files are the enforcement. Not built because the hook events such a guard
+  would need could not be confirmed from Cursor's own documentation. Revisit when they can.
