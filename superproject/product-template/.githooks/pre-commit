@@ -22,8 +22,10 @@
 #  12. Shipped checkers, when present: the gate (tools/gate.sh --staged), register summaries
 #      (tools/issue-register.sh on each staged issues.md), executed config free of home-directory
 #      paths (tools/check-portable-paths.sh), the agent harness settings when one is staged
-#      (tools/check-hook-timeouts.sh, on an export of the index), agent wrappers generated from
-#      their briefs (tools/gen-agents.sh --check), and, in a superproject root, each bumped
+#      (tools/check-hook-timeouts.sh, on an export of the index), a rule's current-state block
+#      when a workflow file or rule 16 is staged (tools/check-current-state.sh, on an export of
+#      the index), agent wrappers generated from their briefs (tools/gen-agents.sh --check),
+#      and, in a superproject root, each bumped
 #      product's gate (tools/check-gate.sh), a staged gitlink against its product's checkout
 #      (tools/check-gitlinks.sh --index), and the products' rule bridges when an agent index file
 #      or a gitlink is staged (tools/check-bridge-drift.sh), and the gate contract when a staged
@@ -470,6 +472,16 @@ if [ -f tools/check-hook-timeouts.sh ] \
   checker_verdict $? "$out" "the agent harness settings break a hook rule - a timeout not in \
 seconds, a command not rooted at the project folder, or a missing hook file \
 (tools/check-hook-timeouts.sh)"
+fi
+# A rule's dated current-state block names the workflows on disk, and goes stale the moment one is
+# added, renamed or removed: a staged workflow file, or a staged rule 16 (whose block it is), runs
+# the check on an export of the index, so the staged workflows and rules are what is compared.
+if [ -f tools/check-current-state.sh ] \
+  && grep -qE '^(\.github/workflows/|\.cursor/rules/16-delivery-and-ci\.mdc$)' <<<"$ALL_STAGED" \
+  && export_index "the current-state check (tools/check-current-state.sh)"; then
+  out="$(bash tools/check-current-state.sh --root "$IDX" 2>&1 </dev/null)"
+  checker_verdict $? "$out" "a rule's current-state block is out of step with the workflows - a \
+named workflow missing, one present and unnamed, or no date (tools/check-current-state.sh)"
 fi
 if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)'; then
   out="$(bash tools/gen-agents.sh --check 2>&1 </dev/null)"

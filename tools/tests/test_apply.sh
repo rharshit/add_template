@@ -737,6 +737,8 @@ guarded .githooks/pre-commit -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit -> tools/check-gate-contract.sh
 guarded .githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
+guarded product-template/.githooks/pre-commit -> tools/check-current-state.sh
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-current-state.sh
 gap .cursor/rules/00-master-guidelines.mdc -> 22-ui-accessibility-and-i18n.mdc
 gap .cursor/rules/02-ledger-tracking.mdc -> 09-multi-session-work.mdc
 gap .cursor/rules/03-doc-style.mdc -> 20-ui-design.mdc
