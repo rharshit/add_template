@@ -44,8 +44,9 @@ asks you to edit something - open a ledger before the first edit. The hook detec
 instructs; the agent still writes and maintains the ledger. If the hook does not fire, this rule
 stands on its own and must still be followed.
 
-No hook is wired for agents other than Claude Code here: for them this file **is** the enforcement,
-and it is listed first in [`AGENTS.md`](../../AGENTS.md) for that reason.
+No prompt hook is wired for agents other than Claude Code here (the git hooks still run on their
+commits): for them this file **is** the enforcement, and it is listed first in
+[`AGENTS.md`](../../AGENTS.md) for that reason.
 
 ## Location and layout
 
