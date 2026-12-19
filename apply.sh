@@ -36,7 +36,9 @@
 #               sha recorded in .template-version: an update (the template changed a file the
 #               project left untouched), a new or removed file, and a merge (both changed it), and
 #               the template commits since. Reads variant and profiles from .template-version
-#               unless given. Changes nothing.
+#               unless given. Changes nothing. The recorded base is rendered (links to left-out
+#               files written as text, index rows dropped) by today's apply.sh, not the one that
+#               applied it, so a change to that rendering between versions shows as drift.
 #
 # Exit codes: 0 done (for --diff: no template update waiting), 1 a failure (for --diff: the
 # template moved and the project has an update, new or removed file, or merge to take), 2 bad
@@ -84,7 +86,8 @@ folder ($PROJECT_ROOT).
                  none when --with is left out
   --dry-run      print what would happen; change nothing
   --diff         three-way drift against the template version recorded at apply time;
-                 exit 1 when the template moved under the project; change nothing
+                 exit 1 when the template moved under the project; change nothing. The
+                 base is rendered by today's apply.sh, so a rendering change shows as drift
 EOF
 }
 
@@ -334,6 +337,8 @@ fi
 # project left untouched, a file it added or removed, and a file both sides changed (a merge). A
 # change the project alone made is its own business. Without a base the template can resolve,
 # only a content comparison is possible, and whether an update is waiting cannot be known (rc 2).
+# The base is rendered by this apply.sh, not the one that applied it: an older apply.sh has no
+# render-only mode to call, and a false drift line is visible where a wrong render would not be.
 if [ "$DIFF" -eq 1 ]; then
   printf 'Template drift for %s (variant %s, profiles: %s)\n' "$TARGET" "$VARIANT" "${WITH:-none}"
   recorded=""
