@@ -492,6 +492,36 @@ hook_run
 l="rule budget: no rule staged, no budget check"
 if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC)"; fi
 drop_stub check-rule-budget
+# The other exits never refuse: 2 (or any other code) says it could not check; 0 says nothing.
+for brc in 2 7; do
+  put_stub check-rule-budget "$brc" 'ran $*'
+  mkdir -p "$R/.cursor/rules"
+  stage .cursor/rules/00-x.mdc '---\nalwaysApply: true\n---\n# x\n'
+  hook_run
+  l="rule budget: exit $brc lets the commit through and says it could not check"
+  case "$RC:$OUT" in 0:*"could not check"*"always-on budget"*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
+  drop_stub check-rule-budget
+done
+put_stub check-rule-budget 0 'ran $*'
+mkdir -p "$R/.cursor/rules"
+stage .cursor/rules/00-x.mdc '---\nalwaysApply: true\n---\n# x\n'
+hook_run
+l="rule budget: within the budget, the hook says nothing"
+if [ "$RC" -eq 0 ] && [ -z "$OUT" ] && [ -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC out=$OUT)"; fi
+# Only the budget's conf staged: the check runs, reading the staged conf.
+: >"$W/checker.log"
+mkdir -p "$R/tools"
+stage tools/check-rule-budget.conf 'BUDGET_BYTES=10\n'
+hook_run
+l="rule budget: a staged conf alone runs the check with that conf"
+case "$(cat "$W/checker.log")" in *"--conf "*/tools/check-rule-budget.conf*) pass "$l" ;; *) fail "$l ($(cat "$W/checker.log"))" ;; esac
+drop_stub check-rule-budget
+# Without the tool the hook stays silent about the budget.
+mkdir -p "$R/.cursor/rules"
+stage .cursor/rules/00-x.mdc '---\nalwaysApply: true\n---\n# x\n'
+hook_run
+l="rule budget: without tools/check-rule-budget.sh, no budget warning"
+case "$RC:$OUT" in 0:*budget*) fail "$l ($OUT)" ;; 0:*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
 # With the real checker, where this project ships it: a budget of 10 bytes and one always-on rule.
 if [ -f "$HERE/../tools/check-rule-budget.sh" ]; then
   mkdir -p "$R/tools"
