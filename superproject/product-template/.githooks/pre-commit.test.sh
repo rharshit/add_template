@@ -68,6 +68,11 @@ ln -s seed.txt "$R/plain.txt"
 git -C "$R" add plain.txt
 check ok "a file replaced by a symlink commits"
 git -C "$R" checkout -q -- plain.txt
+# A symlink added for the first time commits too: its blob is its target, which has no final
+# newline, and no text check applies to it.
+ln -s seed.txt "$R/newlink"
+git -C "$R" add newlink
+check ok "a newly added symlink commits"
 git -C "$R" rm -q link.txt plain.txt
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the link and the file"
 # Secret files are refused by NAME, whatever they hold: every .env.<name> but .env.example, and the
