@@ -173,8 +173,8 @@ Optional reviewer-reconciliation run-ins (`**Correction.**`, `**Precisions.**`,
   used"), raised in the same change that adds an entry.
   "Highest visible id + 1" hands out a removed id again, and a stale reference to it then resolves
   to the wrong issue. When several sessions or branches add entries at once, reserve the id first
-  (`tools/allocate-name.sh issues --prefix R- --floor-from issues.md`, which takes its floor from
-  that footer, multi-session profile) instead of picking it.
+  (multi-session profile: `tools/allocate-name.sh issues --prefix R- --floor-from issues.md`,
+  which takes its floor from that footer) instead of picking it.
 - **Derived summaries are generated, never hand-maintained.** The `Contents:` list, any counts, and
   the summary table are derived from the entries; `tools/issue-register.sh --check` reports drift
   and `--write` regenerates them. A summary edited by hand disagrees with its entries the first time
