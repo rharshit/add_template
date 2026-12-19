@@ -966,8 +966,29 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   lockrun ok "locks: a workspace without ledger-claims.sh runs no lock check" "$WSR/prod" me
   l="locks: a workspace without ledger-claims.sh draws no lock warning"
   case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  lockrun ok "locks: no ledger-claims.sh and LEDGER_PROMPT unset, no lock check" "$WSR/prod"
+  l="locks: no ledger-claims.sh and LEDGER_PROMPT unset, no lock warning"
+  case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  # The tool counts only at the workspace root: a copy inside the product does not make the
+  # workspace a multi-session one, so a lock in the root's ledger still refuses nothing there.
+  mkdir -p "$WSR/prod/tools"
+  cp "$WSR/tools/ledger-claims.sh.off" "$WSR/prod/tools/ledger-claims.sh"
+  lockrun ok "locks: ledger-claims.sh in the product only runs no lock check" "$WSR/prod" me
+  l="locks: ledger-claims.sh in the product only draws no lock warning"
+  case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  rm -f "$WSR/prod/tools/ledger-claims.sh"
   git -C "$WSR/prod" reset -q
   mv "$WSR/tools/ledger-claims.sh.off" "$WSR/tools/ledger-claims.sh"
+  # Without workspace-root.sh the hook cannot find the root: no lock check, no output at all, so
+  # an empty root never becomes a /tools/... path or a refusal.
+  mv "$WSR/prod/tools/workspace-root.sh" "$WSR/prod/tools/workspace-root.sh.off"
+  printf 'a5\n' >"$WSR/prod/a.txt"
+  git -C "$WSR/prod" add a.txt
+  lockrun ok "locks: no workspace-root.sh, no lock check" "$WSR/prod" me
+  l="locks: no workspace-root.sh, the hook prints nothing"
+  [ -z "$OUT" ] && pass "$l" || fail "$l ($OUT)"
+  git -C "$WSR/prod" reset -q
+  mv "$WSR/prod/tools/workspace-root.sh.off" "$WSR/prod/tools/workspace-root.sh"
   rm -rf "$WSR/.cursor/ledger"
   lockrun ok "locks: no ledger at the workspace root, no lock check" "$WSR/prod" me
   G rm -q -r tools
