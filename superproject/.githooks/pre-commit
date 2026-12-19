@@ -24,7 +24,8 @@
 #      paths (tools/check-portable-paths.sh), the agent harness settings when one is staged
 #      (tools/check-hook-timeouts.sh, on an export of the index), a rule's current-state block
 #      when a workflow file or rule 16 is staged (tools/check-current-state.sh, on an export of
-#      the index), agent wrappers generated from their briefs (tools/gen-agents.sh --check),
+#      the index), the always-on budget when a rule is staged (tools/check-rule-budget.sh, on an
+#      export of the index; over the budget only warns), agent wrappers generated from their briefs (tools/gen-agents.sh --check),
 #      and, in a superproject root, each bumped
 #      product's gate (tools/check-gate.sh), a staged gitlink against its product's checkout
 #      (tools/check-gitlinks.sh --index), and the products' rule bridges when an agent index file
@@ -494,6 +495,31 @@ if [ -f tools/check-current-state.sh ] \
   out="$(bash tools/check-current-state.sh --root "$IDX" 2>&1 </dev/null)"
   checker_verdict $? "$out" "a rule's current-state block is out of step with the workflows - a \
 named workflow missing, one present and unnamed, or no date (tools/check-current-state.sh)"
+fi
+# The always-on budget: every always-on rule is read at the start of every session, so a staged
+# rule, or the budget's conf, runs the check on the staged rules. Over the budget warns and never
+# refuses: trimming a rule is a decision, not a blocked commit.
+BUDGET_STAGED=0
+while IFS= read -r f; do
+  case "$f" in .cursor/rules/*.mdc | tools/check-rule-budget.conf) BUDGET_STAGED=1 ;; esac
+done <<<"$ALL_STAGED"
+if [ -f tools/check-rule-budget.sh ] && [ "$BUDGET_STAGED" -eq 1 ] \
+  && export_index "the always-on budget check (tools/check-rule-budget.sh)"; then
+  budget_args=(--rules "$IDX/.cursor/rules")
+  [ -f "$IDX/tools/check-rule-budget.conf" ] \
+    && budget_args+=(--conf "$IDX/tools/check-rule-budget.conf")
+  out="$(bash tools/check-rule-budget.sh "${budget_args[@]}" 2>&1 </dev/null)"
+  rc=$?
+  case "$rc" in
+    0) ;;
+    1)
+      printf '%s\n' "$out" | sed "s|$IDX/||g; s/^/    /" >&2
+      warn "the always-on rules are over their budget (tools/check-rule-budget.sh): trim one, or \
+raise BUDGET_BYTES as a recorded decision"
+      ;;
+    *) warn "could not check (exit $rc), so this check did not run: the always-on budget \
+(tools/check-rule-budget.sh)" ;;
+  esac
 fi
 # gen-agents.sh works from its repository's top level, so this checkout's tool runs in the export
 # of the index with git told that the export is the work tree: it compares the staged briefs with

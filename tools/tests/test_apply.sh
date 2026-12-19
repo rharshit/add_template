@@ -815,6 +815,10 @@ guarded .githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-gate-contract.sh
 guarded product-template/.githooks/pre-commit -> tools/check-current-state.sh
 guarded product-template/.githooks/pre-commit.test.sh -> tools/check-current-state.sh
+guarded product-template/.githooks/pre-commit -> tools/check-rule-budget.sh
+guarded product-template/.githooks/pre-commit -> tools/check-rule-budget.conf
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-rule-budget.sh
+guarded product-template/.githooks/pre-commit.test.sh -> tools/check-rule-budget.conf
 profile .cursor/rules/05-issues-tracking.mdc -> tools/allocate-name.sh
 profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.sh
 profile .cursor/rules/11-concurrency-and-resources.mdc -> tools/slot.conf
