@@ -66,6 +66,7 @@ fresh() {
     printf 'tests: x\n' >"$R/$v/tools/gate.conf"
     stub "$v/tools/ledger-claims.sh"
     stub "$v/tools/ledger-claims.test.sh"
+    stub "$v/tools/guard-faults.test.sh"
     stub "$v/tools/issue-register.sh"
     stub "$v/tools/issue-register.test.sh"
     printf 'x\n' >"$R/$v/issues.md"
@@ -145,7 +146,7 @@ fresh
 touch_and_stage single-repo/tools/gate.sh
 run_hook
 expect_ran "a tool runs the self-test beside it, and not the other variant's; the gate also test_apply" \
-  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
+  "single-repo/tools/gate.test.sh single-repo/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh"
 
 fresh
 touch_and_stage single-repo/tools/gate.conf
@@ -157,8 +158,22 @@ expect_ran "a tool's .conf runs the self-test beside it; the gate's also test_ap
 fresh
 touch_and_stage single-repo/.githooks/commit-msg
 run_hook
-expect_ran "a variant hook runs its own test, test_hooks and test_apply" \
-  "single-repo/.githooks/commit-msg.test.sh $SYNC tools/tests/test_apply.sh tools/tests/test_hooks.sh"
+expect_ran "a variant hook runs its own test, its variant's guard faults, test_hooks and test_apply" \
+  "single-repo/.githooks/commit-msg.test.sh single-repo/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh tools/tests/test_hooks.sh"
+
+# A variant's guard-fault test plants each guarded fault through that variant's hooks and tools,
+# so a staged hook, gate or tool script runs it; a product's hook runs the workspace root's.
+fresh
+touch_and_stage superproject/tools/gate.sh
+run_hook
+expect_ran "the gate runs its variant's guard faults" \
+  "superproject/tools/gate.test.sh superproject/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh"
+fresh
+stub superproject/product-template/.githooks/pre-commit
+(cd "$R" && G add -- superproject/product-template/.githooks/pre-commit)
+run_hook
+expect_ran "a product's hook runs the workspace root's guard faults" \
+  "superproject/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh tools/tests/test_hooks.sh"
 
 fresh
 touch_and_stage superproject/.claude/hooks/command-guard.py
@@ -181,14 +196,14 @@ expect_ran "rule 09 runs test_ledger_locks" "$SYNC tools/tests/test_ledger_locks
 fresh
 touch_and_stage single-repo/tools/ledger-claims.sh
 run_hook
-expect_ran "the lock tool runs its own test and test_ledger_locks" \
-  "single-repo/tools/ledger-claims.test.sh $SYNC tools/tests/test_ledger_locks.sh"
+expect_ran "the lock tool runs its own test, its variant's guard faults and test_ledger_locks" \
+  "single-repo/tools/guard-faults.test.sh single-repo/tools/ledger-claims.test.sh $SYNC tools/tests/test_ledger_locks.sh"
 
 fresh
 touch_and_stage superproject/tools/issue-register.sh
 run_hook
-expect_ran "the register tool runs its own test and test_hooks" \
-  "superproject/tools/issue-register.test.sh $SYNC tools/tests/test_hooks.sh"
+expect_ran "the register tool runs its own test, its variant's guard faults and test_hooks" \
+  "superproject/tools/guard-faults.test.sh superproject/tools/issue-register.test.sh $SYNC tools/tests/test_hooks.sh"
 
 fresh
 touch_and_stage single-repo/issues.md
@@ -261,19 +276,21 @@ stub "single-repo/tools/my tool.sh"
 stub "single-repo/tools/my tool.test.sh"
 (cd "$R" && G add -- "single-repo/tools/my tool.sh" "single-repo/tools/my tool.test.sh")
 run_hook
-expect_ran "a path with a space is mapped" "single-repo/tools/my tool.test.sh $SYNC"
+expect_ran "a path with a space is mapped" \
+  "single-repo/tools/guard-faults.test.sh single-repo/tools/my tool.test.sh $SYNC"
 
 fresh
 (cd "$R" && G rm -q -- single-repo/tools/gate.sh single-repo/tools/gate.test.sh)
 run_hook
 # (gate.sh is mapped to test_apply's census, which a deletion can break, so that still runs.)
-expect_ran "a deleted tool and its deleted test run no test beside it" "$SYNC tools/tests/test_apply.sh"
+expect_ran "a deleted tool and its deleted test run no test beside it" \
+  "single-repo/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh"
 
 fresh
 (cd "$R" && G rm -q -- single-repo/tools/gate.sh)
 run_hook
 expect_ran "a deleted tool still runs the test beside it" \
-  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
+  "single-repo/tools/gate.test.sh single-repo/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh"
 
 # Strict TDD commits the failing test first, alone. A commit that stages only tests is that red
 # step: its failures are reported as expected and do not refuse it; drift still does.
@@ -303,7 +320,7 @@ printf '#!/usr/bin/env bash\nprintf "%%s\\n" tools/tests/test_apply.sh >>"$STUB_
 touch_and_stage apply.sh single-repo/tools/gate.sh
 run_hook
 expect_ran "a test reading stdin does not swallow the tests after it" \
-  "single-repo/tools/gate.test.sh $SYNC tools/tests/test_apply.sh"
+  "single-repo/tools/gate.test.sh single-repo/tools/guard-faults.test.sh $SYNC tools/tests/test_apply.sh"
 
 # The tests-only rule covers a tests/ folder at the root and inside any folder (review item 11).
 fresh
