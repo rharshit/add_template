@@ -681,6 +681,19 @@ got="$(ref_gaps "$root" | grep -F 02-y.mdc)"
 [ "$got" = ".cursor/rules/02-y.mdc -> 99-gone.mdc" ] \
   && pass "refs: a reference definition to a missing file is a gap" \
   || fail "refs: a reference definition to a missing file is a gap (got: $got)"
+# Every form a reader follows is read, and nothing else: a footnote definition is no link, and an
+# angle-bracket target may hold a space; spaces inside the parentheses, a definition with no space
+# after its colon, and a title in single quotes or in parentheses are links all the same.
+printf 'x\n' >"$root/.cursor/rules/a b.mdc"
+{
+  printf 'A note[^1], [s][s], [x]( 99-a.mdc ), [t](99-b.mdc '"'"'T'"'"') and [u](99-c.mdc (T)).\n\n'
+  printf '[^1]: a note, not a link\n[s]: <a b.mdc>\n[r]:99-d.mdc\n'
+} >"$root/.cursor/rules/03-z.mdc"
+tgit "$root" add -A
+got="$(ref_gaps "$root" | grep -F 03-z.mdc | tr '\n' ' ')"
+want=".cursor/rules/03-z.mdc -> 99-a.mdc .cursor/rules/03-z.mdc -> 99-b.mdc .cursor/rules/03-z.mdc -> 99-c.mdc .cursor/rules/03-z.mdc -> 99-d.mdc "
+[ "$got" = "$want" ] && pass "refs: each link form a reader follows is read; a footnote is not" \
+  || fail "refs: each link form a reader follows is read; a footnote is not (got: $got)"
 rm -rf "$root"
 
 # The rewriter on a planted Markdown file (not an index file), applied with the multi-session
