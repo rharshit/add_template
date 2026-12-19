@@ -80,6 +80,24 @@ stage .env.local 'A=1\n'
 check refused "secret-files: every .env.<name> is refused whatever the key says"
 git -C "$R" rm -q tools/gate.conf
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop secret-files"
+# The shipped .gitignore ignores the same names, so a secret file never shows as untracked work
+# to stage; .env.example and the look-alikes stay visible.
+if [ -f "$HERE/../.gitignore" ]; then
+  GI="$W/gitignore-check"
+  git init -q -b main "$GI"
+  cp "$HERE/../.gitignore" "$GI/.gitignore"
+  for n in .env .env.staging .env.test.local sub/.env.production server.pem tls.key store.p12 \
+    app.jks id_rsa id_dsa id_ecdsa sub/id_ed25519 credentials.json .npmrc .netrc; do
+    if git -C "$GI" check-ignore -q -- "$n"; then pass ".gitignore ignores the secret file $n"; else
+      fail ".gitignore ignores the secret file $n"
+    fi
+  done
+  for n in .env.example id_mapping.md .envrc; do
+    if git -C "$GI" check-ignore -q -- "$n"; then fail ".gitignore leaves the look-alike $n visible"; else
+      pass ".gitignore leaves the look-alike $n visible"
+    fi
+  done
+fi
 stage t.txt 'trailing \n'
 check refused "trailing whitespace refused"
 stage n.txt 'no final newline'
