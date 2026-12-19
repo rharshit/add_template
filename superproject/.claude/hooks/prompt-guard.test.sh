@@ -132,6 +132,15 @@ n="$(printf '%s\n' "$out" | sed -n '/LEDGER/,/WORKFLOW/p' | grep -c .)"
 out="$(run_guard_input "$root" '{"session_id":"someone-else"}')"
 assert_contains "owner: another session gets the full directive" "$out" "PROMPT LEDGERS ALREADY EXIST"
 
+# The push line matches rule 00 section 10: a push needs explicit approval, except a push that a
+# standing grant in rule 01 covers.
+root="$(make_project push)"
+out="$(run_guard "$root")"
+flat="$(printf '%s' "$out" | tr '\n' ' ' | tr -s ' ')"
+assert_contains "push: names the standing-grant exception" "$flat" \
+  "except a push a standing grant in rule 01 covers"
+assert_lacks "push: never says a push ALWAYS needs approval" "$flat" "ALWAYS need explicit approval"
+
 # A linked worktree reads the one ledger at the primary checkout and says where it is. It needs
 # the workspace resolver, which ships in tools/ beside this project's .claude/.
 if [ -f "$RESOLVER" ] && command -v git >/dev/null 2>&1; then
