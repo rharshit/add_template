@@ -26,6 +26,10 @@ that are hard to diagnose.
 | `<<FILL: datastore, if needed locally>>` | `<version>` | `<<FILL: version command>>` | `<<FILL: or: use the container setup below>>` |
 | `<<FILL: container runtime, if used>>` | `<version>` | `<<FILL: version command>>` | |
 
+`shellcheck` and `shfmt` are needed to commit any shell file. The tool check marks them
+mandatory: [`tools/gate.sh`](tools/gate.sh) runs both on every shell file, a missing one leaves
+the gate incomplete (exit 3), and the pre-commit hook refuses the commit until it is installed.
+
 `<Note any platform differences here: a different install path, a different shell, a different
 activation command on Windows versus macOS and Linux.>`
 
