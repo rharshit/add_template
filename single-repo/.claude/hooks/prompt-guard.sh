@@ -261,8 +261,8 @@ Invariants:
     the whole phase has landed green.
   - Commit each task as you complete it BY DEFAULT (master 10) - the only exception is an explicit
     "do not commit" this request; NEVER add a co-author or attribution trailer. `git push` and any
-    rewrite of published history ALWAYS need explicit approval, and the commit/push order (master 14)
-    is unchanged.
+    rewrite of published history need explicit approval, except a push a standing grant in rule 01
+    covers; the commit/push order (master 14) is unchanged.
   - Commit by pathspec (`git commit -- <paths>`), never -A/-a (02-ledger-tracking.mdc); when several
     sessions write at once, rule 09 adds worktrees and file locks.
 
