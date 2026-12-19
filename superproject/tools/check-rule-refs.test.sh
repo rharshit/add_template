@@ -210,6 +210,17 @@ printf '\nData rules are in rule\n  19, kept apart.\n' >>"$D/04-tdd.mdc"
 run
 [ "$RC" -eq 0 ] && pass "a link back split across a line break counts" \
   || fail "a link back split across a line break counts (rc=$RC $OUT)"
+# A bare number after the phrase is no rule: the word "rule" or the rule-file link form is needed.
+fresh
+printf '\nThis is the short form of 04 pages of notes.\n' >>"$D/19-data.mdc"
+run
+[ "$RC" -eq 0 ] && pass "a bare number after the phrase is no claim" \
+  || fail "a bare number after the phrase is no claim (rc=$RC $OUT)"
+fresh
+printf '\nThis is the short form of [`04-tdd.mdc`](04-tdd.mdc).\n' >>"$D/19-data.mdc"
+run
+{ [ "$RC" -eq 1 ] && contains "$OUT" "rule 04"; } && pass "the rule-file link form is still a claim" \
+  || fail "the rule-file link form is still a claim (rc=$RC $OUT)"
 # The rule may follow the phrase on the next line.
 fresh
 printf '\nThis is the short form of\nrule 04, read first.\n' >>"$D/19-data.mdc"
