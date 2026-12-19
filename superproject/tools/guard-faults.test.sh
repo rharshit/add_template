@@ -293,6 +293,52 @@ case_second_worktree() {
   fi
 }
 
+# (i) A product of a superproject ships no lock tool: its commit is still checked against the file
+# locks in the workspace root's ledger, and one another prompt holds is refused.
+case_product_lock() {
+  local t ws="$SCRATCH/product-lock-ws" origin="$SCRATCH/product-lock-origin" p
+  for t in ledger-claims.sh workspace-root.sh; do
+    if [ ! -f "$SRC/tools/$t" ]; then
+      skip "product lock: $t is not shipped in this project"
+      return 0
+    fi
+  done
+  g init -q -b main "$origin" && printf 'a\n' >"$origin/a.txt" && g -C "$origin" add a.txt \
+    && g -C "$origin" -c user.email=guard@example.test -c user.name="Guard Test" \
+      -c core.hooksPath=/dev/null commit -q -m "chore: seed" || {
+    fail "product lock: the product repository is made"
+    return 0
+  }
+  g init -q -b main "$ws" && g -C "$ws" -c protocol.file.allow=always submodule add -q \
+    "$origin" prod >/dev/null 2>&1 && g -C "$ws" -c user.email=guard@example.test \
+    -c user.name="Guard Test" -c core.hooksPath=/dev/null commit -q -m "chore: add prod" || {
+    fail "product lock: the workspace with its product is made"
+    return 0
+  }
+  mkdir -p "$ws/tools" "$ws/.cursor/ledger"
+  cp -p "$SRC/tools/ledger-claims.sh" "$SRC/tools/workspace-root.sh" "$ws/tools/"
+  p="$ws/prod"
+  mkdir -p "$p/.githooks" "$p/tools"
+  for t in pre-commit commit-msg; do cp -p "$SRC/.githooks/$t" "$p/.githooks/$t"; done
+  cp -p "$SRC/tools/workspace-root.sh" "$p/tools/"
+  cd "$p" || return 0
+  g config user.email guard@example.test && g config user.name "Guard Test" \
+    && g config core.hooksPath .githooks
+  bash "$ws/tools/ledger-claims.sh" --root "$ws" --take prod/a.txt --prompt other >/dev/null 2>&1 \
+    || {
+      fail "product lock: another prompt takes the lock"
+      return 0
+    }
+  printf 'b\n' >b.txt
+  g add b.txt
+  expect_accepted "a product commit of an unlocked path" env LEDGER_PROMPT=me \
+    git -c commit.gpgsign=false commit -q -m "chore: an unlocked path"
+  printf 'a2\n' >a.txt
+  g add a.txt
+  expect_refused "a product commit under another prompt's lock" "another session's file lock" \
+    env LEDGER_PROMPT=me git -c commit.gpgsign=false commit -q -m "chore: a locked path"
+}
+
 # (h) The agent command guard blocks a whole-tree command that would discard or sweep up work
 # another session has not committed.
 case_command_guard() {
@@ -316,7 +362,7 @@ case_command_guard() {
 }
 
 CASES="merge_trailer revert_generated fixup_scissors empty_inputs gate_missing_tool staged_files"
-CASES="$CASES second_worktree command_guard"
+CASES="$CASES second_worktree command_guard product_lock"
 for c in $CASES; do
   "case_$c"
   cd "$SCRATCH" || exit 1

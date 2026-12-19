@@ -635,11 +635,15 @@ ref_gaps() {
       done
       case "$f" in
         *.md | *.mdc)
-          sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\([^)<> ]+\)' | sed -E 's/^\]\(//; s/\)$//' \
-            | while IFS= read -r ref; do
-              case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
-              printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
-            done
+          # Inline links in each form (a title, angle brackets) and reference definitions.
+          {
+            sed 's/`[^`]*`//g' "$root/$f" | grep -oE '\]\((<[^>]*>|[^)<> ]+)([ 	]+"[^"]*")?\)' \
+              | sed -E 's/^\]\(//; s/\)$//; s/[ 	]+"[^"]*"$//; s/^<(.*)>$/\1/'
+            sed -nE 's/^ {0,3}\[[^]]+\]:[ 	]+<?([^ >]+)>?.*/\1/p' "$root/$f"
+          } | while IFS= read -r ref; do
+            case "$ref" in http:* | https:* | mailto:* | '#'*) continue ;; esac
+            printf '%s\t%s\n' "$ref" "$dir/${ref%%#*}"
+          done
           ;;
       esac
     } | sort -u | while IFS="$tab" read -r ref t; do
@@ -668,6 +672,58 @@ want="$(printf '%s\n' ".cursor/rules/01-x.mdc -> ../../tools/gone.md" \
   "product-template/SETUP.md -> ../tools/absent.sh")"
 [ "$got" = "$want" ] && pass "refs: a ../ reference resolves from its file's own folder" \
   || fail "refs: a ../ reference resolves from its file's own folder (got: $got)"
+# A reference-style link definition is read too, so a form the rewriter does not touch can never
+# carry a dead target past the census.
+printf 'See [the rule][r] and [this one][h].\n\n[r]: 99-gone.mdc\n[h]: 01-x.mdc\n' \
+  >"$root/.cursor/rules/02-y.mdc"
+tgit "$root" add -A
+got="$(ref_gaps "$root" | grep -F 02-y.mdc)"
+[ "$got" = ".cursor/rules/02-y.mdc -> 99-gone.mdc" ] \
+  && pass "refs: a reference definition to a missing file is a gap" \
+  || fail "refs: a reference definition to a missing file is a gap (got: $got)"
+rm -rf "$root"
+
+# The rewriter on a planted Markdown file (not an index file), applied with the multi-session
+# profile left out, so rules 08 and 09 are gone: every link form to a gone file becomes its text
+# (an image loses its ! with it), a kept link stays, and code spans and fenced blocks of either
+# fence are copied as they stand.
+G9='../.cursor/rules/09-multi-session-work.mdc'
+G8='../.cursor/rules/08-roles-and-orchestration.mdc'
+root="$(setup_project single-repo)"
+init_git "$root"
+mkdir -p "$root/template/single-repo/docs"
+{
+  printf '# Planted\n\n'
+  printf 'A [rule](%s) and [kept](../README.md) on one line.\n' "$G9"
+  printf 'An [anchor](%s#locks) link.\n' "$G9"
+  printf 'Code `[c](%s)` stays.\n' "$G9"
+  printf '| [cell](%s) | b |\n' "$G9"
+  printf 'A [t](%s "Title") title link.\n' "$G9"
+  printf 'An [u](<%s>) angle link.\n' "$G9"
+  printf 'An ![img](%s) image.\n' "$G9"
+  printf 'Two: [x](%s) and [y](%s).\n\n' "$G9" "$G8"
+  printf '```\n[f1](%s)\n```\n\n~~~\n[f2](%s)\n~~~\n' "$G9" "$G9"
+} >"$root/template/single-repo/docs/planted.md"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
+want="$(
+  printf '# Planted\n\n'
+  printf 'A rule and [kept](../README.md) on one line.\n'
+  printf 'An anchor link.\n'
+  printf 'Code `[c](%s)` stays.\n' "$G9"
+  printf '| cell | b |\n'
+  printf 'A t title link.\n'
+  printf 'An u angle link.\n'
+  printf 'An img image.\n'
+  printf 'Two: x and y.\n\n'
+  printf '```\n[f1](%s)\n```\n\n~~~\n[f2](%s)\n~~~\n' "$G9" "$G9"
+)"
+got="$(cat "$root/docs/planted.md" 2>&1)"
+if [ "$got" = "$want" ]; then
+  pass "rewriter: every link form to a gone file becomes its text; code and fences stay"
+else
+  fail "rewriter: every link form to a gone file becomes its text; code and fences stay"
+  diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed 's/^/         /'
+fi
 rm -rf "$root"
 
 # profile_of <reference>: the profile profiles.manifest ships the referenced file with, or nothing.

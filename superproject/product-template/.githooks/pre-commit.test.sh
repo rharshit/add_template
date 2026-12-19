@@ -562,6 +562,33 @@ for crc in 1 2 5; do
   fi
   drop_stub check-gate-contract
 done
+# The safe paths: a product recorded for the first time, and a gitlink whose folder is not a
+# repository git can compare in, both count as a changed gate; and git's own hook variables
+# (GIT_DIR, GIT_INDEX_FILE, exported to every hook) never turn the comparison into an error.
+put_stub check-gate-contract 0 'ran $*'
+git -C "$R" update-index --add --cacheinfo "160000,$GP_SAME,gprod-new"
+hook_run
+l="check-gate-contract runs for a product recorded for the first time"
+if grep -q '^ran' "$W/checker.log"; then pass "$l"; else fail "$l (rc=$RC out=$OUT)"; fi
+: >"$W/checker.log"
+git -C "$R" update-index --add --cacheinfo "160000,$GP0,gghost"
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: record gghost"
+mkdir -p "$R/gghost"
+git -C "$R" update-index --cacheinfo "160000,$GP_SAME,gghost"
+hook_run
+l="check-gate-contract runs when the gitlink's folder is not a repository to compare in"
+if grep -q '^ran' "$W/checker.log"; then pass "$l"; else fail "$l (rc=$RC out=$OUT)"; fi
+: >"$W/checker.log"
+git -C "$R" update-index --cacheinfo "160000,$GP_SAME,gprod"
+OUT="$(cd "$R" && GIT_DIR="$R/.git" GIT_INDEX_FILE="$R/.git/index" bash .githooks/pre-commit 2>&1 </dev/null)"
+RC=$?
+git -C "$R" reset -q
+l="with GIT_DIR and GIT_INDEX_FILE exported, a bump that leaves the gate alone does not run it"
+if [ "$RC" -eq 0 ] && [ ! -s "$W/checker.log" ]; then pass "$l"; else fail "$l (rc=$RC $(cat "$W/checker.log"))"; fi
+git -C "$R" rm -q --cached gghost
+git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop gghost"
+rmdir "$R/gghost"
+drop_stub check-gate-contract
 # With the real checker, where this project ships it: a planted gate that fails without its
 # toolchain (exit 1 where the contract wants 3 or 0) is refused.
 if [ -f "$HERE/../tools/check-gate-contract.sh" ]; then
@@ -627,6 +654,33 @@ if [ -f "$HERE/../tools/check-current-state.sh" ]; then
   hook_run
   l="a current-state block still holding a fill marker warns and lets the commit through"
   case "$RC:$OUT" in 0:*"could not check"*) pass "$l" ;; *) fail "$l (rc=$RC out=$OUT)" ;; esac
+  # The check reads the index, not the disk: a workflow taken out of the index but left on disk
+  # is gone for the commit, so a block still naming it is refused; and an unstaged edit to rule 16
+  # is not what the commit records, so it is not judged.
+  mkdir -p "$R/.github/workflows" "$R/.cursor/rules"
+  printf 'name: ci\n' >"$R/.github/workflows/ci.yml"
+  printf '# 16\n\n## Current state (2026-01-01)\n\nCI runs `ci.yml`.\n' \
+    >"$R/.cursor/rules/16-delivery-and-ci.mdc"
+  git -C "$R" add .github/workflows/ci.yml .cursor/rules/16-delivery-and-ci.mdc
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: a workflow and its block"
+  git -C "$R" rm -q --cached .github/workflows/ci.yml
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  git -C "$R" reset -q
+  l="a workflow taken out of the index but left on disk, still named by rule 16, is refused"
+  case "$RC:$OUT" in 0:*) fail "$l (rc=0 out=$OUT)" ;; *"current-state block"*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+  printf 'on: push\n' >>"$R/.github/workflows/ci.yml"
+  git -C "$R" add .github/workflows/ci.yml
+  printf '# 16\n\n## Current state (2026-01-01)\n\nCI runs `missing.yml`.\n' \
+    >"$R/.cursor/rules/16-delivery-and-ci.mdc"
+  OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+  RC=$?
+  git -C "$R" reset -q
+  git -C "$R" checkout -q -- .github/workflows/ci.yml .cursor/rules/16-delivery-and-ci.mdc
+  l="an unstaged edit to rule 16 is not judged"
+  [ "$RC" -eq 0 ] && pass "$l" || fail "$l (rc=$RC out=$OUT)"
+  git -C "$R" rm -q .github/workflows/ci.yml .cursor/rules/16-delivery-and-ci.mdc
+  git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the workflow and its block"
   git -C "$R" rm -q tools/check-current-state.sh
   git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the current-state checker"
 fi
@@ -966,13 +1020,46 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   lockrun ok "locks: a workspace without ledger-claims.sh runs no lock check" "$WSR/prod" me
   l="locks: a workspace without ledger-claims.sh draws no lock warning"
   case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  lockrun ok "locks: no ledger-claims.sh and LEDGER_PROMPT unset, no lock check" "$WSR/prod"
+  l="locks: no ledger-claims.sh and LEDGER_PROMPT unset, no lock warning"
+  case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  # The tool counts only at the workspace root: a copy inside the product does not make the
+  # workspace a multi-session one, so a lock in the root's ledger still refuses nothing there.
+  mkdir -p "$WSR/prod/tools"
+  cp "$WSR/tools/ledger-claims.sh.off" "$WSR/prod/tools/ledger-claims.sh"
+  lockrun ok "locks: ledger-claims.sh in the product only runs no lock check" "$WSR/prod" me
+  l="locks: ledger-claims.sh in the product only draws no lock warning"
+  case "$OUT" in *lock*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
+  rm -f "$WSR/prod/tools/ledger-claims.sh"
   git -C "$WSR/prod" reset -q
   mv "$WSR/tools/ledger-claims.sh.off" "$WSR/tools/ledger-claims.sh"
+  # Without workspace-root.sh the hook cannot find the root: no lock check, no output at all, so
+  # an empty root never becomes a /tools/... path or a refusal.
+  mv "$WSR/prod/tools/workspace-root.sh" "$WSR/prod/tools/workspace-root.sh.off"
+  printf 'a5\n' >"$WSR/prod/a.txt"
+  git -C "$WSR/prod" add a.txt
+  lockrun ok "locks: no workspace-root.sh, no lock check" "$WSR/prod" me
+  l="locks: no workspace-root.sh, the hook prints nothing"
+  [ -z "$OUT" ] && pass "$l" || fail "$l ($OUT)"
+  git -C "$WSR/prod" reset -q
+  mv "$WSR/prod/tools/workspace-root.sh.off" "$WSR/prod/tools/workspace-root.sh"
   rm -rf "$WSR/.cursor/ledger"
   lockrun ok "locks: no ledger at the workspace root, no lock check" "$WSR/prod" me
   G rm -q -r tools
   G rm -q --cached .githooks/pre-commit
   G commit -q -m "chore: drop the lock tools"
+  # The workspace resolver runs with stdin closed, as every checker does: one that reads stdin
+  # must never swallow the caller's input or wait on it. The stub counts what it was given.
+  mkdir -p "$R/tools"
+  printf '#!/usr/bin/env bash\nwc -c >"%s/ws-stdin.log"\nexit 1\n' "$W" >"$R/tools/workspace-root.sh"
+  printf '#!/usr/bin/env bash\nexit 2\n' >"$R/tools/ledger-claims.sh"
+  stage ws.txt 'ws\n'
+  OUT="$(cd "$R" && printf 'caller input\n' | bash .githooks/pre-commit 2>&1)"
+  l="locks: the workspace resolver runs with stdin closed"
+  [ "$(tr -d ' ' <"$W/ws-stdin.log" 2>/dev/null)" = 0 ] && pass "$l" \
+    || fail "$l (it read $(tr -d ' ' <"$W/ws-stdin.log" 2>/dev/null) bytes)"
+  git -C "$R" reset -q
+  rm -rf "$R/tools" "$R/ws.txt" "$W/ws-stdin.log"
 fi
 
 echo ""

@@ -711,7 +711,7 @@ lock_key() { # lock_key <workspace-relative path>: the 16-hex key, or nothing
 # leave every product commit unchecked.
 WS=""
 if [ -f tools/workspace-root.sh ]; then
-  WS="$(bash tools/workspace-root.sh "$PWD" 2>/dev/null)"
+  WS="$(bash tools/workspace-root.sh "$PWD" 2>/dev/null </dev/null)"
 fi
 if [ -n "$WS" ] && [ -f "$WS/tools/ledger-claims.sh" ] && [ -d "$WS/.cursor/ledger/locks" ]; then
   if ! LOCK_PREFIX="$(lock_prefix)"; then

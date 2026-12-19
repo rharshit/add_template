@@ -210,5 +210,45 @@ printf -- '---\n---\n\n## Current state (2026-12-18)\n\n- **Pipeline:** `ci.yml`
 run "$P3"
 expect "11b a named workflow with no workflows folder" 1 finding "ci.yml"
 
+# --- 12. a block file is read only once the awk that writes it has exited
+# The block scanner prints each block's index line while it still writes that block's file. If the
+# loop read the index from a pipe, a block file could be read before it exists: a false "no date".
+# An awk shim first on PATH makes that window certain: called with -v pre=, it runs the real awk
+# against a staging prefix, prints its output, waits, and only then moves the block files in.
+REAL_AWK="$(command -v awk)"
+SHIM="$W/shim"
+mkdir -p "$SHIM"
+cat >"$SHIM/awk" <<SH
+#!/usr/bin/env bash
+pre=""
+args=()
+for a in "\$@"; do
+  case "\$a" in
+    pre=*)
+      pre="\${a#pre=}"
+      a="pre=\$pre.staged"
+      ;;
+  esac
+  args+=("\$a")
+done
+[ -n "\$pre" ] || exec "$REAL_AWK" "\$@"
+"$REAL_AWK" "\${args[@]}"
+rc=\$?
+sleep 1
+for f in "\$pre.staged".*; do
+  [ -e "\$f" ] && mv "\$f" "\$pre.\${f##*.staged.}"
+done
+exit \$rc
+SH
+chmod +x "$SHIM/awk"
+P4="$W/p4"
+project "$P4" ci.yml
+printf -- '---\n---\n\n## Current state (2026-12-18)\n\n- **Pipeline:** `ci.yml` runs.\n' \
+  >"$P4/.cursor/rules/16-ci.mdc"
+O="$(cd "$P4" && PATH="$SHIM:$PATH" bash tools/check-current-state.sh 2>&1)"
+RC=$?
+expect "12 a slow block writer still reads as dated and verified" 0 verified "dated 2026-12-18"
+lacks "12 no block file is read before it exists" "No such file"
+
 echo "check-current-state.test.sh: $PASS passed, $FAILS failed"
 [ "$FAILS" -eq 0 ]
