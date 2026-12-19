@@ -27,6 +27,8 @@
 #   - a listed rule does not exist in the root .cursor/rules/
 #   - a core root rule (in no profile) with "alwaysApply: true" in its frontmatter is missing from
 #     either list
+#   - a core rule read on relevance that every product lists (23 time, 30 wording, 32 privacy;
+#     core_rules below) is missing from either list
 #   - a root rule of a profile the product declares is missing from either list
 #   - a declared profile is unknown, or is not one the workspace applied (.template-version)
 #
@@ -58,6 +60,11 @@ offline-sync 34
 ai 35
 MAP
 }
+
+# core_rules: core rules that are not always on, being read when their subject comes up, yet bind
+# every product: any product stamps a time, words about people, or handles personal data. The
+# product bridge lists them, so a product that drops one loses the rule when opened on its own.
+core_rules() { printf '%s\n' 23 30 32; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -182,10 +189,13 @@ for dir in "$TOP"/*/; do
     fi
   done
 
-  # Every core always-on root rule, and every root rule of a declared profile, is listed in both.
+  # Every core always-on root rule, every core rule read on relevance, and every root rule of a
+  # declared profile, is listed in both.
   for r in $ROOT_RULES; do
     prof="$(profile_of "$r")"
-    if [ -z "$prof" ]; then
+    if [ -z "$prof" ] && core_rules | grep -qx -- "${r%%-*}"; then
+      why="a core rule every product lists"
+    elif [ -z "$prof" ]; then
       grep -qx -- "$r" <<<"$ALWAYS" || continue
       why="alwaysApply: true at root"
     else
