@@ -105,6 +105,8 @@ if [ -f "$HERE/../.gitignore" ]; then
       pass ".gitignore leaves the look-alike $n visible"
     fi
   done
+else
+  fail ".gitignore ships beside the hooks, so its secret-file names can be checked"
 fi
 stage t.txt 'trailing \n'
 check refused "trailing whitespace refused"
