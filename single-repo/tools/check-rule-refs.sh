@@ -329,7 +329,11 @@ while IFS= read -r file; do
       D)
         rf="$(rule_file "$a")"
         [ -n "$rf" ] || continue
-        grep -qiE "(rule $self([^0-9]|\$))|(^|[^0-9])$self-[a-z]" "$rf" \
+        # The rule file is read as one line, whitespace runs folded to a space, so a link back
+        # split across a line break counts, as the claim does. (No pipe into grep -q: under
+        # pipefail an early match can fail the writer.)
+        body="$(tr -s '[:space:]' ' ' <"$rf")"
+        grep -qiE "(rule $self([^0-9]|\$))|(^|[^0-9])$self-[a-z]" <<<"$body" \
           || finding "$rel:$line: claims a tie to rule $a (defers here, short form of, sits beside), \
 but rule $a never points to rule $self"
         ;;
