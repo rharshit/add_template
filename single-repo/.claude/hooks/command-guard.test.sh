@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+#
+# command-guard.test.sh - behavioural tests for command-guard.py, the agent hook beside it.
+#
+# The guard is an agent PreToolUse hook: it reads the tool call as JSON on stdin and exits 2 (block,
+# reason on stderr) for a whole-tree git command that would discard or sweep up work that is not
+# the caller's, or for an unquoted heredoc whose body holds an unescaped backtick or $(, and 0 for
+# everything else. It fails open: input it cannot parse is allowed. This test ships beside the
+# guard, so a project can run it after the template is applied.
+#
+# Run:  bash .claude/hooks/command-guard.test.sh   (exits 0 on pass, 1 on fail)
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GUARD="$HERE/command-guard.py"
+SETTINGS="$HERE/../settings.json"
+
+FAILS=0
+pass() { printf '  ok   - %s\n' "$1"; }
+fail() {
+  printf '  FAIL - %s\n' "$1"
+  FAILS=$((FAILS + 1))
+}
+
+echo "command-guard.test.sh"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 not installed - command-guard cannot be exercised here (SKIP)"
+  exit 0
+fi
+
+if [ ! -f "$GUARD" ]; then
+  fail "the guard exists"
+  echo "FAIL: $FAILS check(s) (command-guard.test.sh)"
+  exit 1
+fi
+pass "the guard exists"
+
+# guard <command string>: sets RC and ERR.
+guard() {
+  local json
+  json="$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1")"
+  ERR="$(printf '%s' "$json" | python3 "$GUARD" 2>&1 >/dev/null)"
+  RC=$?
+}
+blocks() {
+  guard "$1"
+  [ "$RC" -eq 2 ] && pass "blocks: $1" || fail "blocks: $1 (rc=$RC)"
+}
+allows() {
+  guard "$1"
+  [ "$RC" -eq 0 ] && pass "allows: $1" || fail "allows: $1 (rc=$RC err=$ERR)"
+}
+
+blocks "git stash"
+blocks "git stash push -m wip"
+blocks "git reset --hard"
+blocks "git reset --hard HEAD~1"
+blocks "git checkout -- ."
+blocks "git checkout ."
+blocks "git restore ."
+blocks "git restore --staged --worktree -- ."
+blocks "git clean -fd"
+blocks "git add -A"
+blocks "git add ."
+blocks "git add --all"
+blocks "git commit -am 'fix: x'"
+blocks "git commit -a -m 'fix: x'"
+blocks "cd sub && git stash"
+blocks "git -C some/dir reset --hard"
+blocks "GIT_DIR=x git stash list"
+blocks "echo ok; git clean -n -x -f"
+blocks "git submodule update --init --recursive"
+allows "git status"
+allows "git add -- src/a.txt"
+allows "git add src/a.txt docs/b.md"
+allows "git commit -m 'docs: mention git stash in prose' -- README.md"
+allows "git restore -- src/a.txt"
+allows "git checkout -- src/a.txt"
+allows "git checkout main"
+allows "git reset -- src/a.txt"
+allows "git clean -n"
+allows "git submodule update --init -- productA"
+allows "grep -rn 'git stash' docs"
+allows "ls -la"
+
+# Dangerous heredoc: an UNQUOTED delimiter whose body holds an unescaped backtick or $(, wherever
+# the heredoc goes. The shell runs each substitution before the command reads the text, so a
+# commit message, a file or a pipe gets the command's output and the command runs. A quoted
+# delimiter (<<'EOF', <<"EOF", <<\EOF), an escaped \` or \$(, or plain text and $VAR is allowed.
+hd_blocks() {
+  guard "$2"
+  [ "$RC" -eq 2 ] && pass "heredoc blocks: $1" || fail "heredoc blocks: $1 (rc=$RC)"
+}
+hd_allows() {
+  guard "$2"
+  [ "$RC" -eq 0 ] && pass "heredoc allows: $1" || fail "heredoc allows: $1 (rc=$RC err=$ERR)"
+}
+hd_blocks "backtick, > file" $'cat <<EOF > out.sh\necho `date`\nEOF'
+hd_blocks "\$(, redirect before the operator" $'cat > out.txt <<EOF\nnow: $(date)\nEOF'
+hd_blocks "<<- with >> append" $'cat <<-EOF >> log.txt\n\tid: $(id -u)\n\tEOF'
+hd_blocks "tee to a file" $'tee out.txt <<END\n$(whoami)\nEND'
+hd_blocks "after another command" $'mkdir -p d && cat <<EOF > d/f.sh\nx=$(pwd)\nEOF'
+hd_blocks "commit message from stdin, backtick" $'git commit -F - <<EOF\nfix: run `ls`\nEOF'
+hd_blocks "commit message from stdin, \$(" $'git commit -F - <<EOF\nfix: $(id -u)\nEOF'
+hd_blocks "not redirected" $'cat <<EOF\n$(date)\nEOF'
+hd_blocks "redirected to a descriptor" $'cat <<EOF >&2\n$(date)\nEOF'
+hd_blocks "redirected to /dev/null" $'cat <<EOF >/dev/null\n`date`\nEOF'
+hd_blocks "piped to another command" $'cat <<EOF | sh\n$(date)\nEOF'
+hd_blocks "an escaped backslash before a backtick" $'cat <<EOF\na \\\\`id`\nEOF'
+hd_blocks "the second of two heredocs" $'cat <<A <<B\nplain\nA\n`id`\nB'
+hd_blocks "an unterminated heredoc" $'cat <<EOF\n`id`'
+guard $'cat <<EOF > out.sh\necho `date`\nEOF'
+case "$ERR" in
+  *"<<'EOF'"*) pass "heredoc: suggests quoting the delimiter" ;;
+  *) fail "heredoc: suggests quoting the delimiter ($ERR)" ;;
+esac
+guard $'git commit -F - <<MSG\nfix: `ls`\nMSG'
+case "$ERR" in
+  *"<<'MSG'"*) pass "heredoc: names the delimiter it saw" ;;
+  *) fail "heredoc: names the delimiter it saw ($ERR)" ;;
+esac
+hd_allows "single-quoted delimiter" $'cat <<\'EOF\' > out.sh\necho $(date) `id`\nEOF'
+hd_allows "double-quoted delimiter" $'cat <<"EOF" > out.sh\necho $(date)\nEOF'
+hd_allows "backslash-quoted delimiter" $'cat <<\\EOF > out.sh\necho $(date)\nEOF'
+hd_allows "quoted <<- delimiter" $'cat <<-\'EOF\'\n\t`id`\n\tEOF'
+hd_allows "partly quoted delimiter" $'cat <<E"OF"\n`id` $(date)\nEOF'
+hd_allows "quoted commit message" $'git commit -F - <<\'EOF\'\nfix: run `ls`\nEOF'
+hd_allows "no substitution in the body" $'cat <<EOF > a.txt\nplain $HOME ${USER} text\nEOF'
+hd_allows "an escaped backtick" $'cat <<EOF\nrun \\`ls\\` by hand\nEOF'
+hd_allows "an escaped \$(" $'cat <<EOF\nwrite \\$(date) literally\nEOF'
+hd_allows "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
+hd_allows "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
+hd_allows "substitution on the operator line" $'cat <<EOF > "$(mktemp)"\nplain\nEOF'
+
+# Fail open on input it cannot read; other tools pass through.
+printf 'not json' | python3 "$GUARD" >/dev/null 2>&1
+RC=$?
+[ "$RC" -eq 0 ] && pass "fails open on bad input" || fail "fails open on bad input (rc=$RC)"
+printf '{"tool_name":"Edit","tool_input":{}}' | python3 "$GUARD" >/dev/null 2>&1
+RC=$?
+[ "$RC" -eq 0 ] && pass "ignores other tools" || fail "ignores other tools (rc=$RC)"
+
+# Registered in settings.json as a PreToolUse hook.
+if grep -q 'command-guard.py' "$SETTINGS" 2>/dev/null && grep -q '"PreToolUse"' "$SETTINGS"; then
+  pass "registered in settings.json"
+else
+  fail "registered in settings.json"
+fi
+
+echo ""
+if [ "$FAILS" -eq 0 ]; then
+  echo "PASS (command-guard.test.sh)"
+  exit 0
+else
+  echo "FAIL: $FAILS check(s) (command-guard.test.sh)"
+  exit 1
+fi
