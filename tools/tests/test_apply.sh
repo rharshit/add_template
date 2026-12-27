@@ -178,6 +178,53 @@ run_apply "$root" single-repo env "CLAUDE_CLI=nope-no-claude-xyz" # second apply
 contains "$OUT" "force" && pass "reapply: mentions --force" || fail "reapply: mentions --force"
 rm -rf "$root"
 
+# --- Case 4b: a project's own files are never replaced unasked ------------------------------
+# A project that already has a README, a licence or an ignore file is the usual one. Without --force the
+# files that would be replaced are listed and nothing is touched, not even the ones that would be new.
+root="$(setup_project single-repo)"
+init_git "$root"
+printf 'MY OWN README\n' >"$root/README.md"
+printf 'my-build/\n' >"$root/.gitignore"
+cp "$root/template/single-repo/.editorconfig" "$root/.editorconfig" # the same as the template's: no clash
+before="$(cd "$root" && find . -path ./.git -prune -o -path ./template -prune -o -type f -print | sort | xargs cat | cksum)"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with service --dry-run 2>&1)"
+CODE=$?
+[ "$CODE" -eq 0 ] && contains "$OUT" "README.md (exists: would be replaced)" && contains "$OUT" "needs --force" \
+  && pass "clash: --dry-run marks the files and says --force" \
+  || fail "clash: --dry-run marks the files and says --force (got $CODE out=$OUT)"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with service 2>&1)"
+CODE=$?
+after="$(cd "$root" && find . -path ./.git -prune -o -path ./template -prune -o -type f -print | sort | xargs cat | cksum)"
+[ "$CODE" -eq 3 ] && pass "clash: stops, exit 3" || fail "clash: stops, exit 3 (got $CODE out=$OUT)"
+if contains "$OUT" "  README.md" && contains "$OUT" "  .gitignore" && ! contains "$OUT" "  .editorconfig"; then
+  pass "clash: lists what would be replaced, and only that"
+else fail "clash: lists what would be replaced, and only that ($OUT)"; fi
+contains "$OUT" "apply.sh single-repo --with service --force" && pass "clash: prints the command that replaces them" \
+  || fail "clash: prints the command that replaces them ($OUT)"
+[ "$before" = "$after" ] && [ ! -d "$root/.cursor" ] && pass "clash: nothing was touched" \
+  || fail "clash: nothing was touched"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with service --force 2>&1)"
+CODE=$?
+[ "$CODE" -eq 0 ] && contains "$OUT" "replaced README.md" && ! grep -q 'MY OWN' "$root/README.md" \
+  && pass "clash: --force replaces them and says which" \
+  || fail "clash: --force replaces them and says which (got $CODE out=$OUT)"
+rm -rf "$root"
+
+# --- Case 4c: before git init, the command printed to run next keeps the profiles ------------
+# Pasting it must give what was asked for: without them .template-version records none, and the profile
+# files stay on disk, unstaged.
+root="$(setup_project single-repo)"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with interface,service 2>&1)"
+next="$(grep -E '^  cd .*git init.*apply\.sh' <<<"$OUT" | tail -1)"
+contains "$next" "--with interface,service" && pass "nogit: the printed command keeps the profiles" \
+  || fail "nogit: the printed command keeps the profiles ($OUT)"
+(CLAUDE_CLI=nope bash -c "$next") >/dev/null 2>&1
+if grep -qx 'profiles: interface,service' "$root/.template-version" \
+  && ! git -C "$root" status --porcelain | grep -q '^??'; then
+  pass "nogit: pasted, it applies what was asked and leaves nothing unstaged"
+else fail "nogit: pasted, it applies what was asked and leaves nothing unstaged ($(git -C "$root" status --porcelain | grep '^??' | head -3))"; fi
+rm -rf "$root"
+
 # --- Case 5: --force re-applies and gitignore stays idempotent -----------------------------
 root="$(setup_project single-repo)"
 init_git "$root"
@@ -356,7 +403,6 @@ rm -rf "$root"
 # --- Case 16: a fresh apply reports no drift (.gitignore, which apply appends to, is not drift) ---
 root="$(setup_project single-repo)"
 init_git "$root"
-printf 'node_modules/\n' >"$root/.gitignore"
 run_apply "$root" single-repo env "CLAUDE_CLI=nope"
 OUT="$(cd "$root/template" && bash ./apply.sh --diff 2>&1)"
 CODE=$?
@@ -583,6 +629,15 @@ if [ "$CODE" -eq 0 ] && grep -qx 'profiles: none' "$p/.template-version"; then
 else
   fail "product: --force without --with records profiles none ($CODE $(cat "$p/.template-version"))"
 fi
+# A product sits directly under the root: its links to the workspace rules, and the root's product
+# checks, both count on it.
+mkdir -p "$root/apps/web"
+init_git "$root/apps/web"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product apps/web 2>&1)"
+CODE=$?
+[ "$CODE" -eq 2 ] && contains "$OUT" "directly under" && [ ! -e "$root/apps/web/CLAUDE.md" ] \
+  && pass "product: a nested path is refused, exit 2" \
+  || fail "product: a nested path is refused, exit 2 (got $CODE out=$OUT)"
 OUT="$(cd "$root/template" && bash ./apply.sh product nowhere 2>&1)"
 CODE=$?
 [ "$CODE" -eq 2 ] && contains "$OUT" "product folder not found" \
@@ -629,7 +684,7 @@ done
 # applied in product mode, since a superproject's own scan skips product-template/.
 no_markers() { # <dir> <label>
   OUT="$(cd "$1" && bash tools/check-placeholders.sh --exclude '*.md' --exclude '*.mdc' \
-    --exclude '.github/*' 2>&1)"
+    --exclude '.github/*' --exclude LICENSE 2>&1)"
   CODE=$?
   if [ "$CODE" -eq 0 ]; then
     pass "$2: check-placeholders finds no marker in a tool, hook or test"
