@@ -151,8 +151,9 @@ if [ -n "$PRODUCT_PATH" ]; then
   esac
   [ -d "$TARGET" ] || die "product folder not found: $TARGET (add the submodule first)"
   TARGET="$(cd "$TARGET" && pwd)"
-  # Its links to the workspace rules, and the root's product checks, both count on this.
-  [ "$(cd "$TARGET/.." && pwd -P)" = "$(cd "$PROJECT_ROOT" && pwd -P)" ] \
+  # Its links to the workspace rules, and the root's product checks, both count on this. One applied
+  # before that was asked for can still be compared.
+  [ "$DIFF" -eq 1 ] || [ "$(cd "$TARGET/.." && pwd -P)" = "$(cd "$PROJECT_ROOT" && pwd -P)" ] \
     || die "a product sits directly under the workspace root ($PROJECT_ROOT), not at $PRODUCT_PATH"
 fi
 VERSION_FILE="$TARGET/.template-version"
@@ -485,14 +486,41 @@ EOF
   exit 0
 fi
 
-# The project's own files this apply would replace: they exist, and differ from what it would write.
+# in_the_way <path>: a line when the path, or a folder above it in the project, is not what this apply
+# can write to: writing through a link would change what it points at, and a file and a folder cannot
+# take each other's place.
+in_the_way() {
+  local rest="$1" at=""
+  while [ "$rest" != "${rest#*/}" ]; do
+    at="$at${rest%%/*}"
+    rest="${rest#*/}"
+    if [ -L "$TARGET/$at" ]; then printf '%s (a link, where a folder goes)\n' "$at" && return; fi
+    [ -e "$TARGET/$at" ] || return
+    if [ ! -d "$TARGET/$at" ]; then printf '%s (a file, where a folder goes)\n' "$at" && return; fi
+    at="$at/"
+  done
+  [ -L "$TARGET/$1" ] || [ ! -d "$TARGET/$1" ] || printf '%s (a folder, where a file goes)\n' "$1"
+}
+OBSTACLES="$(while IFS= read -r rel; do
+  [ -z "$rel" ] || in_the_way "$rel"
+done <<<"$FILES" | sort -u)"
+# The project's own files this apply would replace: links, and files that differ from what it writes.
 CLASHES="$(while IFS= read -r rel; do
-  [ -n "$rel" ] && [ -e "$TARGET/$rel" ] || continue
-  render "$VARIANT_DIR/$rel" "$rel" | cmp -s - "$TARGET/$rel" || printf '%s\n' "$rel"
+  [ -n "$rel" ] && [ -z "$(in_the_way "$rel")" ] || continue
+  if [ -L "$TARGET/$rel" ]; then
+    printf '%s (a link)\n' "$rel"
+  elif [ -e "$TARGET/$rel" ]; then
+    render "$VARIANT_DIR/$rel" "$rel" | cmp -s - "$TARGET/$rel" || printf '%s\n' "$rel"
+  fi
 done <<<"$FILES")"
-# The arguments of this run, for a command printed to run again.
-RERUN="$VARIANT"
-[ "$VARIANT" = product ] && RERUN="product $PRODUCT_PATH"
+# lines <text> <before>: the text with <before> at the start of each line.
+lines() { while IFS= read -r l; do printf '%s%s\n' "$2" "$l"; done <<<"$1"; }
+# This run's own words, quoted for a command printed to be pasted.
+CD_ROOT="$(printf 'cd %q' "$PROJECT_ROOT")"
+CD_TARGET="$(printf 'cd %q' "$TARGET")"
+APPLY="$(printf './%q/apply.sh' "$TEMPLATE_NAME")"
+RERUN="$APPLY $VARIANT"
+[ "$VARIANT" = product ] && RERUN="$RERUN $(printf '%q' "$PRODUCT_PATH")"
 [ -n "$WITH" ] && RERUN="$RERUN --with $WITH"
 
 # ---- --dry-run: report only; before the overwrite guard, so it runs on an applied project ----
@@ -501,10 +529,11 @@ if [ "$DRY" -eq 1 ]; then
   printf 'Files that would be copied:\n'
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
-    if grep -qxF -- "$rel" <<<"$CLASHES"; then
+    if grep -qxF -e "$rel" -e "$rel (a link)" <<<"$CLASHES"; then
       printf '  %s (exists: would be replaced)\n' "$rel"
     else printf '  %s\n' "$rel"; fi
   done <<<"$FILES"
+  [ -z "$OBSTACLES" ] || { printf 'In the way, so a real run stops until they are moved:\n' && lines "$OBSTACLES" '  '; }
   ign=""
   [ "$VARIANT" = product ] || ign="ensure $TEMPLATE_NAME/ is in .gitignore, "
   printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
@@ -522,19 +551,29 @@ if [ "$DRY" -eq 1 ]; then
   exit 0
 fi
 
-# ---- safety: never silently clobber an existing rule set ----
-if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
-  die "$TARGET already has .cursor/rules/ - refusing to overwrite. Re-run with --force to \
-replace it." 3
-fi
-# ---- safety: nor the project's own README, licence or ignore file ----
-if [ -n "$CLASHES" ] && [ "$FORCE" -ne 1 ]; then
+# ---- safety: nothing is written through a link or over the wrong kind of thing, forced or not ----
+if [ -n "$OBSTACLES" ]; then
   {
-    printf 'apply.sh: %s already has these files, and they would be replaced:\n' "$TARGET"
-    printf '  %s\n' "${CLASHES//$'\n'/$'\n  '}"
+    printf 'apply.sh: these are in the way in %s:\n' "$TARGET"
+    lines "$OBSTACLES" '  '
+    printf 'Nothing was changed. Move them aside, then run this again.\n'
+  } >&2
+  exit 3
+fi
+# ---- safety: never replace an existing rule set, or a file of the project's own, unasked ----
+if [ "$FORCE" -ne 1 ] && { [ -d "$TARGET/.cursor/rules" ] || [ -n "$CLASHES" ]; }; then
+  {
+    [ ! -d "$TARGET/.cursor/rules" ] || printf 'apply.sh: %s already has .cursor/rules/.\n' "$TARGET"
+    if [ -n "$CLASHES" ]; then
+      printf 'apply.sh: %s already has these files, and they would be replaced:\n' "$TARGET"
+      lines "$CLASHES" '  '
+    fi
     printf 'Nothing was changed. Commit them, or move them aside, so that nothing of yours is lost; then\n'
     printf 'replace them, and copy back into the new files what you want to keep:\n'
-    printf '  cd %s && ./%s/apply.sh %s --force\n' "$PROJECT_ROOT" "$TEMPLATE_NAME" "$RERUN"
+    printf '  %s && %s --force\n' "$CD_ROOT" "$RERUN"
+    printf 'That re-records .template-version with these profiles: %s. Name in --with every profile the\n' \
+      "${WITH:-none}"
+    printf 'project uses.\n'
   } >&2
   exit 3
 fi
@@ -545,6 +584,7 @@ printf 'Applying "%s" template (profiles: %s) into: %s\n\n' "$VARIANT" "${WITH:-
 printf '1. Copying %s files...\n' "$VARIANT"
 while IFS= read -r rel; do
   [ -z "$rel" ] && continue
+  [ ! -L "$TARGET/$rel" ] || rm -f "$TARGET/$rel" # the link goes, what it points at stays
   mkdir -p "$TARGET/$(dirname "$rel")" && cp -p "$VARIANT_DIR/$rel" "$TARGET/$rel" \
     || die "copy failed: $rel" 1
   if filtered "$rel"; then
@@ -553,7 +593,7 @@ while IFS= read -r rel; do
 done <<EOF
 $FILES
 EOF
-[ -z "$CLASHES" ] || printf '   replaced %s\n' "${CLASHES//$'\n'/$'\n   replaced '}"
+[ -z "$CLASHES" ] || lines "$CLASHES" '   replaced '
 printf '   done.\n'
 
 # ---- 2. ensure the project ignores this template folder (a product never holds it) ----
@@ -603,8 +643,7 @@ if [ "$IS_GIT" -eq 1 ]; then
     printf '   tools/install-git-hooks.sh not found; skipping.\n'
   fi
 else
-  printf '   not a git repository yet. Run this first, then re-run with --force:\n'
-  printf '     cd %s && git init\n' "$TARGET"
+  printf '   not a git repository yet: git init, then apply again (the command is at the end).\n'
 fi
 
 # ---- 5. who commits and pushes from this project (asked before its first commit) ----
@@ -665,18 +704,17 @@ if [ "$IS_GIT" -eq 1 ]; then
   [ "$IDENTITY" -eq 1 ] || printf 'Record the git identity first (step 5): the commit is stopped until then.\n'
   printf 'Review, then commit (this script never commits for you):\n'
   if [ "$VARIANT" = product ]; then
-    printf '  cd %s && git commit -m "chore: apply the product template"\n' "$TARGET"
+    printf '  %s && git commit -m "chore: apply the product template"\n' "$CD_TARGET"
   else
-    printf '  cd %s && git commit -m "chore: apply %s project rules and enforcement from template"\n' \
-      "$TARGET" "$VARIANT"
+    printf '  %s && git commit -m "chore: apply %s project rules and enforcement from template"\n' \
+      "$CD_TARGET" "$VARIANT"
   fi
 else
   printf 'Initialise git, re-run with --force, then commit:\n'
   if [ "$VARIANT" = product ]; then
-    printf '  cd %s && git init && cd %s && ./%s/apply.sh %s --force\n' "$TARGET" \
-      "$PROJECT_ROOT" "$TEMPLATE_NAME" "$RERUN"
+    printf '  %s && git init && %s && %s --force\n' "$CD_TARGET" "$CD_ROOT" "$RERUN"
   else
-    printf '  cd %s && git init && ./%s/apply.sh %s --force\n' "$TARGET" "$TEMPLATE_NAME" "$RERUN"
+    printf '  %s && git init && %s --force\n' "$CD_TARGET" "$RERUN"
   fi
 fi
 
@@ -685,19 +723,18 @@ if [ "$VARIANT" = "superproject" ]; then
 
 Superproject next steps - for each product:
   git submodule add <PRODUCT_REMOTE_URL> <product_path>
-  ./$TEMPLATE_NAME/apply.sh product <product_path> [--with <the product's profiles>]
+  $APPLY product <product_path> [--with <the product's profiles>]
 product-template/ stays as the scaffold for every later product; keep it. Later,
-./$TEMPLATE_NAME/apply.sh product <product_path> --diff brings a product forward.
+$APPLY product <product_path> --diff brings a product forward.
 EOF
 fi
 
 if [ "$VARIANT" = product ]; then
-  printf '\nFill in the placeholder values next. Later, ./%s/apply.sh product %s --diff\n' \
-    "$TEMPLATE_NAME" "$PRODUCT_PATH"
+  printf '\nFill in the placeholder values next. Later, %s product %q --diff\n' "$APPLY" "$PRODUCT_PATH"
   printf 'shows what changed in the template since this apply.\n'
   exit 0
 fi
 
 printf '\nThe %s/ folder stays local and ignored. Fill in the placeholder values next - see %s/README.md.\n' "$TEMPLATE_NAME" "$TEMPLATE_NAME"
-printf 'Later, ./%s/apply.sh --diff shows what changed in the template since this apply.\n' "$TEMPLATE_NAME"
+printf 'Later, %s --diff shows what changed in the template since this apply.\n' "$APPLY"
 exit 0
