@@ -138,6 +138,7 @@ cd <product_b>
 ./tools/check-gitlinks.sh              # is each gitlink current? use THIS, not git submodule status
 ./tools/check-gitlinks.sh --published  # BEFORE pushing root: is every recorded commit on a remote?
 ./tools/install-git-hooks.sh
+./tools/git-identity.sh --show         # who commits and pushes from here; --set changes it
 ```
 
 ## Architecture and conventions
