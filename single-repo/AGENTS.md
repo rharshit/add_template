@@ -62,7 +62,7 @@ for them **this file is the enforcement**.
    [rule 01](.cursor/rules/01-agent-operating-rules.mdc#standing-grants) covers; never force-push, rewrite pushed history, or delete a
    branch without that approval.
 2. **Every code implementation follows the phased loop** ([`07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc)): ask when unsure; strict TDD; the dependent sequence inline, independent non-trivial tasks via subagents, or a workflow; split the work into **phases**, each into the **smallest tasks** (tests, implementation, each edge-case fix, **each** model, **each** doc - each its own task), then run the tasks in order - `test:` (failing first) -> implementation -> `fix:` found-and-resolved issues -> `docs:` unresolved issues into `issues.md` -> `docs:` other docs. **One task per commit** (a task may span several commits; a commit never spans two tasks). The suite is green at each **phase boundary** (an intermediate failing-test task may be red); move to the next phase only after it lands green. Commit each task as it lands (§10); `git push` still needs your explicit approval, except a push a standing grant in rule 01 covers.
-3. **Maintain a per-prompt ledger** for **every** prompt, before any other work. Each prompt owns
+3. **Maintain a per-prompt ledger** for **every** prompt that changes anything, before any other work. Each prompt owns
    its own folder `.cursor/ledger/<prompt-id>/current.md` (registered in
    `.cursor/ledger/prompts.md`), so several concurrent sessions never collide. Cache each completed
    task's detailed output under that prompt's `outputs/<task-id>.md` and verify the write before
