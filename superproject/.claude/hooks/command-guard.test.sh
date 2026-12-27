@@ -112,7 +112,9 @@ allows 'git add -A -- "$FILE"'
 allows 'git add -A -- docs $FILES'
 blocks "git add -Av"
 blocks "git add -u"
+blocks "git add -u 2>&1"
 allows "git add -u -- src"
+allows "git add -u src"
 blocks "git submodule update --init -- ."
 # The command is found behind a keyword, a wrapper, a bracket or a continued line.
 blocks "if true; then git stash; fi"
@@ -123,6 +125,21 @@ blocks "true & git stash"
 blocks "time git stash"
 blocks "sudo -n git stash"
 blocks "f() { git stash; }"
+blocks "timeout 9 git stash"
+blocks "nice -n 5 git stash"
+blocks "env -u X git add -A"
+# A script given to a shell as text is commands too.
+blocks "bash -c 'git stash'"
+blocks 'bash -lc "cd web && git add -A && git commit -m x"'
+blocks "bash -euo pipefail -c 'git reset --hard'"
+blocks "nohup bash -c 'sleep 1; git stash' &"
+blocks "docker exec app sh -c 'cd /app && git reset --hard && make'"
+blocks $'sh -c \'cd web\ngit stash\n\''
+blocks "eval 'git stash'"
+blocks "bash <<< 'git stash'"
+allows "bash -c 'git status && echo ok'"
+allows "bash -c 'git commit -m \"drop git stash\" -- a.md'"
+allows "grep -c 'git stash' a.sh"
 blocks 'echo "$(git stash)"'
 blocks 'x=`git stash`'
 blocks $'git add -A \\\n  && git commit -m x -- a.md'
@@ -200,6 +217,8 @@ hd_blocks "a quoted << then a banned command" $'grep -rn \'<<EOF\' docs\ngit add
 hd_blocks "a shift, then a banned command" $'m=$((1<<n))\ngit stash'
 hd_blocks "a message naming <<, then a banned command" $'git commit -m \'docs: say <<EOF\' -- a.md\ngit reset --hard'
 hd_blocks "a heredoc nobody closed, then a banned command" $'cat > a.md <<\'EOF\'\ngit stash'
+hd_allows "a shift in an arithmetic test, then a substitution" $'if (( (1<<n) & mask )); then\n  echo $(date)\nfi'
+hd_blocks "an unquoted heredoc in a script given as text" $'bash -c \'cat <<X\n$(date)\nX\''
 hd_allows "a shift, then a substitution" $'m=$((1 << n))\necho $(date)'
 hd_allows "a quoted << on a line of a longer string" $'git commit -m "docs: a\n\nwrite <<EOF there" -- a.md\necho $(date)'
 hd_allows "a document inside a command substitution" $'git commit -m "$(cat <<\'EOF\'\ndocs: x\n\ngit stash is banned\nEOF\n)" -- a.md'
