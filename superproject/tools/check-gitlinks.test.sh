@@ -71,10 +71,28 @@ run
 [ "$RC" -eq 1 ] && pass "ahead: exit 1" || fail "ahead: exit 1 (rc=$RC out=$OUT)"
 contains "$OUT" "ahead" && pass "ahead: reports ahead" || fail "ahead: reports ahead ($OUT)"
 
-# --index compares against the staged gitlink, not HEAD's.
+# --index reads only what the next root commit would change: a product ahead of its recorded gitlink
+# is normal in the middle of a phase, and must not hold back the recording of another.
+run --index
+if [ "$RC" -eq 0 ] && [ "$(tail -n 1 <<<"$OUT")" = "VERDICT: nothing to check" ]; then
+  pass "--index: a product ahead and nothing staged is nothing to check"
+else fail "--index: a product ahead and nothing staged is nothing to check (rc=$RC out=$OUT)"; fi
+g -C "$W/root" add prod
+printf 'c\n' >"$W/root/prod/c.txt"
+g -C "$W/root/prod" add c.txt
+g -C "$W/root/prod" commit -q -m "feat: c"
+run --index
+[ "$RC" -eq 1 ] && pass "--index: a staged gitlink behind its checkout is a finding" \
+  || fail "--index: a staged gitlink behind its checkout is a finding (rc=$RC out=$OUT)"
 g -C "$W/root" add prod
 run --index
 [ "$RC" -eq 0 ] && pass "--index: staged bump reads current" || fail "--index: staged bump reads current (rc=$RC out=$OUT)"
+
+# As the hook of a linked worktree runs it: git exports an absolute GIT_DIR, which overrides git -C.
+OUT="$(cd "$W/root" && GIT_DIR="$W/root/.git" bash "$TOOL" --index 2>&1)"
+RC=$?
+[ "$RC" -eq 0 ] && pass "--index under an exported GIT_DIR reads the product's own commit" \
+  || fail "--index under an exported GIT_DIR reads the product's own commit (rc=$RC out=$OUT)"
 
 # --published: the recorded commit is not on any remote yet.
 g -C "$W/root" commit -q -m "chore: bump prod"

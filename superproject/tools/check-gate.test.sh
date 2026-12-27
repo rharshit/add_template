@@ -65,6 +65,15 @@ run
 [ "$RC" -eq 0 ] && pass "bumped product, gate green: exit 0" || fail "bumped product, gate green: exit 0 (rc=$RC $OUT)"
 contains "$OUT" "gate ran in" && pass "bumped product: its gate ran" || fail "bumped product: its gate ran ($OUT)"
 
+# git exports its own variables to the hook that runs this; the product's gate must see none of them,
+# or it lists the root's files instead of its own.
+printf '#!/usr/bin/env bash\necho "git env: [${GIT_DIR-}${GIT_INDEX_FILE-}${GIT_WORK_TREE-}${GIT_PREFIX-}]"\n' \
+  >"$W/root/prod/tools/gate.sh"
+OUT="$(cd "$W/root" && GIT_DIR=.git GIT_INDEX_FILE=.git/index GIT_PREFIX=x bash "$TOOL" 2>&1)"
+contains "$OUT" "git env: []" && pass "the product's gate runs without git's hook environment" \
+  || fail "the product's gate runs without git's hook environment ($OUT)"
+g -C "$W/root/prod" checkout -q -- tools/gate.sh
+
 OUT="$(cd "$W/root" && GATE_RC=1 bash "$TOOL" 2>&1)"
 RC=$?
 [ "$RC" -eq 1 ] && pass "bumped product, gate red: exit 1" || fail "bumped product, gate red: exit 1 (rc=$RC)"

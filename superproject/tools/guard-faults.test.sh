@@ -390,8 +390,70 @@ case_git_identity() {
   expect_refused "a revert by the wrong person" "corrected" git -c commit.gpgsign=false revert --no-edit HEAD~1
 }
 
+# (j) Recording a product: with the project's real hooks and checkers, a workspace of two products
+# records a finished one whatever the other is doing, from any working tree of the root, and never one
+# whose own gate fails. The hook's unit tests stub these checkers; git's own hook environment is what
+# breaks them, and only a real commit has it.
+case_product_bumps() {
+  local up="$SCRATCH/bump-up" ws="$SCRATCH/bump-ws" t p
+  for t in check-gate.sh check-gitlinks.sh gate.sh; do
+    if [ ! -f "$SRC/tools/$t" ]; then
+      skip "product bumps: $t is not shipped in this project"
+      return 0
+    fi
+  done
+  bare() { g -c core.hooksPath=/dev/null -c protocol.file.allow=always "$@"; }
+  bare init -q -b main "$up" && mkdir "$up/tools" && cp -p "$SRC/tools/gate.sh" "$up/tools/" \
+    && printf '# none yet\n' >"$up/tools/gate.conf" && cp -p "$SRC/.editorconfig" "$SRC/.shellcheckrc" "$up/" \
+    && bare -C "$up" add -A \
+    && bare -C "$up" -c user.email=guard@example.test -c user.name="Guard Test" commit -q -m "chore: seed" \
+    && bare init -q -b main "$ws" && g -C "$ws" config user.email guard@example.test \
+    && g -C "$ws" config user.name "Guard Test" && mkdir "$ws/tools" "$ws/.githooks" || {
+    fail "product bumps: the scratch workspace is made"
+    return 0
+  }
+  cp -p "$SRC/tools/check-gate.sh" "$SRC/tools/check-gitlinks.sh" "$ws/tools/"
+  cp -p "$SRC/.githooks/pre-commit" "$ws/.githooks/"
+  for p in one two; do bare -C "$ws" submodule add -q "$up" "$p" >/dev/null 2>&1; done
+  bare -C "$ws" add -A
+  bare -C "$ws" commit -q -m "chore: two products"
+  g -C "$ws" config core.hooksPath .githooks
+  # work <product checkout> <message>: one commit there, its own hooks off
+  work() {
+    bare -C "$1" -c user.email=guard@example.test -c user.name="Guard Test" \
+      commit -q --allow-empty -m "$2"
+  }
+  record() { git -c commit.gpgsign=false commit -m "$1"; }
+
+  cd "$ws" || return 0
+  work two "feat: half a phase"
+  work one "feat: finished"
+  g add one
+  expect_accepted "recording a finished product while another is mid-phase" record "chore: bump one"
+
+  printf '#!/usr/bin/env bash\nif then\n' >one/tools/bad.sh
+  bare -C one add tools/bad.sh
+  work one "chore: a broken script"
+  g add one
+  expect_refused "recording a product whose own gate fails" "gate FAILED" record "chore: bump one"
+  bare -C one rm -q --cached tools/bad.sh
+  rm one/tools/bad.sh
+  work one "fix: no broken script"
+  g add one
+  expect_accepted "recording it once its gate passes" record "chore: bump one"
+
+  g worktree add -q -b seat "$SCRATCH/bump-seat" >/dev/null 2>&1
+  cd "$SCRATCH/bump-seat" || return 0
+  cp -Rp "$ws/tools" "$ws/.githooks" .
+  bare -C "$ws/two" push -q "$up" HEAD:refs/heads/seat >/dev/null 2>&1
+  bare submodule update -q --init two >/dev/null 2>&1
+  work two "feat: from a linked worktree"
+  g add two
+  expect_accepted "recording a product from a linked worktree of the root" record "chore: bump two"
+}
+
 CASES="merge_trailer revert_generated fixup_scissors empty_inputs gate_missing_tool staged_files"
-CASES="$CASES second_worktree command_guard product_lock git_identity"
+CASES="$CASES second_worktree command_guard product_lock git_identity product_bumps"
 for c in $CASES; do
   "case_$c"
   cd "$SCRATCH" || exit 1
