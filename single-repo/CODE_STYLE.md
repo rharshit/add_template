@@ -58,7 +58,7 @@ Aligns with §10 and §14, full text in
 
 - **Commit each task as you complete it, by default** - the only exception is an explicit "do not
   commit" this request. Never add a co-author or attribution trailer; `git push` and history
-  rewrites need explicit approval.
+  rewrites need explicit approval, except a push that a standing grant in rule 01 covers.
 - Commit each task separately (a commit never spans two tasks); the suite is green at the end of each change set (phase), and the style gate passes on every commit.
 - Code, tests, issue records, and each invalidated doc are **separate tasks and separate commits** within the same change set (phase) - never combined; one document per commit.
 - [Conventional Commits](https://www.conventionalcommits.org/), imperative subject, no emojis.

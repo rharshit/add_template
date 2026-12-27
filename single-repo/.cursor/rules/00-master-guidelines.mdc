@@ -10,8 +10,7 @@ Preserve documentation and architectural integrity on every edit. This file is t
 every rule in `.cursor/rules/` extends a section here, and prose across the repository
 cross-references these sections as `§<N>` (for example `§4` for Strict TDD).
 
-> **Adopting this template:** replace every `<<FILL: ...>>` below, delete the
-> "Repository shape" note that does not apply, and work through
+> **Adopting this template:** replace every `<<FILL: ...>>` below and work through
 > [`SETUP.md`](../../SETUP.md). Sections are **language-, framework-, and
 > application-agnostic** by construction: they state the requirement, and the concrete
 > toolchain that satisfies it is recorded in [`CODE_STYLE.md`](../../CODE_STYLE.md).
@@ -242,7 +241,7 @@ course of work, not something to wait to be asked for. The **one** exception: if
 to commit in the current request, leave the work in the working tree and say so.
 
 **Never add a co-author or any attribution trailer to a commit** - no `Co-authored-by`, no tool or
-model credit, no "as requested". The commit is authored by the person you work for.
+model credit, no "as requested". The author is whoever `.git-identity` records.
 
 **Never `git push`, and never rewrite published history** (force-push, amend a pushed commit,
 rebase, reset, or fast-forward a shared branch, delete a branch or tag) **without the user's
@@ -521,8 +520,8 @@ Security is a property of every change, not a phase before release.
    string concatenation of untrusted input.
 3. **Separate authentication from authorization**, check authorization on every request at the
    boundary that owns the resource, and grant least privilege by default.
-4. **Never commit a secret.** If one is committed, treat it as compromised: rotate it, then
-   purge it. Secret scanning runs in the pre-commit gate and in CI.
+4. **Never commit a secret.** If one is committed, treat it as compromised: rotate and
+   revoke it. Secret scanning runs in the pre-commit gate and in CI.
 5. **Pin dependencies, commit lockfiles, and scan for known vulnerabilities** on every change
    and on a schedule. Prefer fewer, well-maintained dependencies over many casual ones.
 6. **Classify and minimize sensitive data.** Know what personal or regulated data the system

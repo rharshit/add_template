@@ -24,6 +24,7 @@ root, except `ARCHITECTURE.md`, which also appears inside packages.
 | [`SETUP.md`](../../SETUP.md) | always | Prerequisites, environment, install, configure, verify, troubleshoot |
 | [`TODO.md`](../../TODO.md) | always | `Contexts` / `Current` / `Later` task and context register |
 | [`issues.md`](../../issues.md) | always | Living register of open defects and risks |
+| `issues-removed.md` | from the first removal | One line per entry removed from `issues.md` |
 | [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | always | Branch, commit, review, and Definition of Done workflow |
 | [`CHANGELOG.md`](../../CHANGELOG.md) | always | Released and unreleased user-visible changes |
 | [`SECURITY.md`](../../SECURITY.md) | always | Vulnerability reporting and supported versions |

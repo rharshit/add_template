@@ -149,9 +149,10 @@ Liveness must not depend on a worker remembering to re-arm something.
 
 Workers are capped by the machine's budget, not the backlog
 ([`11-concurrency-and-resources.mdc`](11-concurrency-and-resources.mdc), "Capacity of the
-workers"). Usage and quota thresholds - when to stop starting new tasks, when to stop at once,
-the rollcall cadence, the batch size - are keys in one configuration file, `tools/usage.conf`, not
-prose. Rules and handoffs name the key, never a copy of its number.
+workers"). Usage and quota thresholds - when to stop starting new tasks (`WRAP_UP_PCT` for the week,
+`WRAP_UP_SHORT_PCT` for the provider's short window), when to stop at once, the rollcall cadence,
+the batch size - are keys in `tools/usage.conf`, not prose. Rules and handoffs name the key, never
+its number.
 
 ## Checklist
 

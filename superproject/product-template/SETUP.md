@@ -201,9 +201,10 @@ rules, so review can spend its attention on the rest.
 
 Hooks live in `.githooks/` and are version controlled, so everyone gets the same checks. The
 pre-commit hook also runs `tools/gate.sh --staged`, and the hooks' own tests sit beside them
-(`.githooks/*.test.sh`). The post-merge hook only warns: after a merge it re-runs each checker
-whose inputs the merge changed (the `issues.md` register, for example) and prints what drifted. It
-never blocks a merge or rewrites a file; the rebuild is a task you commit.
+(`.githooks/*.test.sh`). The post-merge hook ships with the multi-session profile only, and only
+warns: after a merge it re-runs each checker whose inputs the merge changed (the `issues.md`
+register, for example) and prints what drifted. It never blocks a merge or rewrites a file; the
+rebuild is a task you commit.
 
 **Several sessions at once**: give each its own working tree with the workspace's
 `../tools/seat-worktree.sh create <name>` (multi-session profile) - two sessions in one folder

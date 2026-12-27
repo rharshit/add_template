@@ -9,7 +9,8 @@ is felt across the wire - the register follows the cause and the remedy, not the
 
 This is **not a changelog and not a history**. A fixed issue is **marked `State: fixed` in
 place**, with the resolving change and the test that now covers it as evidence, and **removed only
-after explicit user confirmation**. Removal leaves a one-line record in the footer below naming the
+after explicit user confirmation**, or under a standing grant in rule 01. Removal leaves a one-line
+record in `issues-removed.md`, beside this file (created at the first removal): id, title, and the
 commit the entry is recoverable from. The full discipline is in
 [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc).
 
@@ -76,7 +77,3 @@ it explicitly: `**Solution options.** none yet - needs investigation`.
 Ids at or below `<<FILL: X-N, the highest id ever issued; X-0 at start>>` have been used and are
 never reused, even after their entry is removed. The next entry takes the number after it; raise this
 line in the same change that adds the entry.
-
-Removed entries (one line each: id, title, the commit the body is recoverable from):
-
-- none yet

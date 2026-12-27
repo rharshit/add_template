@@ -103,9 +103,10 @@ the full rule set. Every item has full text in the rules above.
    new gitlink SHA only afterwards and pushes **last**. Never ask the root to point at a commit
    that is not yet pushed here. A submodule checkout is detached by default - check out a branch
    before working, or the commit will be hard to find.
-3. **Maintain a per-prompt ledger** for every prompt, before any other work, at the **workspace
-   root**: each prompt owns its own folder `.cursor/ledger/<prompt-id>/current.md` (registered in
-   `.cursor/ledger/prompts.md`), so several concurrent sessions never collide. Cache each completed
+3. **Maintain a per-prompt ledger** for every prompt that changes anything, before any other work,
+   at the **workspace root**: each prompt owns its own folder
+   `.cursor/ledger/<prompt-id>/current.md` (registered in `.cursor/ledger/prompts.md`), so several
+   concurrent sessions never collide. Cache each completed
    task's detailed output under that prompt's `outputs/<task-id>.md` and verify the write before
    marking it complete. When several sessions write at once (multi-session profile, rule 09), each works in its own worktree and takes a file lock before editing; `claims.md` is derived by a tool. Never commit it.
 4. **Strict TDD.** Write the test first, run it, **see it fail**, then implement. Cover positive,

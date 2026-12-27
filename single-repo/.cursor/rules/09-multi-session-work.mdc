@@ -32,7 +32,7 @@ git worktree add ../<project>-<session-name> -b work/<session-name>   # one per 
   no unlanded work - its tip is an ancestor of `main` (`git merge-base --is-ancestor <tip> main`)
   and its tree is clean (`git status --porcelain` prints nothing). Anything short of both waits
   for the session that made it, or for the user.
-- `./tools/seat-worktree.sh` creates and removes them consistently (rule 07 names who may).
+- `./tools/seat-worktree.sh` creates and removes them.
 
 With one tree per session, the file locks below become an **early warning of a merge conflict**,
 not the only barrier between two writers.
@@ -86,9 +86,8 @@ commit mutex's `<key>` is that of the worktree's absolute git directory: each wo
 index, so commits in two worktrees never wait for each other.
 
 Each lock directory holds a `meta` file recording its owner and a **heartbeat** - the real system
-clock in epoch seconds, used only for staleness math. (This is the one place a real timestamp is
-written; the `no fabricated timestamps` rule bans inventing plausible times in the human ledger, not
-recording the actual clock for a TTL.)
+clock in epoch seconds, used only for staleness math. (The `no fabricated timestamps` rule bans
+inventing times in the human ledger, not recording the clock.)
 
 ```bash
 # Take the file-edit lock. Held by another prompt: exit 1 and the holder - STOP, never edit.
@@ -255,7 +254,7 @@ With the locks above and the assumption that **only agents honoring this protoco
    the owner could be compared. A live session refreshes **every** lock it holds at each task step,
    so an expired heartbeat **plus** no other fresh lock from that prompt is the evidence that the
    owner is gone. An expired lock on its own is not: a prompt working elsewhere for longer than the
-   TTL is alive, which is why the reclaim path interrogates the owner rather than the lock.
+   TTL is alive.
 3. **One working tree per session keeps history clean.** Each session commits on its own branch
    in its own worktree, so its commits never interleave with another's and each branch's tip is
    green on its own. If sessions do share one tree (the fallback), commits land in interleaved
