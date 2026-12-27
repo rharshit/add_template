@@ -119,7 +119,16 @@ mutex_release() {
   [ "$HAVE_MUTEX" -eq 1 ] && rm -rf "$MUTEX"
   HAVE_MUTEX=0
 }
-trap mutex_release EXIT INT TERM
+# Told to stop, a waiter exits and takes its ticket out of the queue. A trap that only cleaned up would
+# let the loop go on, and take the lock later for somebody who had gone.
+TICKET=""
+on_exit() {
+  [ -z "$TICKET" ] || rm -f "$QUEUE/$TICKET"
+  mutex_release
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # --- helpers (call with the mutex held, except status which only reads) ------------------------
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; } # field <file> <key>
@@ -185,7 +194,6 @@ case "$CMD" in
     ;;
 
   acquire)
-    TICKET=""
     END=$((SECONDS + WAIT))
     while :; do
       mutex_take

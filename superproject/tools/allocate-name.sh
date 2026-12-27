@@ -156,7 +156,9 @@ take_lock() {
 release_lock() { rm -rf "$LOCK"; }
 
 take_lock
-trap release_lock EXIT INT TERM
+trap release_lock EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 CUR=0
 if [ -f "$COUNTER" ]; then
