@@ -54,6 +54,9 @@ profiles the project needs with `--with` (see "Profiles" below), for example
   never enters the project's history,
 - writes `.template-version` (template sha, variant, profiles, time applied),
 - installs the git hooks (or tells you to `git init` first and re-run with `--force`),
+- asks who commits and pushes from this project on this PC - name, email and GitHub user - before
+  its first commit, and keeps the answer in the gitignored `.git-identity`; run by an agent it
+  prints the suggestions instead, and the agent asks you (see "Who commits and pushes" below),
 - optionally installs the Superpowers plugin, falling back to the declarative `enabledPlugins`
   prompt in `.claude/settings.json`; nothing in the rules depends on it,
 - stages exactly the applied files by path and prints the `git commit` command - it **never
@@ -102,11 +105,22 @@ cp -R template/single-repo/. /path/to/new-project/
 ```
 
 ```bash
-cd /path/to/new-project && git init && ./tools/install-git-hooks.sh
+cd /path/to/new-project && git init && ./tools/install-git-hooks.sh && ./tools/git-identity.sh --ask
 ```
 
 `cp -R <dir>/. <target>/` copies dotfiles too. Plain `cp -R <dir> <target>` does not, and would
 silently omit `.cursor/`, `.claude/`, `.githooks/`, and `.gitignore` - the parts that do the work.
+
+### Who commits and pushes
+
+One PC can hold several people, GitHub users and projects, while git's own setting is PC-wide. So
+each project records who it commits and pushes as, in a gitignored `.git-identity` at its root that
+never leaves the PC. `tools/git-identity.sh` asks for it once, with suggestions from past commits,
+this PC's git setting and the GitHub users its SSH keys log in as, and the hooks hold every commit
+and push to it: a wrong author is corrected and that commit stopped once, and a push over SSH that
+would log in as another GitHub user is stopped. In a superproject the root's file covers every product, and a
+product can have its own. To change it, tell your agent session, or run
+`./tools/git-identity.sh --ask`. Each variant's `SETUP.md` has the commands.
 
 ## Then fill in the placeholders
 
@@ -154,7 +168,7 @@ Work through them in this order:
 .cursor/rules/          the canonical, agent-agnostic rule set: the core plus chosen profiles
 .claude/                agent harness settings, the per-prompt guard, the command guard, and
                         the agent wrappers generated from docs/agents/
-.githooks/              pre-commit and commit-msg gates, with their tests beside them
+.githooks/              the gates git runs on a commit and a push, with their tests beside them
 tools/                  the gate, the checkers and helpers, each with a sibling test; see
                         tools/README.md for the index and the exit-code contract
 docs/adr/               Architecture Decision Records: README, TEMPLATE, and ADR 0001
@@ -239,12 +253,13 @@ every file each profile adds; anything not listed there is core and always appli
 
 ### Enforcement
 
-Three layers, deliberately, because a rule nobody reads is not a rule.
+Several layers, deliberately, because a rule nobody reads is not a rule.
 
 | Layer | Mechanism | Catches |
 |-------|-----------|---------|
-| Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned per-prompt ledger (each concurrent prompt in its own folder, with file claims), and a code change that skips the phased loop (strict TDD, subagent/workflow, phases then smallest tasks, one task per commit, docs and issues as their own tasks) |
-| Every commit | `.githooks/pre-commit` and `commit-msg` | Emojis, secrets, staged `.env` or ledger, trailing whitespace, missing final newline, tabs and bad glyphs in Markdown, untagged code fences, conflict markers, non-Conventional commit messages |
+| Every prompt | `.claude/hooks/prompt-guard.sh`, a single `UserPromptSubmit` hook | Both directives in one guard: a skipped or abandoned per-prompt ledger (each concurrent prompt in its own folder, with file claims), and a code change that skips the phased loop (strict TDD, subagent/workflow, phases then smallest tasks, one task per commit, docs and issues as their own tasks). While no git identity is recorded it also says to ask for one |
+| Every commit | `.githooks/pre-commit`, `prepare-commit-msg` and `commit-msg` | A commit, merge, revert, cherry-pick or rebase by anybody but the recorded git identity, emojis, secrets, staged `.env` or ledger, trailing whitespace, missing final newline, tabs and bad glyphs in Markdown, untagged code fences, conflict markers, non-Conventional commit messages |
+| Every push | `.githooks/pre-push` | A push to GitHub that would log in as somebody other than the recorded user |
 | Every merge, locally | `.githooks/post-merge` (multi-session profile) | A merge that changed a derived file's inputs (the register, the agent briefs) re-runs its checker and warns; a merged rule change is named for re-reading |
 | Every merge | `.github/workflows/ci.yml` | Format, lint, types, tests, coverage, security scan, build |
 
