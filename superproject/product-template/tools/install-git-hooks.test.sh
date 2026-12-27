@@ -75,6 +75,27 @@ RC=$?
 l="a second run is harmless"
 [ "$RC" -eq 0 ] && [ "$(git -C "$R" config core.hooksPath)" = .githooks ] && pass "$l" || fail "$l"
 
+# The identity of whoever commits here: asked for once, then applied by the same command, so a new
+# clone that already has one (a product under a workspace root) needs no second question.
+if [ -f "$HERE/git-identity.sh" ]; then
+  I="$W/identity"
+  repo "$I"
+  cp "$HERE/git-identity.sh" "$HERE/workspace-root.sh" "$I/tools/"
+  OUT="$(cd "$I" && bash tools/install-git-hooks.sh 2>&1 </dev/null)"
+  RC=$?
+  l="no identity recorded: installed all the same, and says how to record one"
+  case "$RC:$OUT" in 0:*"git-identity.sh --ask"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+  printf '[user]\n\tname = Ann Lee\n\temail = ann@example.test\n[github]\n\tuser = ann-gh\n' >"$I/.git-identity"
+  OUT="$(cd "$I" && bash tools/install-git-hooks.sh 2>&1 </dev/null)"
+  RC=$?
+  l="an identity recorded: applied to this clone"
+  if [ "$RC" -eq 0 ] && [ "$(git -C "$I" config --local user.email)" = ann@example.test ]; then
+    pass "$l"
+  else
+    fail "$l (rc=$RC $OUT)"
+  fi
+fi
+
 N="$W/no-hooks"
 repo "$N" no-hooks
 OUT="$(cd "$N" && bash tools/install-git-hooks.sh 2>&1 </dev/null)"

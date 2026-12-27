@@ -126,6 +126,47 @@ contains "$OUT" "git commit" && pass "apply: prints commit command" || fail "app
 [ -f "$bin/calls.log" ] && contains "$(cat "$bin/calls.log")" "plugin install" && pass "apply: invoked claude plugin install" || fail "apply: invoked claude plugin install"
 rm -rf "$root"
 
+# --- Case 3b: a new project records who commits before its first commit ----------------------
+# The scratch HOME and the fake ssh and gh keep the real keys and the network out of it.
+root="$(setup_project single-repo)"
+(cd "$root" && git init -q)
+bin="$root/fakebin"
+mkdir -p "$bin" "$root/home"
+printf '#!/usr/bin/env bash\necho "Hi ann-gh! You have successfully authenticated." >&2\nexit 1\n' >"$bin/ssh"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$bin/gh"
+chmod +x "$bin/ssh" "$bin/gh"
+IDENV="env HOME=$root/home GIT_CONFIG_NOSYSTEM=1 CLAUDE_CLI=nope PATH=$bin:$PATH"
+# shellcheck disable=SC2086 # the environment is a word list by design
+run_apply "$root" single-repo $IDENV
+[ "$CODE" -eq 0 ] && pass "identity: apply with nobody to ask still exits 0" \
+  || fail "identity: apply with nobody to ask still exits 0 (got $CODE)"
+contains "$OUT" "git-identity.sh --set" && pass "identity: says how to record it before the first commit" \
+  || fail "identity: says how to record it before the first commit ($OUT)"
+# shellcheck disable=SC2086
+(cd "$root" && $IDENV git commit -q -m "chore: apply the template") >/dev/null 2>&1
+if git -C "$root" rev-parse -q --verify HEAD >/dev/null; then
+  fail "identity: the first commit waits for it"
+else pass "identity: the first commit waits for it"; fi
+if command -v python3 >/dev/null 2>&1; then
+  # In a terminal apply.sh asks: a pseudo-terminal stands in for one, and Enter takes the user.
+  # shellcheck disable=SC2086
+  OUT="$(cd "$root/template" && printf 'Ann Lee\nann@example.test\n\n' | $IDENV python3 -c \
+    'import pty,sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)' bash ./apply.sh single-repo --force 2>&1)"
+  who="$(git -C "$root" config --local user.name) <$(git -C "$root" config --local user.email)>"
+  [ "$who" = "Ann Lee <ann@example.test>" ] && pass "identity: asked in a terminal and applied" \
+    || fail "identity: asked in a terminal and applied (got $who; $OUT)"
+  if git -C "$root" diff --cached --name-only | grep -qx '.git-identity'; then
+    fail "identity: the file is not staged"
+  else pass "identity: the file is not staged"; fi
+  # shellcheck disable=SC2086
+  OUT="$(cd "$root/template" && $IDENV bash ./apply.sh single-repo --force 2>&1)"
+  contains "$OUT" "Ann Lee <ann@example.test>" && pass "identity: a second apply keeps it, no question" \
+    || fail "identity: a second apply keeps it, no question ($OUT)"
+else
+  printf '  skip - identity: the terminal question needs python3 for a pseudo-terminal\n'
+fi
+rm -rf "$root"
+
 # --- Case 4: refuse to clobber existing rules without --force ------------------------------
 root="$(setup_project single-repo)"
 init_git "$root"
