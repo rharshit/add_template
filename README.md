@@ -34,16 +34,16 @@ rules by hand - `00-master-guidelines.mdc`, `03-doc-style.mdc`, `05-issues-track
 
 ## Start a new project
 
-`apply.sh` does the whole copy-and-wire step for you. Copy this entire `template/` folder into your
-project, make the project a git repository (`git init` changes nothing in one that already is),
-then run it from inside:
-
-```bash
-cp -R template /path/to/new-project/template
-```
+`apply.sh` does the whole copy-and-wire step for you. Make the project a git repository (`git init`
+changes nothing in one that already is), copy this entire `template/` folder into it, then run it
+from inside:
 
 ```bash
 git init /path/to/new-project
+```
+
+```bash
+cp -R template /path/to/new-project/template
 ```
 
 ```bash
@@ -70,8 +70,9 @@ profiles the project needs with `--with` (see "Profiles" below), for example
 
 A project that already has files the template also ships, such as its own `README.md`, `LICENSE` or
 `.gitignore`, is safe: `apply.sh` lists them, changes nothing and stops. Commit them, or move them
-aside, then run it again with `--force`, which replaces them, and copy back what you want to keep.
-`--dry-run` marks them in its list.
+aside, then run it again with `--force`, which replaces them, and copy back what you want to keep. A
+link is replaced by the file, and what it points at is left alone. A link or a file where a folder
+goes, or a folder where a file goes, stops it even with `--force`. `--dry-run` marks all of these.
 
 Re-running against a project that already has a rule set requires `--force` too, and `--force`
 re-records `.template-version`: the profiles recorded become the `--with` given now, none when it
@@ -95,23 +96,19 @@ git submodule add <PRODUCT_REMOTE_URL> <product_path>
 ```
 
 ```bash
-cp -R product-template/. <product_path>/ && ( cd <product_path> && ./tools/install-git-hooks.sh )
-```
-
-Or stamp the product from the template in one step, which also writes the product's own
-`.template-version` so `--diff` can bring it forward later:
-
-```bash
 cd /path/to/workspace/template && ./apply.sh product <product_path> --with <profiles>
 ```
 
-`product-template/` stays in the workspace as the scaffold for every later product; keep it. It is
-also what `bootstrap.md` and the variant sync check read.
+That copies the product's files, installs its hooks and writes the product's own
+`.template-version`, so that `--diff` can bring it forward later. `product-template/` stays in the
+workspace as the scaffold for every later product; keep it. It is also what `bootstrap.md` and the
+variant sync check read.
 
 ### Manual alternative
 
 If you would rather not run the script, copy a variant's contents in by hand, install the hooks,
-and add `template/` to the new project's `.gitignore` yourself:
+and add `template/` to the new project's `.gitignore` yourself. **This is for an empty project only:
+`cp` replaces files of the same name without a word**, and it copies every profile's files:
 
 ```bash
 cp -R template/single-repo/. /path/to/new-project/
