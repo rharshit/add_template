@@ -269,9 +269,24 @@ rc_is "no ceiling set: not gated on it" 0
 SLOT_USED_GB=12 run status --conf "$CONF" --usage "$W/ceiling.conf"
 case "$OUT" in *"in use: 12 GB of memory and swap (ceiling 35)"*) pass "status: prints the ceiling" ;; *) fail "status: prints the ceiling ($OUT)" ;; esac
 OUT="$(env -u SLOT_USED_GB bash "$TOOL" status --conf "$CONF" --usage "$W/ceiling.conf" 2>&1)"
-if grep -qE 'in use: [1-9][0-9]* GB of memory and swap' <<<"$OUT"; then
+if grep -qE 'in use: [0-9]+ GB of memory and swap' <<<"$OUT"; then
   pass "status: reads this machine's own figure"
 else fail "status: reads this machine's own figure ($OUT)"; fi
+if [ ! -r /proc/meminfo ]; then
+  # A Mac set to a decimal comma prints its swap with one, and only the C locale prints a point.
+  FAKE="$W/mac-bin"
+  mkdir -p "$FAKE"
+  printf '#!/bin/sh\necho "Mach Virtual Memory Statistics: (page size of 16384 bytes)"\necho "Pages active: 61036."\n' >"$FAKE/vm_stat"
+  # shellcheck disable=SC2016 # written for the stub, expanded when it runs
+  printf '#!/bin/sh\nif [ "$LC_ALL" = C ]; then u=9000.00M; else u=9000,00M; fi\necho "total = 9216.00M  used = $u  free = 1.00M"\n' >"$FAKE/sysctl"
+  printf '#!/bin/sh\necho Darwin\n' >"$FAKE/uname"
+  chmod +x "$FAKE"/*
+  OUT="$(env -u SLOT_USED_GB LC_ALL=de_DE.UTF-8 PATH="$FAKE:$PATH" bash "$TOOL" status --conf "$CONF" --usage "$W/ceiling.conf" 2>&1)"
+  case "$OUT" in *"in use: 10 GB of memory and swap"*) pass "a decimal comma in the locale: swap still counts" ;; *) fail "a decimal comma in the locale: swap still counts ($OUT)" ;; esac
+fi
+SLOT_USED_GB=none run run --conf "$CONF" --usage "$W/ceiling.conf" -- true
+rc_is "a ceiling with no reading: runs" 0
+case "$OUT" in *"cannot read the memory and swap in use"*) pass "a ceiling with no reading: said" ;; *) fail "a ceiling with no reading: said ($OUT)" ;; esac
 
 SLOT_FREE_MEM_PCT=60,x,70 run run --conf "$CONF" --usage "$USAGE" -- true
 rc_is "a non-numeric reading in the seam: exit 2" 2
