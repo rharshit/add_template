@@ -44,7 +44,8 @@ is **compromised**, whether or not it was pushed.
 3. Erasing it from published history is a separate decision of the project's owner: the rewrite
    breaks every clone and every commit id a superproject recorded, and the host keeps cached copies
    until its support purges them. If it is erased, notify everyone who cloned the repository. If
-   not, treat the value as burned: never use it again, and keep it out with a test or a scan.
+   not, treat the value as burned: never use it again, and keep it out with a test or scan that does
+   not hold it.
 4. Record what happened and what changed to prevent a recurrence.
 
 ## Scope
