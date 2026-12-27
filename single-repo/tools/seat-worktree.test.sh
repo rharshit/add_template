@@ -146,6 +146,20 @@ RC=$?
 [ "$RC" -eq 0 ] && [ "$OUT" = "$W/ws/product-sy" ] && pass "product worktree: names the product's own checkout" \
   || fail "product worktree: names the product's own checkout (rc=$RC out=$OUT)"
 
+# It stands inside the root's checkout, so the root is told to look past it, and told no more once it is
+# gone: a root that reads changed stops the tools that want a clean tree.
+[ -z "$(gg -C "$W/ws" status --porcelain)" ] && pass "product worktree: the root still reads clean" \
+  || fail "product worktree: the root still reads clean ($(gg -C "$W/ws" status --porcelain))"
+printf '*.log' >>"$W/ws/.git/info/exclude" # no newline at the end: the next line must not join it
+OUT="$(cd "$W/ws/product" && bash "$TOOL" create sz 2>&1)"
+: >"$W/ws/a.log"
+[ -z "$(gg -C "$W/ws" status --porcelain)" ] && pass "product worktree: the root's own exclude lines are kept" \
+  || fail "product worktree: the root's own exclude lines are kept ($(gg -C "$W/ws" status --porcelain))"
+for n in sx sy sz; do (cd "$W/ws/product" && bash "$TOOL" remove "$n") >/dev/null 2>&1; done
+if grep -q 'product-s' "$W/ws/.git/info/exclude" || ! grep -qxF '*.log' "$W/ws/.git/info/exclude"; then
+  fail "removed: its line goes, and only its line ($(cat "$W/ws/.git/info/exclude"))"
+else pass "removed: its line goes, and only its line"; fi
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (seat-worktree.test.sh)"

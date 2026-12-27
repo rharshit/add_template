@@ -134,6 +134,17 @@ contains "$OUT" "product-template/" && fail "product-template/ is excluded ($OUT
   || pass "product-template/ is excluded"
 contains "$OUT" "2 placeholder(s) in 2 file(s)" && pass "mention count line" || fail "mention count line ($OUT)"
 
+# A staged CI example is filled when the pipeline is turned on, which is the owner's decision and renames
+# it; until then its markers are not this project's to fill, and under its real name they are.
+mkdir -p "$M/.github/workflows"
+printf 'uses: <<FILL: COMMIT_SHA>>\n' >"$M/.github/workflows/ci.yml.example"
+printf 'uses: <<FILL: COMMIT_SHA>>\n' >"$M/.github/workflows/live.yml"
+g -C "$M" add -A
+run_in "$M"
+contains "$OUT" "ci.yml.example" && fail "a staged workflow example is not scanned ($OUT)" \
+  || pass "a staged workflow example is not scanned"
+contains "$OUT" "live.yml:1: " && pass "a workflow that runs is" || fail "a workflow that runs is ($OUT)"
+
 E="$W/empty"
 g init -q "$E"
 printf '<<FILL: x>>\n' >"$E/untracked.md"
