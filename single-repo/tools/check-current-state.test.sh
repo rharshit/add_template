@@ -273,6 +273,8 @@ expect "13 a product's running workflow that no block names is a finding" 1 find
 lacks "13 a product's staged example is not asked for" "api/.github"
 state ', `web/.github/workflows/deploy.yml` in web and `away/.github/workflows/x.yml` in away.'
 expect "13 a product that is not checked out is not judged" 0 verified "away is not checked out here"
+state ', `web/.github/workflows/deploy.yml` in web and `wbe/.github/workflows/ci.yml` in api.'
+expect "13 a name that is no product is a finding" 1 finding "wbe is no product here"
 
 echo "check-current-state.test.sh: $PASS passed, $FAILS failed"
 [ "$FAILS" -eq 0 ]
