@@ -39,7 +39,7 @@ root files - docs, rules and gitlinks.
   no unlanded work - its tip is an ancestor of `main` (`git merge-base --is-ancestor <tip> main`)
   and its tree is clean (`git status --porcelain` prints nothing). Anything short of both waits
   for the session that made it, or for the user.
-- `./tools/seat-worktree.sh` creates and removes them consistently (rule 07 names who may).
+- `./tools/seat-worktree.sh` creates and removes them.
 
 With one tree per session, the file locks below become an **early warning of a merge conflict**,
 not the only barrier between two writers.
@@ -47,7 +47,7 @@ not the only barrier between two writers.
 A product checked out inside a linked worktree of the root is not folded onto its usual lock key:
 `./tools/ledger-claims.sh` keys a path through it as spelled, so a session there and one in the
 product's own checkout can both take one logical file. Work on a product in a worktree of that
-product instead: `../tools/seat-worktree.sh create <session-name>`, run from inside `<product>/`.
+product instead, made as above.
 
 ## Tree-scope git commands are banned in a shared tree
 
@@ -96,26 +96,28 @@ path maps to one lock deterministically. **In this superproject that path is the
 path**: a session in `<product>-<session-name>/` still locks `<product>/src/...`, so two sessions
 editing one logical file collide at the claim, not at the merge. `./tools/ledger-claims.sh` folds a
 product worktree's path onto the product itself, through the submodule's git directory and never a
-name prefix - one more reason never to compute a key by hand. The file need not exist yet - a key is
-an identity, not a file reference. The tool hashes with `shasum` (`sha1sum` on Linux); with neither
-it exits 3 rather than make a keyless `locks/file-` that no release could ever find. A commit
-mutex's `<key>` is that of the worktree's absolute git directory: each worktree has its own index,
-so commits in two worktrees never wait for each other.
+name prefix. The file need not exist yet - a key is an identity, not a file reference. The tool
+hashes with `shasum` (`sha1sum` on Linux); with neither it exits 3 rather than make a keyless
+`locks/file-` that no release could ever find. A commit mutex's `<key>` is that of the worktree's
+absolute git directory: each worktree has its own index, so commits in two worktrees never wait for
+each other.
 
 Each lock directory holds a `meta` file recording its owner and a **heartbeat** - the real system
-clock in epoch seconds, used only for staleness math. (This is the one place a real timestamp is
-written; the `no fabricated timestamps` rule bans inventing plausible times in the human ledger, not
-recording the actual clock for a TTL.)
+clock in epoch seconds, used only for staleness math. (The `no fabricated timestamps` rule bans
+inventing times in the human ledger, not recording the clock.)
 
 ```bash
 # Take the file-edit lock. Held by another prompt: exit 1 and the holder - STOP, never edit.
-./tools/ledger-claims.sh --take src/auth/session.ts --prompt <prompt-id> || exit 1
+./tools/ledger-claims.sh --take <product>/src/auth/session.ts --prompt <prompt-id> || exit 1
 # Refresh the heartbeat of EVERY lock your prompt holds (at every task step, before each edit).
 ./tools/ledger-claims.sh --beat <prompt-id>
 # Release once the path has LANDED (committed, or the edit deliberately discarded); the tool
-# refuses while the path still differs from HEAD.
-./tools/ledger-claims.sh --release src/auth/session.ts --prompt <prompt-id>
+# refuses while the path still differs from HEAD, asked of the checkout you spell it through.
+./tools/ledger-claims.sh --release <product>-<session-name>/src/auth/session.ts --prompt <prompt-id>
 ```
+
+A path is always spelled from the workspace root; from inside a product the tool is
+`../tools/ledger-claims.sh`.
 
 Bind `--take` with `||` or `if`. A take whose refusal is ignored edits a file another prompt holds -
 the one outcome the lock exists to stop. `--beat` refreshes every lock of the prompt, not just the
@@ -197,10 +199,11 @@ the lock:
    commit by pathspec (rule 02):
 
    ```bash
-   if ./tools/ledger-claims.sh --take-commit refactor-auth-module-7f3k; then
-     git add -- src/auth/session.ts src/auth/session_test.ts   # NEVER `git add -A`, `git add .`, or `git commit -a`
-     git commit -m "<conventional message>" -- src/auth/session.ts src/auth/session_test.ts
-     ./tools/ledger-claims.sh --release-commit refactor-auth-module-7f3k   # whatever the commit did
+   # From the workspace root; inside <worktree>, your product's, drop --for and -C.
+   if ./tools/ledger-claims.sh --take-commit refactor-auth-module-7f3k --for <worktree>; then
+     git -C <worktree> add -- src/auth/session.ts src/auth/session_test.ts   # NEVER `git add -A`, `git add .`, or `git commit -a`
+     git -C <worktree> commit -m "<conventional message>" -- src/auth/session.ts src/auth/session_test.ts
+     ./tools/ledger-claims.sh --release-commit refactor-auth-module-7f3k --for <worktree>   # whatever the commit did
    else
      echo "commit lock still held by a live peer - not committing" >&2; exit 1
    fi
@@ -272,7 +275,7 @@ With the locks above and the assumption that **only agents honoring this protoco
    the owner could be compared. A live session refreshes **every** lock it holds at each task step,
    so an expired heartbeat **plus** no other fresh lock from that prompt is the evidence that the
    owner is gone. An expired lock on its own is not: a prompt working elsewhere for longer than the
-   TTL is alive, which is why the reclaim path interrogates the owner rather than the lock.
+   TTL is alive.
 3. **One working tree per session keeps history clean.** Each session commits on its own branch
    in its own worktree, so its commits never interleave with another's and each branch's tip is
    green on its own. If sessions do share one tree (the fallback), commits land in interleaved
