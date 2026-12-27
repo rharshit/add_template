@@ -17,7 +17,7 @@ Run the tool check first; it lists what is missing on this machine:
 
 | Tool | Version | Check with | Notes |
 |------|---------|-----------|-------|
-| `git` | `<2.13 or later>` | `git --version` | The submodule commands below assume a modern git |
+| `git` | 2.31 or later | `git --version` | For `--path-format`, which `tools/workspace-root.sh` uses |
 | `bash` | `<3.2 or later>` | `bash --version` | For the hooks in `.githooks/` |
 | `perl` | any | `perl -v` | Used by the pre-commit gate for Unicode checks; ships with macOS and most Linux distributions |
 
