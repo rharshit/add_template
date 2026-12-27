@@ -75,7 +75,7 @@ if [ -f "$HERE/../tools/git-identity.sh" ]; then
   l="no identity recorded: stopped, nothing moved"
   if [ "$RC" -ne 0 ] && [ "$(hub)" = "$before" ]; then pass "$l"; else fail "$l (rc=$RC $OUT)"; fi
   T --set --name t --email t@t.test --github-user right-gh --ssh-key "$HOME/.ssh/right"
-  git -C "$R" config core.sshCommand "ssh -i '$HOME/.ssh/wrong'"
+  git -C "$R" config core.sshCommand "ssh -i '$HOME/.ssh/wrong' -o IdentitiesOnly=yes"
   push
   l="another GitHub user: stopped and named, nothing moved"
   case "$RC:$(hub):$OUT" in

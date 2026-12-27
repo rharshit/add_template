@@ -41,7 +41,7 @@ G() { git -c user.name=t -c user.email=t@example.com -c core.hooksPath=/dev/null
 # stub <path> [rc]: a script that logs its own repository-relative path when run, then exits rc.
 stub() {
   mkdir -p "$(dirname "$R/$1")"
-  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s" >>"$STUB_LOG"\nprintf "%%s|%%s\\n" "${GIT_DIR-}" "${GIT_INDEX_FILE-}" >>"$STUB_LOG.env"\necho "stub output of %s"\nexit %s\n' \
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s" >>"$STUB_LOG"\nprintf "%%s|%%s\\n" "${GIT_DIR-}" "${GIT_INDEX_FILE-}${GIT_AUTHOR_NAME-}" >>"$STUB_LOG.env"\necho "stub output of %s"\nexit %s\n' \
     "$1" "$1" "${2:-0}" >"$R/$1"
   chmod +x "$R/$1"
 }

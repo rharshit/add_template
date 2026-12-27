@@ -20,7 +20,7 @@
 
 set -uo pipefail
 # A hook or caller may export these; they would point every git call below at another repository.
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/guard-faults.XXXXXX")"
@@ -373,6 +373,7 @@ case_git_identity() {
   g -c core.hooksPath=/dev/null commit -q --allow-empty -m "chore: side"
   g checkout -q main
   cp -p "$SRC/tools/git-identity.sh" "$SRC/tools/workspace-root.sh" tools/
+  cp -p "$SRC/.githooks/prepare-commit-msg" .githooks/
   expect_refused "a commit with no identity recorded" "no git identity" \
     git -c commit.gpgsign=false commit --allow-empty -m "chore: nobody"
   bash tools/git-identity.sh --set --ssh-key none --name "Guard Test" \
@@ -384,6 +385,9 @@ case_git_identity() {
   g config user.email wrong@example.test
   expect_refused "a merge by the wrong person" "corrected" \
     git -c commit.gpgsign=false merge --no-ff -m "Merge branch 'side'" side
+  g merge --abort >/dev/null 2>&1
+  g config user.email wrong@example.test
+  expect_refused "a revert by the wrong person" "corrected" git -c commit.gpgsign=false revert --no-edit HEAD~1
 }
 
 CASES="merge_trailer revert_generated fixup_scissors empty_inputs gate_missing_tool staged_files"

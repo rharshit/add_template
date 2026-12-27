@@ -910,6 +910,7 @@ demo_test() {
     printf '#!/usr/bin/env bash\n'
     printf 'printf "%%s|%%s|%%s\\n" "$PWD" "${GIT_DIR-}" "${GIT_INDEX_FILE-}" '
     printf '>>"%s/demo.log"\n' "$W"
+    printf '[ -z "${GIT_AUTHOR_NAME-}${GIT_AUTHOR_EMAIL-}${GIT_AUTHOR_DATE-}" ] || echo leak >>"%s/leak.log"\n' "$W"
     printf 'echo DEMO-%s\nexit %s\n' "$1" "$1"
   } >"$R/.githooks/demo.test.sh"
   chmod +x "$R/.githooks/demo.test.sh"
@@ -928,6 +929,9 @@ case "$RC:$OUT" in
 esac
 l="the hook's test ran from an export of the index, not the working tree"
 case "$(cat "$W/demo.log")" in "$R|"* | '') fail "$l ($(cat "$W/demo.log"))" ;; *) pass "$l" ;; esac
+# git exports the commit's own author to the hook; a test's scratch commits must not take it.
+l="the hook's test does not inherit the author of the commit being made"
+[ -e "$W/leak.log" ] && fail "$l" || pass "$l"
 l="a refused run records no red verdict"
 [ -f "$VERDICT_FILE" ] && fail "$l" || pass "$l"
 G reset -q
