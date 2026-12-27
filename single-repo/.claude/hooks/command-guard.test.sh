@@ -104,6 +104,32 @@ allows "git add -A -- ../docs src/a.txt 2>&1"
 blocks "git checkout -- ./."
 blocks "git restore .."
 allows "git checkout \$BRANCH"
+# A word that may expand to nothing leaves -A on the whole tree.
+blocks 'git add -A -- $FILES'
+blocks 'git add -A -- $(git ls-files -d)'
+blocks 'git add -A -- $(git rev-parse --show-toplevel)'
+allows 'git add -A -- "$FILE"'
+allows 'git add -A -- docs $FILES'
+blocks "git add -Av"
+blocks "git add -u"
+allows "git add -u -- src"
+blocks "git submodule update --init -- ."
+# The command is found behind a keyword, a wrapper, a bracket or a continued line.
+blocks "if true; then git stash; fi"
+blocks "for i in 1 2; do git stash; done"
+blocks "{ git stash; }"
+blocks "(cd web && git stash)"
+blocks "true & git stash"
+blocks "time git stash"
+blocks "sudo -n git stash"
+blocks "f() { git stash; }"
+blocks 'echo "$(git stash)"'
+blocks 'x=`git stash`'
+blocks $'git add -A \\\n  && git commit -m x -- a.md'
+blocks $'git \\\n  stash'
+allows "echo git stash"
+allows "git commit -m 'one; git stash; two' -- a.md"
+allows "git add -- a.md 2>&1 | tail -3"
 blocks "git submodule update --init --"
 allows "git commit -m 'docs: mention git stash in prose' -- README.md"
 allows "git restore -- src/a.txt"
@@ -185,6 +211,18 @@ hd_blocks "eval runs the body" $'eval "$(cat <<\'EOF\'\ngit stash\nEOF\n)"'
 hd_blocks "\$SHELL reads the body" $'$SHELL <<\'EOF\'\ngit stash\nEOF'
 hd_blocks "a shell named on the line before" $'bash \\\n  <<\'EOF\'\ngit stash\nEOF'
 hd_blocks "a shell named after the body" $'cat <<\'EOF\' |\ngit stash\nEOF\nsh'
+hd_blocks "a continued line before the body" $'cat > a.md <<\'EOF\' && \\\ngit add -A\ntext\nEOF'
+hd_blocks "a shell on a continued line before the body" $'cat <<\'EOF\' | \\\n  sh\ngit stash\nEOF'
+hd_blocks "a shell two lines after the body" $'cat <<\'EOF\' |\ngit stash\nEOF\n\nsh'
+hd_blocks "a group piped to a shell" $'{ cat <<\'EOF\'\ngit stash\nEOF\n} | bash'
+hd_blocks "a subshell piped to a shell" $'(cat <<\'EOF\'\ngit stash\nEOF\n) | sh'
+hd_blocks "a group that is the shell" $'{ bash; } <<\'EOF\'\ngit stash\nEOF'
+hd_blocks "eval, the heredoc on the next line" $'eval "$(\ncat <<\'EOF\'\ngit stash\nEOF\n)"'
+hd_blocks "ssh with no command" $'ssh host <<\'EOF\'\ngit stash\nEOF'
+hd_allows "a dot that is an argument" $'cp x . && cat > n.md <<\'EOF\'\ngit stash\nEOF'
+hd_allows "a shell in another command of the line" $'bash -n x.sh && git commit -F - -- a.md <<\'EOF\'\ndocs: x\n\ngit stash\nEOF'
+hd_allows "a document in a folder named after a shell" $'cat > docs/bash/a.md <<\'EOF\'\ngit stash\nEOF'
+hd_allows "a body with quotes that do not close" $'cat > a.md <<\'EOF\'\nit\'s "\ngit stash\nEOF\necho ok'
 hd_allows "a document in a folder named source" $'cat > docs/source/a.md <<\'EOF\'\ngit stash\nEOF'
 hd_allows "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
 hd_allows "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
