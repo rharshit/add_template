@@ -113,6 +113,22 @@ contains "$OUT" "not checked out" && pass "missing checkout: says so" || fail "m
 rmdir "$W/root/prod"
 mv "$W/prod-away" "$W/root/prod"
 
+# A product's path may hold a space.
+g clone -q "$W/prod.git" "$W/root/my api" 2>/dev/null
+(cd "$W/root" && g submodule -q add "$W/prod.git" "my api" >/dev/null 2>&1)
+run --index
+[ "$RC" -eq 0 ] && contains "$OUT" "my api " && contains "$OUT" "current" && pass "--index: a path with a space" \
+  || fail "--index: a path with a space (rc=$RC out=$OUT)"
+g -C "$W/root" commit -q -m "chore: add my api"
+run
+contains "$OUT" "my api " && ! contains "$OUT" "my  " && pass "a recorded path with a space" || fail "a recorded path with a space ($OUT)"
+# An index that cannot be read is not an empty one.
+printf 'not an index\n' >"$W/bad-index"
+OUT="$(cd "$W/root" && GIT_INDEX_FILE="$W/bad-index" bash "$TOOL" --index 2>&1)"
+RC=$?
+[ "$RC" -eq 2 ] && contains "$OUT" "VERDICT: could not check" && pass "--index: an unreadable index is exit 2" \
+  || fail "--index: an unreadable index is exit 2 (rc=$RC out=$OUT)"
+
 run --bogus
 [ "$RC" -eq 2 ] && pass "unknown option: exit 2" || fail "unknown option: exit 2 (rc=$RC)"
 
