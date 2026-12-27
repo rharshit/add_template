@@ -12,7 +12,7 @@ Blocked:
   git reset --hard                     discards every uncommitted change
   git checkout [--] .  / restore .     discards every uncommitted change in the tree
   git clean -f...                      deletes untracked files (a dry run with -n alone is allowed)
-  git add -A / --all / .               stages the whole tree, including other people's work;
+  git add -A / --all / -u / .          stages the whole tree, including other people's work;
                                        `git add -A -- <paths>` records the deletion of named paths
                                        too, and is allowed
   git commit -a / -am                  commits every modified tracked file
@@ -28,6 +28,10 @@ Blocked:
 The body of a heredoc is text for the program that reads it, so a document or a commit message may
 name any of these commands. When a shell reads it, the body is commands and is checked like the rest.
 
+The command is read the way bash reads it: quotes, comments, continued lines, substitutions, groups
+and heredocs. Known limits: a command built at run time (a variable that holds "stash", an alias, a
+script file) is not seen.
+
 Protocol: the tool call arrives as JSON on stdin. Exit 2 blocks the call and the reason on stderr
 is shown to the agent; exit 0 allows it. The guard FAILS OPEN: input it cannot read, or a command
 it cannot tokenise, is allowed, so a guard defect never stops work - the rules still apply.
@@ -39,20 +43,35 @@ import re
 import shlex
 import sys
 
-SEPARATORS = re.compile(r"(?:&&|\|\||;|\||\n)")
 ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # git options that take a separate value before the subcommand
 GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
 
+# Words that may stand before a command and leave it the one that runs.
+BEFORE = {"then", "do", "else", "elif", "if", "while", "until", "!", "time", "command", "builtin",
+          "exec", "sudo", "env", "nohup", "nice"}
+
+
+def own_words(tokens):
+    """The tokens from the command itself on, past settings, keywords and wrappers with their options."""
+    i = 0
+    wrapped = False
+    while i < len(tokens):
+        if tokens[i] in BEFORE:
+            wrapped = True
+        elif not (ENV_ASSIGN.match(tokens[i]) or (wrapped and tokens[i].startswith("-"))):
+            break
+        i += 1
+    return tokens[i:]
+
+
 def git_args(tokens):
     """Return the arguments after `git [global options]`, or None if this is not a git call."""
-    i = 0
-    while i < len(tokens) and ENV_ASSIGN.match(tokens[i]):
-        i += 1
-    if i >= len(tokens) or tokens[i] not in ("git", "/usr/bin/git"):
+    tokens = own_words(tokens)
+    if not tokens or tokens[0] not in ("git", "/usr/bin/git"):
         return None
-    i += 1
+    i = 1
     while i < len(tokens) and tokens[i].startswith("-"):
         i += 2 if tokens[i] in GIT_OPTS_WITH_VALUE else 1
     return tokens[i:]
@@ -60,7 +79,9 @@ def git_args(tokens):
 
 REDIRECTION = re.compile(r"^(?:\d*|&)[<>]")
 # The working directory or the top of the tree, however a command spells it.
-HERE = re.compile(r"^\$(?:PWD|\{PWD\}|\((?:pwd|git rev-parse --show-(?:toplevel|cdup))\))")
+HERE = re.compile(r"^\$(?:PWD|\{PWD\}|\(\s*(?:pwd|git\s+rev-parse\s+--show-(?:toplevel|cdup))\s*\))")
+# The reader puts this mark before an unquoted $: such a word may expand to nothing at all.
+UNQUOTED = "\x01"
 
 
 def paths_after_dashes(args):
@@ -71,7 +92,7 @@ def paths_after_dashes(args):
 
 def is_whole_tree(path):
     """True when one pathspec names the whole tree, or a folder above here."""
-    path = HERE.sub(".", path)
+    path = HERE.sub(".", path.replace(UNQUOTED, ""))
     path = re.sub(r"^:(?:/|\([^)]*\))", "", path) or "."
     path = posixpath.normpath(path)
     return path in (".", "*", "**", "**/*") or set(path.split("/")) == {".."}
@@ -83,6 +104,11 @@ def whole_tree_paths(args):
     named = [p for p in paths if not re.match(r":(?:[!^]|\([^)]*exclude)", p)]
     # Only exclusions: everything else is meant.
     return any(is_whole_tree(p) for p in named) or (bool(paths) and not named)
+
+
+def options(args):
+    """The words before `--`."""
+    return args[:args.index("--")] if "--" in args else args
 
 
 def reason_for(args):
@@ -100,16 +126,19 @@ def reason_for(args):
         flags = "".join(a.lstrip("-") for a in rest if a.startswith("-") and not a.startswith("--"))
         if "f" in flags or "--force" in rest:
             return "git clean deletes untracked files, including other people's; remove by path"
-    everything = ("-A" in rest or "--all" in rest) and not paths_after_dashes(rest)
-    if sub == "add" and (everything or whole_tree_paths(rest)):
-        return ("git add of the whole tree stages work that may not be yours; name the paths "
-                "(git add -- <paths>, or git add -A -- <paths> to record a deletion)")
+    if sub == "add":
+        sweeping = any(a in ("--all", "--update") or re.match(r"-[a-zA-Z]*[Au]", a) for a in options(rest))
+        paths = paths_after_dashes(rest)
+        if whole_tree_paths(rest) or (sweeping and all(p.startswith(UNQUOTED) for p in paths)):
+            return ("git add of the whole tree stages work that may not be yours; name the paths "
+                    "(git add -- <paths>, or git add -A -- <paths> to record a deletion)")
     if sub == "commit":
         for a in rest:
             if a == "--all" or (a.startswith("-") and not a.startswith("--") and "a" in a[1:]
                                 and not a.startswith("-m")):
                 return "git commit -a commits every modified file; commit by pathspec: git commit -- <paths>"
-    if sub == "submodule" and rest[:1] == ["update"] and not paths_after_dashes(rest):
+    if sub == "submodule" and rest[:1] == ["update"] and (
+            not paths_after_dashes(rest) or whole_tree_paths(rest)):
         return "a whole-tree submodule update detaches every product; use git submodule update --init -- <product>"
     return None
 
@@ -136,112 +165,243 @@ def runs_a_substitution(text):
     return False
 
 
-# A shell named on the command of the operator: it reads the heredoc, directly or through a pipe.
-SHELL_WORD = re.compile(
-    r"(?<![\w.-])(?:ba|da|k|z)?sh(?![\w.-])|\$\{?SHELL\b|(?<!\S)(?:source|eval|\.)(?=\s)")
+SHELL = re.compile(r"^(?:/\S*/)?(?:ba|da|k|z)?sh$|^\x01?\$(?:SHELL|\{SHELL\})$")
 
 
-def heredoc_operators(line, state):
-    """The heredoc operators of one line, skipping what only looks like one: a `<<` in quotes, in a
-    comment, or a shift in arithmetic. `state` is the stack of what is open, carried between lines.
-    """
+class Command:
+    """One member of a pipeline: a simple command or a group, with the heredocs it is given."""
+
+    def __init__(self):
+        self.runs = False  # it runs what it reads
+        self.group = False
+        self.bodies = []
+        self.inside = []  # the pipelines in its group and its substitutions
+
+
+class Frame:
+    """A list of commands being read: the line itself, a group, or a substitution."""
+
+    def __init__(self, kind, start):
+        self.kind, self.start = kind, start
+        self.text, self.command = "", Command()
+        self.pipeline, self.pipelines = [], []
+        self.after_pipe = False
+
+
+def runs_stdin(command):
+    return command.runs or (command.group and any(runs_stdin(c) for p in command.inside for c in p))
+
+
+def bodies_run(pipelines, fed=False):
+    """The heredoc bodies that a shell runs: its own, or those of a command it shares a pipeline with."""
     found = []
-    i = 0
-    while i < len(line):
-        ch, top = line[i], state[-1] if state else ""
-        if top == "'":
-            if ch == "'":
-                state.pop()
-        elif ch == "\\":
-            i += 1  # the next character is text
-        elif top == "$'":
-            if ch == "'":
-                state.pop()
-        elif line.startswith("$((", i) or (top not in ('"', "((") and line.startswith("((", i)):
-            state.append("((")
-            i += 2 if ch == "$" else 1
-        elif line.startswith("$(", i):
-            state.append("(")
-            i += 1
-        elif top == "((":
-            if ch == "(":
-                state.append("(in((")
-            elif line.startswith("))", i):
-                state.pop()
-                i += 1
-        elif top == "(in((":
-            if ch == ")":
-                state.pop()
-        elif ch == "`":
-            if top == "`":
-                state.pop()
-            else:
-                state.append("`")
-        elif top == '"':
-            if ch == '"':
-                state.pop()
-        elif line.startswith("$'", i):
-            state.append("$'")
-            i += 1
-        elif ch in "'\"(":
-            state.append(ch)
-        elif ch == ")":
-            if top == "(":
-                state.pop()
-        elif ch == "#" and (i == 0 or line[i - 1] in " \t;&|("):
-            break
-        else:
-            op = HEREDOC.match(line, i)
-            if op:
-                found.append(op)
-                i = op.end() - 1
-        i += 1
+    for pipeline in pipelines:
+        for command in pipeline:
+            run = fed or command.runs or any(runs_stdin(c) for c in pipeline if c is not command)
+            if run:
+                found.extend(command.bodies)
+            elif command.group and runs_stdin(command):  # { bash; } <<EOF
+                found.extend(command.bodies)
+            found.extend(bodies_run(command.inside, run))
     return found
 
 
-def read_heredocs(command):
-    """Return (delimiter, command text).
+def is_arithmetic(text, i):
+    """True when the (( at i closes with )): otherwise it is a group that opens a group."""
+    depth = 0
+    for at in range(i, len(text)):
+        if text[at] == "(":
+            depth += 1
+        elif text[at] == ")":
+            depth -= 1
+            if depth == 1:
+                return text[at + 1:at + 2] == ")"
+    return True
 
-    The delimiter is that of the first unquoted heredoc whose body runs a substitution, or None. The
-    text is the command without the heredoc bodies that no shell reads. A heredoc whose end is never
-    found hides nothing: its lines stay commands.
+
+class Reader:
+    """Reads a command line as bash does, up to what the guard needs to know.
+
+    commands   every simple command: those in groups, in substitutions and in what a shell reads too
+    unsafe     the delimiter of the first unquoted heredoc whose body runs a substitution, or None
     """
-    lines = command.split("\n")
-    kept = []
-    found = None
-    state = []
-    joined = ""  # the lines before this one that end in a backslash: the same command
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        ops = heredoc_operators(line, state)
-        whole = joined + line
-        joined = whole[:-1] + " " if line.endswith("\\") else ""
-        kept.append(line)
-        i += 1
-        bodies = []
-        for op in ops:
-            strip_tabs, word = op.group(1), op.group(2)
-            quoted = any(c in word for c in "'\"\\")
-            delim = re.sub(r"""['"\\]""", "", word)
-            ends = i
-            while ends < len(lines):
-                text = lines[ends].lstrip("\t") if strip_tabs else lines[ends]
-                if text.rstrip("\r") == delim:
-                    break
-                ends += 1
-            body = lines[i:ends]
-            if found is None and not quoted and runs_a_substitution("\n".join(body)):
-                found = delim
-            if ends == len(lines):
+
+    def __init__(self, text):
+        self.text = text
+        self.commands = []
+        self.unsafe = None
+        self.quotes = []  # what is open inside the current frame: ' " $' (( and a ( within ((
+        self.outer = []  # the frames around the current one, each with its quotes
+        self.frame = Frame("", 0)
+        self.pending = []  # (operator, command) of the heredocs whose bodies start after this line
+        self.read()
+        for body in bodies_run(self.frame.pipelines):
+            self.commands.extend(Reader(body).commands)
+
+    def end_command(self):
+        frame = self.frame
+        text, command = frame.text.strip(), frame.command
+        if text:
+            self.commands.append(text)
+            command.runs = reads_commands(text)
+        if text or command.inside or command.group or any(c is command for _, c in self.pending):
+            frame.pipeline.append(command)
+            frame.after_pipe = False
+        frame.text, frame.command = "", Command()
+
+    def end_pipeline(self):
+        self.end_command()
+        if self.frame.pipeline:
+            self.frame.pipelines.append(self.frame.pipeline)
+        self.frame.pipeline = []
+        self.frame.after_pipe = False
+
+    def open(self, kind, start):
+        self.outer.append((self.frame, self.quotes))
+        self.frame, self.quotes = Frame(kind, start), []
+
+    def close(self, end):
+        """Close a group or a substitution. A substitution stays one word of the command around it."""
+        self.end_pipeline()
+        inner = self.frame
+        self.frame, self.quotes = self.outer.pop()
+        self.frame.command.inside.extend(inner.pipelines)
+        if inner.kind in "({":
+            self.frame.command.group = True
+        else:
+            self.frame.text += "$(" + re.sub(r"[\s'\"\\]+", "\x02", self.text[inner.start:end]) + ")"
+
+    def take_bodies(self, i):
+        """Read the bodies of the pending heredocs from i, the start of a line; return where they end."""
+        for op, command in self.pending:
+            delim = re.sub(r"""['"\\]""", "", op.group(2))
+            at, body, closed = i, [], False
+            while at < len(self.text) and not closed:
+                end = self.text.find("\n", at)
+                end = len(self.text) if end < 0 else end
+                line = self.text[at:end]
+                at = end + 1
+                closed = (line.lstrip("\t") if op.group(1) else line).rstrip("\r") == delim
+                if not closed:
+                    body.append(line)
+            if self.unsafe is None and delim == op.group(2) and runs_a_substitution("\n".join(body)):
+                self.unsafe = delim
+            if not closed:  # nothing ends it: what follows is read as commands
                 break
-            bodies.extend(body)
-            i = ends + 1
-        # `cat <<EOF |`, the body, then the shell on the line after it.
-        reader = whole + (" " + lines[i] if whole.rstrip().endswith("|") and i < len(lines) else "")
-        if SHELL_WORD.search(reader):
-            kept.extend(bodies)
-    return found, "\n".join(kept)
+            command.bodies.append("\n".join(body))
+            i = at
+        self.pending = []
+        return min(i, len(self.text))
+
+    def read(self):
+        t, i = self.text, 0
+        while i < len(t):
+            i = self.step(i, t[i], t[i:i + 2], self.quotes[-1] if self.quotes else "") + 1
+        while self.outer:  # something never closed: keep what was read
+            self.quotes = []
+            self.close(len(t))
+        self.end_pipeline()
+
+    def step(self, i, c, two, top):
+        """Read what stands at i; return the last index it takes."""
+        t, frame = self.text, self.frame
+        if top == "'" or (top == "$'" and c != "\\"):
+            if c == "'":
+                self.quotes.pop()
+            frame.text += c
+        elif two == "\\\n":
+            return i + 1  # a continued line
+        elif c == "\\":
+            frame.text += two
+            return i + 1
+        elif top not in ("((", "(((") and t.startswith("$((", i) and is_arithmetic(t, i + 1):
+            self.quotes.append("((")
+            return i + 2
+        elif two == "$(":
+            frame.text += "" if top == '"' else UNQUOTED
+            self.open("$(", i + 2)
+            return i + 1
+        elif c == "`" and frame.kind == "`" and not top:
+            self.close(i)
+        elif c == "`":
+            frame.text += "" if top == '"' else UNQUOTED
+            self.open("`", i + 1)
+        elif top in ("((", "((("):
+            if c == "(":
+                self.quotes.append("(((")
+            elif top == "(((" and c == ")":
+                self.quotes.pop()
+            elif two == "))":
+                self.quotes.pop()
+                return i + 1
+        elif top == '"':
+            if c == '"':
+                self.quotes.pop()
+            frame.text += c
+        else:
+            return self.step_code(i, c, two)
+        return i
+
+    def step_code(self, i, c, two):
+        """The same outside every quote."""
+        t, frame = self.text, self.frame
+        at_word = not frame.text or frame.text[-1].isspace()
+        op = HEREDOC.match(t, i) if c == "<" else None
+        if op:
+            self.pending.append((op, frame.command))
+            frame.text += " "
+            return op.end() - 1
+        if two == "$'":
+            self.quotes.append("$'")
+            frame.text += "'"
+            return i + 1
+        if c in "'\"":
+            self.quotes.append(c)
+            frame.text += c
+        elif c == "$":
+            frame.text += UNQUOTED + c
+        elif c == "#" and at_word:
+            end = t.find("\n", i)
+            return (len(t) if end < 0 else end) - 1
+        elif two == "((" and not frame.text.strip() and is_arithmetic(t, i):
+            self.quotes.append("((")
+            return i + 1
+        elif c == "(" or (c == "{" and at_word and t[i + 1:i + 2].isspace()):
+            if frame.text.strip():  # f() {, and the = of an array
+                self.end_command()
+            self.open(c, i + 1)
+        elif (c == ")" and frame.kind in ("(", "$(")) or (c == "}" and frame.kind == "{" and at_word):
+            self.close(i)
+        elif c == "\n":
+            after = self.take_bodies(i + 1) if self.pending else i + 1
+            if not frame.after_pipe or frame.text.strip() or frame.command.group:
+                self.end_pipeline()
+            return after - 1
+        elif c in ";)" or two in ("&&", "||"):
+            self.end_pipeline()
+            return i + (two in ("&&", "||"))
+        elif c == "|":
+            self.end_command()
+            frame.after_pipe = True
+            return i + (two == "|&")
+        elif c == "&" and t[i - 1:i] not in ("<", ">") and two != "&>":
+            self.end_pipeline()
+        else:
+            frame.text += c
+        return i
+
+
+def tokens_of(command):
+    try:
+        return [w.replace("\x02", " ") for w in shlex.split(command)]
+    except ValueError:  # fail open on what cannot be split into words
+        return []
+
+
+def reads_commands(command):
+    """True for a command that runs what it reads: a shell, one named by another command, source, eval."""
+    words = own_words(tokens_of(command))
+    return bool(words) and (words[0] in ("source", ".", "eval", "ssh") or any(SHELL.match(w) for w in words))
 
 
 def main():
@@ -253,29 +413,21 @@ def main():
     except Exception:  # fail open: unreadable input is allowed
         return 0
     try:
-        delim, command = read_heredocs(command)
-    except Exception:  # fail open on a command this parser cannot read
-        delim = None
-    if delim:
+        reader = Reader(command)
+    except Exception:  # fail open on a command this reader cannot follow
+        return 0
+    if reader.unsafe:
         sys.stderr.write(
-            f"command-guard: blocked an unquoted heredoc (<<{delim}) whose body holds a "
+            f"command-guard: blocked an unquoted heredoc (<<{reader.unsafe}) whose body holds a "
             f"backtick or $(: the shell runs the substitution before the command reads the text. "
-            f"Quote the delimiter: <<'{delim}', or escape it as \\` or \\$(.\n")
+            f"Quote the delimiter: <<'{reader.unsafe}', or escape it as \\` or \\$(.\n")
         return 2
-    for segment in SEPARATORS.split(command):
-        segment = segment.strip()
-        if not segment:
-            continue
-        try:
-            tokens = shlex.split(segment)
-        except ValueError:  # fail open on a segment we cannot tokenise
-            continue
-        args = git_args(tokens)
-        if args is None:
-            continue
-        reason = reason_for(args)
+    for command in reader.commands:
+        args = git_args(tokens_of(command))
+        reason = reason_for(args) if args else None
         if reason:
-            sys.stderr.write(f"command-guard: blocked `{segment}`: {reason}.\n")
+            shown = re.sub(r"[\x01\x02]", " ", command)
+            sys.stderr.write(f"command-guard: blocked `{shown}`: {reason}.\n")
             return 2
     return 0
 
