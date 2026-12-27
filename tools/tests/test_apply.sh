@@ -1045,6 +1045,8 @@ fixture product-template/.githooks/pre-commit.test.sh -> tools/gen-agents.sh
 fixture tools/install-git-hooks.test.sh -> tools/check-gitlinks.sh
 fixture product-template/tools/install-git-hooks.test.sh -> tools/check-gitlinks.sh
 guarded .githooks/pre-commit -> tools/check-gate.sh
+guarded .githooks/pre-commit -> tools/multiarch-check.sh
+guarded product-template/.githooks/pre-commit -> tools/multiarch-check.sh
 guarded product-template/.githooks/pre-commit -> tools/check-gate.sh
 guarded product-template/.githooks/pre-commit -> tools/gen-agents.sh
 guarded product-template/.githooks/pre-commit -> ./tools/tool-check.sh

@@ -477,8 +477,10 @@ if [ -f tools/gate.sh ]; then
   case "$rc" in
     0)
       # A step nobody configured is a hole in the gate, not a pass: say which, at every commit. The
-      # build-target step is left out, because only a project that ships artifacts has one.
-      unset_steps="$(sed -n 's/^SKIPPED \([a-z]*\) (not configured)$/\1/p' <<<"$out" | grep -v '^multiarch$' | tr '\n' ' ')"
+      # build-target step is named only where the project ships artifacts (the check that profile brings).
+      unset_steps="$(sed -n 's/^SKIPPED \([a-z]*\) (not configured)$/\1/p' <<<"$out")"
+      [ -f tools/multiarch-check.sh ] || unset_steps="$(grep -v '^multiarch$' <<<"$unset_steps")"
+      unset_steps="$(tr '\n' ' ' <<<"$unset_steps")"
       [ -z "$unset_steps" ] || warn "the verification gate ran without ${unset_steps% } (not configured in tools/gate.conf)"
       ;;
     1)
