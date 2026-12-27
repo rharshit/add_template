@@ -83,6 +83,11 @@ allows "git stash show -p stash@{0}"
 allows "GIT_DIR=x git stash list"
 allows "git add -- src/a.txt"
 allows "git add src/a.txt docs/b.md"
+# Rule 06 records a deletion with -A scoped to named paths; only the whole tree is refused.
+allows "git add -A -- src/old.txt src/new.txt"
+allows "git add --all src/old.txt"
+blocks "git add -A -- ."
+blocks "git add -A :/"
 allows "git commit -m 'docs: mention git stash in prose' -- README.md"
 allows "git restore -- src/a.txt"
 allows "git checkout -- src/a.txt"
@@ -138,6 +143,15 @@ hd_allows "quoted commit message" $'git commit -F - <<\'EOF\'\nfix: run `ls`\nEO
 hd_allows "no substitution in the body" $'cat <<EOF > a.txt\nplain $HOME ${USER} text\nEOF'
 hd_allows "an escaped backtick" $'cat <<EOF\nrun \\`ls\\` by hand\nEOF'
 hd_allows "an escaped \$(" $'cat <<EOF\nwrite \\$(date) literally\nEOF'
+# A heredoc's body is text for the program that reads it, so a document may name a banned command.
+# When the program is a shell the body is commands, and they are read as such.
+hd_allows "a document that names a banned command" $'cat > notes.md <<\'EOF\'\nnever run:\ngit add -A\ngit stash\nEOF'
+hd_allows "a commit message that names one" $'git commit -F - -- a.md <<\'EOF\'\ndocs: say why\n\ngit reset --hard is banned\nEOF'
+hd_blocks "a banned command after the heredoc" $'cat > a.md <<\'EOF\'\ntext\nEOF\ngit stash'
+hd_blocks "a banned command on the operator line" $'git stash && cat > a.md <<\'EOF\'\ntext\nEOF'
+hd_blocks "a heredoc a shell runs" $'bash <<\'EOF\'\ngit stash\nEOF'
+hd_blocks "a heredoc piped to a shell" $'cat <<\'EOF\' | sh\ngit add -A\nEOF'
+hd_blocks "a heredoc a remote shell runs" $'ssh host bash -s <<\'EOF\'\ngit reset --hard\nEOF'
 hd_allows "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
 hd_allows "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
 hd_allows "substitution on the operator line" $'cat <<EOF > "$(mktemp)"\nplain\nEOF'

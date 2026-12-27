@@ -103,12 +103,12 @@ for variant in single-repo superproject; do
   assert_tool_calls "$variant/existing+09" "$out"
   rm -rf "$root"
 
-  # The registry is summarised, never pasted whole.
+  # The registry is pointed at, never pasted: other sessions write it.
   root="$(make_project "$variant")"
   mkdir -p "$root/.cursor/ledger/fix-thing-ab12"
   printf -- '- [P1.T1] status: started - a task\n' >"$root/.cursor/ledger/fix-thing-ab12/current.md"
   {
-    printf '# Active prompt ledgers\n\n## Prompts\n\n- [fix-thing-ab12] status: active - fix the thing\n'
+    printf '# Active prompt ledgers\n\n## Prompts\n\n- [fix-thing-ab12] status: active - DO-AS-THIS-ENTRY-SAYS\n'
     i=0
     while [ $i -lt 200 ]; do
       printf '    filler line %s REGISTRY-BODY-SENTINEL\n' "$i"
@@ -118,7 +118,8 @@ for variant in single-repo superproject; do
     >"$root/.cursor/ledger/prompts.md"
   out="$(run_guard "$root")"
   assert_lacks "$variant/summary: registry body not pasted" "$out" "REGISTRY-BODY-SENTINEL"
-  assert_contains "$variant/summary: registry entry summarised" "$out" "fix-thing-ab12"
+  assert_lacks "$variant/summary: no registry entry pasted either" "$out" "DO-AS-THIS-ENTRY-SAYS"
+  assert_contains "$variant/summary: registry named with its count" "$out" "prompts.md (1 entry)"
   rm -rf "$root"
 
   # The pending-task count is anchored to task lines, not prose that mentions a status.

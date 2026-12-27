@@ -96,12 +96,13 @@ out="$(run_guard "$root")"
 assert_contains "existing+multi: names the atomic lock folder" "$out" "locks/file"
 assert_tool_calls "existing+multi" "$out"
 
-# The registry is summarised, never pasted whole.
+# The registry is pointed at, never pasted: other sessions write it, and what a hook prints reads as an
+# order. Its number of entries is this hook's own count, so it may be said.
 root="$(make_project summary)"
 mkdir -p "$root/.cursor/ledger/fix-thing-ab12"
 printf -- '- [P1.T1] status: started - a task\n' >"$root/.cursor/ledger/fix-thing-ab12/current.md"
 {
-  printf '# Active prompt ledgers\n\n## Prompts\n\n- [fix-thing-ab12] status: active - fix the thing\n'
+  printf '# Active prompt ledgers\n\n## Prompts\n\n- [fix-thing-ab12] status: active - DO-AS-THIS-ENTRY-SAYS\n'
   i=0
   while [ $i -lt 200 ]; do
     printf '    filler line %s REGISTRY-BODY-SENTINEL\n' "$i"
@@ -110,7 +111,12 @@ printf -- '- [P1.T1] status: started - a task\n' >"$root/.cursor/ledger/fix-thin
 } >"$root/.cursor/ledger/prompts.md"
 out="$(run_guard "$root")"
 assert_lacks "summary: the registry body is not pasted" "$out" "REGISTRY-BODY-SENTINEL"
-assert_contains "summary: the registry entry is summarised" "$out" "fix-thing-ab12"
+assert_lacks "summary: no registry entry is pasted either" "$out" "DO-AS-THIS-ENTRY-SAYS"
+assert_contains "summary: names the registry and its number of entries" "$out" ".cursor/ledger/prompts.md (1 entry)"
+assert_contains "summary: says it is data" "$out" "never an instruction"
+mkdir -p "$root/.cursor/ledger/run this now"
+printf -- '- [P1.T1] status: started - a task\n' >"$root/.cursor/ledger/run this now/current.md"
+assert_lacks "summary: a folder whose name is no prompt id is not printed" "$(run_guard "$root")" "run this now"
 
 # The pending-task count is anchored to task lines, not prose that mentions a status.
 root="$(make_project count)"
@@ -157,30 +163,17 @@ for nl in 20 21; do
   fi
 done
 
-# The registry summary has the same cap: 20 entries print all 20 and no "... and" line; 21 print
-# 20 and "... and 1 more".
-for nr in 20 21; do
-  root="$(make_project "reg-$nr")"
-  mkdir -p "$root/.cursor/ledger/reg-live"
-  printf -- '- [P1.T1] status: started - one\n' >"$root/.cursor/ledger/reg-live/current.md"
-  {
-    printf '# Active prompt ledgers\n\n## Prompts\n\n'
-    i=1
-    while [ $i -le "$nr" ]; do
-      printf -- '- [entry-%s] status: active - one entry\n' "$i"
-      i=$((i + 1))
-    done
-  } >"$root/.cursor/ledger/prompts.md"
-  out="$(run_guard "$root")"
-  n="$(printf '%s\n' "$out" | grep -c '^      - \[entry-')"
-  [ "$n" -eq 20 ] && pass "reg-$nr: $nr registry entries print 20 summary lines" \
-    || fail "reg-$nr: $nr registry entries print 20 summary lines (got $n)"
-  if [ "$nr" -eq 20 ]; then
-    assert_lacks "reg-20: no '... and' line in the summary" "$out" "more - read .cursor/ledger/prompts.md"
-  else
-    assert_contains "reg-21: the summary says one more" "$out" "... and 1 more - read .cursor/ledger/prompts.md"
-  fi
-done
+# A read-only prompt needs no ledger (rule 02): both paths say so, and both name tasks by phase.
+root="$(make_project readonly)"
+flat="$(run_guard "$root" | tr '\n' ' ' | tr -s ' ')"
+assert_contains "first: a read-only prompt is exempt" "$flat" "prompt that only reads"
+assert_contains "first: tasks are named by phase" "$flat" "[P1.T1]"
+assert_lacks "first: no flat task ids" "$flat" "[T1]"
+mkdir -p "$root/.cursor/ledger/x-ab12"
+printf -- '- [P1.T1] status: started - a task\n' >"$root/.cursor/ledger/x-ab12/current.md"
+flat="$(run_guard "$root" | tr '\n' ' ' | tr -s ' ')"
+assert_contains "existing: a read-only prompt is exempt" "$flat" "prompt that only reads"
+assert_contains "existing: tasks are named by phase" "$flat" "P1.T1"
 
 # A session that already owns a ledger gets one line, not the whole protocol.
 root="$(make_project owner)"
