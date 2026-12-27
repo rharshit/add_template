@@ -156,7 +156,11 @@ for f in "${FILES[@]}"; do
           names="$names$tok"$'\n'
           ALL_NAMES="$ALL_NAMES$tok"$'\n'
           p="${tok%%/.github/workflows/*}"
-          if [ -z "$(ls -A "$ROOT/$p" 2>/dev/null)" ]; then
+          if [ -f "$ROOT/.gitmodules" ] && ! git config --file "$ROOT/.gitmodules" --get-regexp '\.path$' \
+            | cut -d' ' -f2- | grep -qxF -- "$p"; then
+            echo "  FINDING: it names $tok, and $p is no product here (.gitmodules)"
+            FINDINGS=$((FINDINGS + 1))
+          elif [ -z "$(ls -A "$ROOT/$p" 2>/dev/null)" ]; then
             echo "  $p is not checked out here, so $tok was not looked for"
           elif [ ! -f "$ROOT/$tok" ]; then
             echo "  FINDING: it names $tok, which is not there"
