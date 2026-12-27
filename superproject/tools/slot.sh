@@ -209,7 +209,8 @@ used_gb() {
     awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 } /^SwapTotal:/ { s = $2 } /^SwapFree:/ { f = $2 }
       END { if (t) printf "%d\n", (t - a + s - f) * 1024 / 1000000000 }' /proc/meminfo
   elif command -v vm_stat >/dev/null 2>&1 && command -v sysctl >/dev/null 2>&1; then
-    { vm_stat && sysctl -n vm.swapusage; } 2>/dev/null | awk '
+    # The C locale: another may print the swap with a decimal comma.
+    { vm_stat && LC_ALL=C sysctl -n vm.swapusage; } 2>/dev/null | LC_ALL=C awk '
       match($0, /page size of [0-9]+/) { ps = substr($0, RSTART + 13, RLENGTH - 13) }
       /^Pages active:|^Pages wired down:|^Pages occupied by compressor:/ { gsub(/\./, "", $NF); n += $NF }
       match($0, /used = [0-9.]+M/) { sw = substr($0, RSTART + 7, RLENGTH - 8) }
@@ -219,6 +220,7 @@ used_gb() {
 # memory_ok: true when a run may start on the memory there is now; else LOW says what is short. A
 # reading that cannot be taken never holds a run back: it is said once.
 WARNED=0
+WARNED_USED=0
 memory_ok() {
   local m u
   m="$(free_mem_pct)"
@@ -231,7 +233,13 @@ memory_ok() {
   fi
   [ "$MAX_USED" -gt 0 ] || return 0
   u="$(used_gb)"
-  case "$u" in '' | *[!0-9]*) return 0 ;; esac
+  case "$u" in
+    '' | *[!0-9]*)
+      [ "$WARNED_USED" -eq 1 ] || echo "slot: warning: cannot read the memory and swap in use; proceeding without the ceiling" >&2
+      WARNED_USED=1
+      return 0
+      ;;
+  esac
   [ "$u" -le "$MAX_USED" ] && return 0
   LOW="$u GB of memory and swap in use, the ceiling is $MAX_USED (MAX_RAM_SWAP_USED_GB)"
   return 1
