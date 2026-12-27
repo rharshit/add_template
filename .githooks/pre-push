@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# pre-push - the template repository's own: stop a push that would log in to GitHub as somebody else.
+#
+# It is not shipped; a project gets its variant's .githooks/pre-push, whose header gives the reasons.
+# This one asks the same tool where the template keeps it.
+#
+# Portability: bash 3.2 (macOS default). Install once per clone:  git config core.hooksPath .githooks
+
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$ROOT" || exit 0
+[ -f single-repo/tools/git-identity.sh ] || exit 0
+exec bash single-repo/tools/git-identity.sh --check-push "${2:-}" </dev/null

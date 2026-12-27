@@ -6,6 +6,9 @@
 # template gets its variant's own .githooks/pre-commit. It checks the STAGED content - an export of
 # the index, so a fix left unstaged cannot pass a commit and a stray edit cannot fail one:
 #
+#   0. The commit is by the person .git-identity records, asked by the shipped
+#      single-repo/tools/git-identity.sh; prepare-commit-msg asks again for a merge, a revert, a
+#      cherry-pick and a rebase, which skip this hook.
 #   1. tools/check-variant-sync.sh, on every commit (it is a pure diff and takes a second).
 #   2. The self-tests the staged paths touch, and only those (the full set takes minutes):
 #        - a staged test runs itself: any *.test.sh, and tools/tests/test_*.sh;
@@ -41,6 +44,11 @@ TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   exit 2
 }
 cd "$TOP" || exit 2
+
+# Who is committing, asked first: the template is held to its own rule by the tool it ships.
+if [ -f single-repo/tools/git-identity.sh ]; then
+  bash single-repo/tools/git-identity.sh --check-commit </dev/null || exit 1
+fi
 
 # TOUCHES: which template test reads which staged paths. Keep it in step with tools/tests/.
 touches() {

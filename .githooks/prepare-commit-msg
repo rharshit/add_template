@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#
+# prepare-commit-msg - the template repository's own: hold every commit git makes to the person
+# .git-identity records.
+#
+# It is not shipped; a project gets its variant's .githooks/prepare-commit-msg, whose header gives the
+# reasons. This one asks the same tool where the template keeps it, and speaks only to refuse.
+#
+# Portability: bash 3.2 (macOS default). Install once per clone:  git config core.hooksPath .githooks
+
+set -uo pipefail
+
+[ -f single-repo/tools/git-identity.sh ] || exit 0
+if ! WHO="$(bash single-repo/tools/git-identity.sh --check-author "${2:-}" "${3:-}" 2>&1 </dev/null)"; then
+  printf '%s\n' "$WHO" >&2
+  exit 1
+fi
