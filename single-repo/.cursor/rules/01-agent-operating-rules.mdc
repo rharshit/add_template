@@ -175,7 +175,7 @@ different task.
 1. **Read before writing.** Read the rule that governs the work, the `CODE_STYLE.md` section that
    applies, and the code you are about to change - including its tests and its
    `ARCHITECTURE.md`.
-2. **Maintain the ledger** for every prompt, per [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc).
+2. **Maintain the ledger**, per [`02-ledger-tracking.mdc`](02-ledger-tracking.mdc).
 3. **Follow Strict TDD** (§4): failing test first, then implementation.
 4. **Keep the tree valid at every phase boundary.** Work is split into phases, each into the
    smallest tasks; a phase's tests, code, issue records, and docs travel together as an ordered
