@@ -68,7 +68,12 @@ profiles the project needs with `--with` (see "Profiles" below), for example
 - stages exactly the applied files by path and prints the `git commit` command - it **never
   commits for you**.
 
-Re-running against a project that already has a rule set requires `--force`, and `--force`
+A project that already has files the template also ships, such as its own `README.md`, `LICENSE` or
+`.gitignore`, is safe: `apply.sh` lists them, changes nothing and stops. Commit them, or move them
+aside, then run it again with `--force`, which replaces them, and copy back what you want to keep.
+`--dry-run` marks them in its list.
+
+Re-running against a project that already has a rule set requires `--force` too, and `--force`
 re-records `.template-version`: the profiles recorded become the `--with` given now, none when it
 is left out, so pass the profiles again to keep them. `--dry-run` prints what would happen and
 changes nothing. Later, `./template/apply.sh --diff` compares the project with the template three
