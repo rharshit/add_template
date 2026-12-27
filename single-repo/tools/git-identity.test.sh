@@ -34,21 +34,25 @@ mkdir -p "$HOME/.ssh" "$W/bin"
 git config --global init.defaultBranch main
 git config --global protocol.file.allow always
 
-# Two keys, one of them under a name with a space: "work" logs in as ann-gh, "my home" as Bob-GH.
-# Without -i the fake logs in as default-gh. `ssh -G` resolves the alias github-work to github.com.
+# Three keys, two under awkward names: "work" and "it's work" log in as ann-gh, "my home" as Bob-GH.
+# Without -i the fake logs in as default-gh. `ssh -G` resolves every alias github-work* to github.com, as
+# a pattern in a real ssh configuration would.
 for k in work "my home" deploy; do
   : >"$HOME/.ssh/$k"
   : >"$HOME/.ssh/$k.pub"
 done
+: >"$HOME/.ssh/it's work"
 cat >"$W/bin/ssh" <<'EOF'
 #!/usr/bin/env bash
 key=""
 host=""
+port=""
 resolve=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -i) key="$2"; shift ;;
-    -o | -p | -F) shift ;;
+    -p) port="$2"; shift ;;
+    -o | -F) shift ;;
     -G) resolve=1 ;;
     -*) ;;
     *) [ -n "$host" ] || host="$1" ;;
@@ -56,18 +60,22 @@ while [ $# -gt 0 ]; do
   shift
 done
 host="${host#*@}"
-[ "$host" = github-work ] && host=github.com
+case "$host" in github-work*) host=github.com ;; esac
 if [ "$resolve" -eq 1 ]; then
   printf 'user git\nhostname %s\n' "$host"
   exit 0
 fi
-printf '%s\n' "${key:-none}" >>"${FAKE_SSH_LOG:-/dev/null}"
+printf '%s %s %s\n' "${key:-none}" "$host" "${port:-22}" >>"${FAKE_SSH_LOG:-/dev/null}"
+if [ -n "${FAKE_SSH_UNKNOWN_HOST:-}" ]; then
+  echo "Host key verification failed." >&2
+  exit 255
+fi
 if [ -n "${FAKE_SSH_OFFLINE:-}" ]; then
   echo "ssh: connect to host $host port 22: Operation timed out" >&2
   exit 255
 fi
 case "$(basename "${key:-none}")" in
-  work) who=ann-gh ;;
+  work | "it's work") who=ann-gh ;;
   "my home") who=Bob-GH ;;
   deploy) who=acme/app ;;
   none) who=default-gh ;;
@@ -141,6 +149,19 @@ else
   pass "suggest: a deploy key is not offered as a user"
 fi
 
+# The remote's owner, when this PC can log in as it, is the likeliest one to push.
+git -C "$R" remote add origin git@github.com:bob-gh/app.git
+T "$R" --suggest
+l="suggest: the user who owns the remote comes first"
+case "$OUT" in *"GitHub user:
+  Bob-GH "*) pass "$l" ;; *) no "$l" ;; esac
+git -C "$R" remote set-url origin https://github.com/acme/app.git
+T "$R" --suggest
+l="suggest: a remote owned by nobody here changes nothing"
+case "$OUT" in *"GitHub user:
+  default-gh "*) pass "$l" ;; *) no "$l" ;; esac
+git -C "$R" remote remove origin
+
 # ---- suggestions from past commits ----
 for i in 1 2 3; do as "Ann Lee" ann@example.test "$R" "c$i"; done
 as "Bob" bob@example.test "$R" "c4"
@@ -150,9 +171,28 @@ first="$(printf '%s\n' "$OUT" | grep -m1 '@')"
 l="suggest: the most frequent author first, with its count"
 case "$first" in *"Ann Lee <ann@example.test>"*3*) pass "$l" ;; *) no "$l" ;; esac
 if has "[bot]"; then no "suggest: a bot is left out"; else pass "suggest: a bot is left out"; fi
+git config --global user.name "Ann Lee"
+git config --global user.email ann@example.test
+T "$R" --suggest
+l="suggest: this PC's setting is not listed again when it is a past author"
+if [ "$(printf '%s\n' "$OUT" | grep -c 'Ann Lee <ann@example.test>')" -eq 1 ]; then pass "$l"; else no "$l"; fi
+git config --global user.name "Pc Wide"
+git config --global user.email pc@example.test
 T "$R" --check-commit
 l="missing file: the refusal carries the suggestions"
 if has "Ann Lee <ann@example.test>"; then pass "$l"; else no "$l"; fi
+
+B="$W/bots"
+repo "$B"
+as "ci[bot]" ci@example.test "$B" "only a bot"
+T "$B" --suggest
+l="suggest: a history of bots only still offers this PC's setting"
+if has "Pc Wide <pc@example.test>"; then pass "$l"; else no "$l"; fi
+printf '*.log' >>"$B/.git/info/exclude"
+T "$B" --set --name "Ann Lee" --email ann@example.test --github-user ann-gh
+: >"$B/a.log"
+l="set: an exclude file with no final newline keeps its last line"
+if [ -z "$(git -C "$B" status --porcelain)" ]; then pass "$l"; else no "$l"; fi
 
 # ---- set: validation, then the file and this clone's configuration ----
 T "$R" --set --name "Ann Lee" --email ann@example.test
@@ -199,15 +239,24 @@ l="set while offline: saved, and says no key could be matched"
 if [ "$RC" -eq 0 ] && has "no SSH key"; then pass "$l"; else no "$l"; fi
 l="offline: the first unreachable answer ends the search"
 if [ "$(grep -c . "$W/ssh.log")" -eq 1 ]; then pass "$l"; else no "$l"; fi
+FAKE_SSH_UNKNOWN_HOST=1 T "$R" --set --github-user ann-gh
+l="GitHub's host key not trusted yet: saved, and ssh's own reason is shown"
+if [ "$RC" -eq 0 ] && has "Host key verification failed"; then pass "$l"; else no "$l"; fi
+cp "$HOME/.ssh/work" "$HOME/.ssh/gone"
+T "$R" --set --github-user ann-gh --ssh-key "$HOME/.ssh/gone"
+rm "$HOME/.ssh/gone"
+T "$R" --set --name "Ann Two"
+l="a recorded key that is gone is looked for again, not an obstacle"
+if [ "$RC" -eq 0 ] && [ "$(git config --file "$R/.git-identity" github.sshkey)" = "$HOME/.ssh/work" ]; then pass "$l"; else no "$l"; fi
 T "$R" --set --github-user ann-gh --ssh-key "$HOME/.ssh/nope"
 rc_is 2 "set with a key that does not exist: refused, exit 2"
 
 # ---- the commit check, through real hooks ----
-hooks() { # hooks <repo>: pre-commit and commit-msg that run only this check
+hooks() { # hooks <repo>: pre-commit and prepare-commit-msg that run only this check
   mkdir -p "$1/.git/h"
   printf '#!/usr/bin/env bash\nexec bash tools/git-identity.sh --check-commit\n' >"$1/.git/h/pre-commit"
-  cp "$1/.git/h/pre-commit" "$1/.git/h/commit-msg"
-  chmod +x "$1/.git/h/pre-commit" "$1/.git/h/commit-msg"
+  cp "$1/.git/h/pre-commit" "$1/.git/h/prepare-commit-msg"
+  chmod +x "$1/.git/h/pre-commit" "$1/.git/h/prepare-commit-msg"
   git -C "$1" config core.hooksPath "$(cd "$1" && pwd -P)/.git/h"
 }
 # C <repo> <git args>: run git there; sets OUT and RC.
@@ -249,6 +298,9 @@ as Eve eve@example.test "$R" "by eve"
 C "$R" commit --amend --allow-empty -m "by eve, reworded"
 l="an amend keeps the commit's own author, and says so"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ] && has "Eve"; then pass "$l"; else no "$l"; fi
+C "$R" commit --amend --allow-empty --no-edit --date "2026-01-02T03:04:05Z"
+l="an amend that changes only the date keeps it too"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
 C "$R" commit --amend --allow-empty -m "by eve, mine now" --reset-author
 l="an amend with --reset-author: the recorded author"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Ann Lee <ann@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
@@ -269,6 +321,94 @@ if [ "$RC" -ne 0 ] && has "corrected"; then pass "$l"; else no "$l"; fi
 C "$R" commit --no-edit
 l="the merge completed: the right author"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Ann Lee <ann@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+
+# git makes these commits without pre-commit, so each is held to the identity by prepare-commit-msg.
+wrong() { git -C "$R" config user.email wrong@example.test; }
+wrong
+C "$R" revert --no-edit HEAD~1
+l="a revert by the wrong person is stopped"
+if [ "$RC" -ne 0 ] && has "corrected"; then pass "$l"; else no "$l"; fi
+C "$R" revert --abort
+git -C "$R" checkout -q -b topic HEAD~1
+printf 't\n' >"$R/t"
+git -C "$R" add t
+as2 "topic by eve"
+wrong
+C "$R" cherry-pick side
+l="a cherry-pick by the wrong person is stopped"
+if [ "$RC" -ne 0 ] && has "corrected"; then pass "$l"; else no "$l"; fi
+C "$R" cherry-pick --abort
+wrong
+C "$R" rebase --force-rebase HEAD~1
+l="a rebase by the wrong person is stopped"
+if [ "$RC" -ne 0 ] && has "corrected"; then pass "$l"; else no "$l"; fi
+C "$R" rebase --abort
+# A conflict is finished by git commit, whose author is the picked commit's and stays.
+conflict() { # conflict <file>: topic and main each change the file, eve on topic
+  git -C "$R" checkout -q topic
+  printf 'topic\n' >"$R/$1"
+  git -C "$R" add "$1"
+  as2 "topic $1"
+  git -C "$R" checkout -q main
+  printf 'main\n' >"$R/$1"
+  git -C "$R" add "$1"
+  git -C "$R" -c core.hooksPath=/dev/null -c user.name="Ann Lee" -c user.email=ann@example.test commit -q -m "main $1"
+}
+conflict pick.txt
+C "$R" cherry-pick topic
+printf 'both\n' >"$R/pick.txt"
+git -C "$R" add pick.txt
+C "$R" commit --no-edit
+l="a conflicted cherry-pick finished by commit keeps its author"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+conflict rebase.txt
+git -C "$R" checkout -q topic
+C "$R" rebase main
+while [ -d "$R/.git/rebase-merge" ] && [ -n "$(git -C "$R" diff --name-only --diff-filter=U)" ]; do
+  for f in $(git -C "$R" diff --name-only --diff-filter=U); do printf 'both\n' >"$R/$f"; done
+  git -C "$R" add -u
+  OUT="$(GIT_EDITOR=true git -C "$R" rebase --continue 2>&1 </dev/null)"
+  RC=$?
+done
+l="a conflicted rebase finished by --continue keeps its authors"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+git -C "$R" checkout -q main
+
+# A replayed merge has no picked commit: only the rebase in progress says whose it is.
+git -C "$R" checkout -q -b merges main~1
+printf 'm\n' >"$R/m.txt"
+git -C "$R" add m.txt
+as2 "m by eve"
+git -C "$R" checkout -q -b merges2 main~1
+printf 'n\n' >"$R/n.txt"
+git -C "$R" add n.txt
+as2 "n by eve"
+git -C "$R" -c core.hooksPath=/dev/null -c user.name=Eve -c user.email=eve@example.test merge -q --no-ff -m "merge by eve" merges
+C "$R" rebase --rebase-merges main
+l="a rebase that replays somebody's merge keeps its author"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+C "$R" rebase --abort
+git -C "$R" checkout -q main
+
+# author.* and committer.* outrank user.*; the PC's own must not refuse this project for ever.
+git config --global author.email elsewhere@example.test
+git config --global committer.name Elsewhere
+C "$R" commit --allow-empty -m "outranked"
+C "$R" commit --allow-empty -m "outranked"
+l="a PC-wide author.email or committer.name: corrected, and the next commit is right"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Ann Lee <ann@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+git config --global --unset author.email
+git config --global --unset committer.name
+git -C "$R" config --remove-section author
+git -C "$R" config --remove-section committer
+git -C "$R" config extensions.worktreeConfig true
+git -C "$R" config --worktree user.email tree@example.test
+C "$R" commit --allow-empty -m "per worktree"
+C "$R" commit --allow-empty -m "per worktree"
+l="a per-worktree setting that outranks the clone's: the refusal names where it is"
+if [ "$RC" -ne 0 ] && has "config.worktree"; then pass "$l"; else no "$l"; fi
+git -C "$R" config --worktree --unset user.email
+git -C "$R" config --unset extensions.worktreeConfig
 
 # A name git trims must not read as wrong for ever.
 T "$R" --set --name "'Sam' Roy," --email sam@example.test
@@ -338,11 +478,47 @@ if [ "$(lc "$S/one" user.name)|$(lc "$S/two" user.name)" = "Ann C. Lee|Bob" ]; t
 T "$S/two" --show
 l="show in a product names the file in force"
 if [ "$RC" -eq 0 ] && has "$S/two/.git-identity" && has "bob@example.test"; then pass "$l"; else no "$l"; fi
+git -C "$S" -c core.hooksPath=/dev/null worktree add -q -b seat "$W/super-seat" 2>/dev/null
+git -C "$W/super-seat" -c core.hooksPath=/dev/null submodule update -q --init two 2>/dev/null
+tools "$W/super-seat/two"
+T "$W/super-seat/two" --show
+l="a product with its own file, checked out in a linked worktree of the workspace: its own file"
+if [ "$RC" -eq 0 ] && has "$S/two/.git-identity" && has "bob@example.test"; then pass "$l"; else no "$l"; fi
+T "$W/super-seat/two" --set --here --name "Bob B."
+l="and set --here from there writes the lasting file, not the worktree's"
+if [ "$RC" -eq 0 ] && [ ! -e "$W/super-seat/two/.git-identity" ] && [ "$(git config --file "$S/two/.git-identity" user.name)" = "Bob B." ]; then pass "$l"; else no "$l"; fi
+# A path in .gitmodules is data: one that leads out of the workspace, or to a repository that is no
+# submodule, is another project's.
+git init -q "$W/other"
+git init -q "$S/embedded"
+cp "$S/.gitmodules" "$W/gitmodules"
+git config --file "$S/.gitmodules" submodule.x.path ../other
+git config --file "$S/.gitmodules" submodule.y.path embedded
+T "$S" --apply
+l="a .gitmodules path that is no product of this workspace is not written to"
+if [ "$RC" -eq 0 ] && [ -z "$(lc "$W/other" user.name)$(lc "$S/embedded" user.name)" ]; then pass "$l"; else no "$l"; fi
+cp "$W/gitmodules" "$S/.gitmodules"
 git -C "$S/one" worktree add -q -b seat "$W/one-seat" 2>/dev/null
 tools "$W/one-seat"
 T "$W/one-seat" --show
 l="a product's linked worktree reads the workspace root's file"
 if [ "$RC" -eq 0 ] && has "$S/.git-identity"; then pass "$l"; else no "$l"; fi
+
+# A project may keep the tool elsewhere, or a product call its workspace's copy: every command the
+# messages name must be one that can be run from where the reader stands.
+R="$W/elsewhere"
+git init -q "$R"
+mkdir -p "$R/kit/tools"
+cp "$HERE/git-identity.sh" "$HERE/workspace-root.sh" "$R/kit/tools/"
+OUT="$(cd "$R" && bash kit/tools/git-identity.sh --check-commit 2>&1 </dev/null)"
+RC=$?
+l="a tool kept elsewhere in the project: named by its own path"
+if has "./kit/tools/git-identity.sh --ask"; then pass "$l"; else no "$l"; fi
+rm -rf "$S/two/tools" "$S/two/.git-identity" "$S/.git-identity"
+OUT="$(cd "$S/two" && bash "$S/tools/git-identity.sh" --check-commit 2>&1 </dev/null)"
+RC=$?
+l="a product using the workspace's copy: named by its full path"
+if [ "$RC" -eq 1 ] && has "$S/tools/git-identity.sh --ask"; then pass "$l"; else no "$l"; fi
 
 # ---- the push check ----
 R="$W/work"
@@ -370,6 +546,28 @@ rc_is 1 "a host alias for github.com is checked too"
 OUT="$(cd "$R" && GIT_SSH_COMMAND="ssh -i $HOME/.ssh/deploy" bash tools/git-identity.sh --check-push git@github.com:acme/app.git 2>&1)"
 RC=$?
 rc_is 0 "this repository's own deploy key: allowed"
+OUT="$(cd "$R" && GIT_SSH_COMMAND="ssh -i $HOME/.ssh/deploy" bash tools/git-identity.sh --check-push git@github.com:/acme/app.git 2>&1)"
+RC=$?
+rc_is 0 "the deploy key again, for a URL with a slash before the owner: allowed"
+printf '#!/usr/bin/env bash\nexec ssh -i "%s/.ssh/my home" "$@"\n' "$HOME" >"$W/bin/my ssh"
+chmod +x "$W/bin/my ssh"
+T "$R" --set --ssh-key none
+OUT="$(cd "$R" && GIT_SSH="$W/bin/my ssh" bash tools/git-identity.sh --check-push git@github.com:acme/app.git 2>&1)"
+RC=$?
+l="GIT_SSH is what git would run, so it is what is asked"
+if [ "$RC" -eq 1 ] && has "Bob-GH"; then pass "$l"; else no "$l"; fi
+T "$R" --set --ssh-key "$HOME/.ssh/it's work"
+P git@github.com:acme/app.git
+rc_is 0 "a key whose path holds a single quote works"
+: >"$W/ssh.log"
+OUT="$(cd "$R" && FAKE_SSH_LOG="$W/ssh.log" bash tools/git-identity.sh --check-push ssh://git@ssh.github.com:443/acme/app.git 2>&1)"
+l="a port in the URL is the port asked"
+if grep -q ' ssh.github.com 443$' "$W/ssh.log"; then pass "$l"; else no "$l"; fi
+for u in "git@github-work\$(touch $W/hit):a/b.git" "ssh://git@github-work;touch\${IFS}$W/hit;/a/b.git" "-oProxyCommand=touch $W/hit:a/b.git"; do
+  P "$u"
+done
+l="nothing in a remote's URL is ever run"
+if [ ! -e "$W/hit" ]; then pass "$l"; else no "$l"; fi
 OUT="$(cd "$R" && FAKE_SSH_OFFLINE=1 bash tools/git-identity.sh --check-push git@github.com:acme/app.git 2>&1)"
 RC=$?
 l="GitHub unreachable: a warning, never a refusal"
@@ -382,6 +580,31 @@ for u in "$W/up-one" https://github.com/acme/app.git git@gitlab.test:acme/app.gi
 done
 l="and nothing logs in anywhere for those"
 if [ ! -s "$W/ssh.log" ]; then pass "$l"; else no "$l"; fi
+# The key is for GitHub, and an ssh command the user wrote is the user's.
+T "$R" --set --ssh-key "$HOME/.ssh/work"
+git -C "$R" remote add origin git@gitlab.test:acme/app.git
+T "$R" --apply
+l="a project whose remotes are all elsewhere keeps its own choice of key"
+if [ "$RC" -eq 0 ] && [ -z "$(lc "$R" core.sshCommand)" ]; then pass "$l"; else no "$l"; fi
+git -C "$R" remote set-url origin git@github-work:acme/app.git
+T "$R" --apply
+l="a remote that is an alias of github.com takes the key"
+case "$(lc "$R" core.sshCommand)" in *"/.ssh/work'"*) pass "$l" ;; *) no "$l" ;; esac
+git -C "$R" config core.sshCommand "ssh -F proxy.cfg"
+T "$R" --set --name "Ann Lee"
+l="an ssh command somebody else set is kept, and said"
+if [ "$RC" -eq 0 ] && [ "$(lc "$R" core.sshCommand)" = "ssh -F proxy.cfg" ] && has "ssh -F proxy.cfg"; then pass "$l"; else no "$l"; fi
+git -C "$R" config --unset core.sshCommand
+git config --global core.sshCommand "ssh -F pc.cfg"
+T "$R" --apply
+l="the PC's own ssh command is not overridden either"
+if [ "$RC" -eq 0 ] && [ -z "$(lc "$R" core.sshCommand)" ]; then pass "$l"; else no "$l"; fi
+P git@github.com:acme/app.git
+l="and when it logs in as somebody else, the refusal names it"
+if [ "$RC" -eq 1 ] && has "ssh -F pc.cfg"; then pass "$l"; else no "$l"; fi
+git config --global --unset core.sshCommand
+git -C "$R" remote remove origin
+T "$R" --apply
 mv "$R/.git-identity" "$W/aside"
 P git@github.com:acme/app.git
 l="push with no identity: stopped"
