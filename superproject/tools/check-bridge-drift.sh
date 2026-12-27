@@ -12,7 +12,8 @@
 #   -h, --help       this text
 #
 # Products: the directories at depth 1 of the git top level (product-template/ included) that
-# contain BOTH CLAUDE.md and AGENTS.md; hidden directories are skipped. For each product and each
+# contain BOTH CLAUDE.md and AGENTS.md; hidden directories, and a session's own linked worktree of a
+# product (the multi-session profile), are skipped. For each product and each
 # of the two files, the rule names matching NN-name.mdc are read from the "## Workspace rules"
 # section (up to the next "## " heading).
 #
@@ -155,9 +156,20 @@ finding() {
   FINDINGS=$((FINDINGS + 1))
 }
 
+# linked_worktree <dir>: a session's own worktree of a product, which stands beside the products and is
+# not one. Its .git file ends in worktrees/<name>; that of a product checked out inside a linked worktree
+# of the root goes on to modules/<product>.
+linked_worktree() {
+  local gd
+  [ -f "$1/.git" ] || return 1
+  gd="$(sed -n 's/^gitdir: //p' "$1/.git")"
+  case "${gd##*/worktrees/}" in "$gd" | */*) return 1 ;; esac
+}
+
 for dir in "$TOP"/*/; do
   p="$(basename "$dir")"
   case "$p" in .*) continue ;; esac
+  linked_worktree "${dir%/}" && continue
   [ -f "$dir/CLAUDE.md" ] && [ -f "$dir/AGENTS.md" ] || continue
   PRODUCTS=$((PRODUCTS + 1))
   C="$(listed "$dir/CLAUDE.md")"

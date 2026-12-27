@@ -12,7 +12,7 @@
 # commit. This asks only what must hold whatever the code says.
 #
 # For each folder at depth 1 under the superproject root that holds tools/gate.sh (product-template
-# included), with only bash and git on PATH and an otherwise empty environment (HOME and TMPDIR
+# included, a session's own linked worktree of a product left out), with only bash and git on PATH and an otherwise empty environment (HOME and TMPDIR
 # kept), and stdin closed:
 #   missing tools  run from the product's folder with no option, the gate exits 3 with the last
 #                  line "VERDICT: incomplete" (a step's tool is missing), or 0 with the last line
@@ -86,9 +86,20 @@ finding() { # finding <product> <reason words...>: one broken clause, with the g
   FINDINGS=$((FINDINGS + 1))
 }
 
+# linked_worktree <dir>: a session's own worktree of a product, which stands beside the products and is
+# not one. Its .git file ends in worktrees/<name>; that of a product checked out inside a linked worktree
+# of the root goes on to modules/<product>.
+linked_worktree() {
+  local gd
+  [ -f "$1/.git" ] || return 1
+  gd="$(sed -n 's/^gitdir: //p' "$1/.git")"
+  case "${gd##*/worktrees/}" in "$gd" | */*) return 1 ;; esac
+}
+
 for g in "$ROOT"/*/tools/gate.sh; do
   [ -f "$g" ] || continue
   dir="${g%/tools/gate.sh}"
+  linked_worktree "$dir" && continue
   p="${dir##*/}"
   CHECKED=$((CHECKED + 1))
   bad=0
