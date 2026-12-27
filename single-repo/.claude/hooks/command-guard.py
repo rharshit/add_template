@@ -12,7 +12,8 @@ Blocked:
   git reset --hard                     discards every uncommitted change
   git checkout [--] .  / restore .     discards every uncommitted change in the tree
   git clean -f...                      deletes untracked files (a dry run with -n alone is allowed)
-  git add -A / --all / .               stages the whole tree, including other people's work
+  git add -A / --all / .               stages the whole tree, including other people's work; -A with
+                                       named paths records their deletions too, and is allowed
   git commit -a / -am                  commits every modified tracked file
   git submodule update without -- <path>   moves every product to its recorded gitlink
   a dangerous heredoc                  an UNQUOTED delimiter (<<EOF, <<-EOF) whose body holds an
@@ -22,6 +23,9 @@ Blocked:
                                        its output replaces the text. Quote the delimiter (<<'EOF')
                                        to keep the text as it stands, or escape it (\\` or \\$().
                                        $VAR alone is allowed: expanding a variable runs nothing.
+
+The body of a heredoc is text for the program that reads it, so a document or a commit message may
+name any of these commands. When a shell reads it, the body is commands and is checked like the rest.
 
 Protocol: the tool call arrives as JSON on stdin. Exit 2 blocks the call and the reason on stderr
 is shown to the agent; exit 0 allows it. The guard FAILS OPEN: input it cannot read, or a command
@@ -73,7 +77,9 @@ def reason_for(args):
         flags = "".join(a.lstrip("-") for a in rest if a.startswith("-") and not a.startswith("--"))
         if "f" in flags or "--force" in rest:
             return "git clean deletes untracked files, including other people's; remove by path"
-    if sub == "add" and ("-A" in rest or "--all" in rest or whole_tree_paths(rest)):
+    paths = [a for a in rest if not a.startswith("-")]
+    everything = ("-A" in rest or "--all" in rest) and not paths
+    if sub == "add" and (everything or whole_tree_paths(rest)):
         return "git add of the whole tree stages work that may not be yours; name the paths"
     if sub == "commit":
         for a in rest:
@@ -107,12 +113,24 @@ def runs_a_substitution(text):
     return False
 
 
-def dangerous_heredoc(command):
-    """Return the delimiter of the first unquoted heredoc whose body runs a substitution."""
+# A shell named on the line of the operator: it reads the heredoc, directly or through a pipe.
+SHELL_WORD = re.compile(r"(?<![\w.-])(?:ba|da|k|z)?sh(?![\w.-])")
+
+
+def read_heredocs(command):
+    """Return (delimiter, command text).
+
+    The delimiter is that of the first unquoted heredoc whose body runs a substitution, or None. The
+    text is the command without the heredoc bodies that no shell reads.
+    """
     lines = command.split("\n")
+    kept = []
+    found = None
     i = 0
     while i < len(lines):
-        ops = list(HEREDOC.finditer(lines[i]))
+        line = lines[i]
+        ops = list(HEREDOC.finditer(line))
+        kept.append(line)
         i += 1
         for op in ops:
             strip_tabs, word = op.group(1), op.group(2)
@@ -125,9 +143,11 @@ def dangerous_heredoc(command):
                 if text.rstrip("\r") == delim:
                     break
                 body.append(text)
-            if not quoted and runs_a_substitution("\n".join(body)):
-                return delim
-    return None
+            if found is None and not quoted and runs_a_substitution("\n".join(body)):
+                found = delim
+            if SHELL_WORD.search(line):
+                kept.extend(body)
+    return found, "\n".join(kept)
 
 
 def main():
@@ -139,7 +159,7 @@ def main():
     except Exception:  # fail open: unreadable input is allowed
         return 0
     try:
-        delim = dangerous_heredoc(command)
+        delim, command = read_heredocs(command)
     except Exception:  # fail open on a command this parser cannot read
         delim = None
     if delim:
