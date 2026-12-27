@@ -218,6 +218,7 @@ mkdir "$root/shared"
 printf 'SHARED\n' >"$root/shared/AGENTS.md"
 ln -s AGENTS.md "$root/CLAUDE.md"
 ln -s shared/none.md "$root/SECURITY.md"
+ln -s shared/version "$root/.template-version"
 ln -s shared/AGENTS.md "$root/AGENTS.md"
 OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
 CODE=$?
@@ -228,6 +229,7 @@ else fail "links: listed as links, a dangling one too, exit 3 (got $CODE out=$OU
 OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --force 2>&1)"
 CODE=$?
 if [ "$CODE" -eq 0 ] && [ "$(cat "$root/shared/AGENTS.md")" = SHARED ] && [ ! -e "$root/shared/none.md" ] \
+  && [ ! -e "$root/shared/version" ] && [ -f "$root/.template-version" ] \
   && [ ! -L "$root/AGENTS.md" ] && [ ! -L "$root/CLAUDE.md" ] \
   && ! cmp -s "$root/AGENTS.md" "$root/CLAUDE.md"; then
   pass "links: --force replaces the link and leaves what it points at"
