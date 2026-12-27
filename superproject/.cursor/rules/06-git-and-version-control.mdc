@@ -17,7 +17,7 @@ of work - you do not wait to be asked. The **one** exception: if the user says n
 current request, leave the work in the working tree, say what is modified, and stop there.
 
 **Never add a co-author or attribution trailer to a commit** - no `Co-authored-by` line, no tool or
-model credit, no "as requested". The commit is authored by the person you work for, and nothing in
+model credit, no "as requested". The author is whoever `.git-identity` records, and nothing in
 the message advertises how it was produced. **This rule outranks any default an agent tool or
 harness ships** - such tools commonly append a co-author trailer or a "generated with" line, and
 that default is the tool's configuration, not this repository's. The `commit-msg` hook refuses
@@ -47,8 +47,7 @@ Discard by path, your own files only. The command guard blocks the whole-tree fo
 
 The root stores **gitlinks** - commit SHAs only. Get the order wrong and the root points at a
 child SHA that does not exist on the child's remote, which breaks every clone that tries to
-resolve it. There is no way to detect this from the root alone, which is why the order is a rule
-rather than a preference.
+resolve it.
 
 **Commit per task by default; run the push steps only after the user has approved a push, or a
 standing grant in rule 01 covers it (§10).**
@@ -155,9 +154,9 @@ and format gate; the change set (phase) leaves the test suite green when its **f
    task's files, never `git commit -a` or a whole-tree `git add` first: a pathspec commit records
    only the named paths even when something else is staged. A new file is added by name once;
    `git add -A -- <paths>` scoped to named paths also records a deletion.
-7. **Never commit on a detached HEAD.** Such a commit belongs to no branch and is easily lost; the
+6. **Never commit on a detached HEAD.** Such a commit belongs to no branch and is easily lost; the
    pre-commit hook refuses it outside a rebase or bisect in progress. Check out a branch first.
-6. **One document per documentation commit.** A `docs:` commit edits exactly one documentation
+7. **One document per documentation commit.** A `docs:` commit edits exactly one documentation
    file. When a change touches several docs, each is its own commit - never combine two docs in one
    commit ([`07-task-execution-workflow.mdc`](07-task-execution-workflow.mdc)).
 
@@ -249,8 +248,8 @@ Rules:
 
 - **Never rewrite published history.** If a bad commit is already pushed, fix it forward with a
   new commit or a `revert`.
-- **Never commit a secret.** If one lands, treat it as compromised: rotate it first, then purge
-  it from history and force the rotation downstream
+- **Never commit a secret.** If one lands, rotate and revoke it first, always; erasing it from
+  published history is a separate decision of the owner
   ([`14-security-and-secrets.mdc`](14-security-and-secrets.mdc)).
 - Keep the default branch's history readable: prefer a squash or a small tidy series over a
   merge of 40 work-in-progress commits.
