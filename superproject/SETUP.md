@@ -108,6 +108,45 @@ bumped product's own gate (`tools/check-gate.sh`). The hooks' own tests sit besi
 product's own checkout or worktree - a root worktree keeps a private copy of each product's objects
 ([`06-git-and-version-control.mdc`](.cursor/rules/06-git-and-version-control.mdc)).
 
+## Who commits and pushes
+
+One PC can hold several people, GitHub users and projects, so git's PC-wide setting does not
+decide who commits here. This project records its own name, email and GitHub user in
+`.git-identity`: gitignored, one per PC, asked for before the first commit. The root's file covers
+every product; one that commits as somebody else records its own, from inside it, with
+`./tools/git-identity.sh --set --here` and the three values.
+
+In a terminal, with suggestions from past commits and the GitHub users this PC logs in as:
+
+```bash
+./tools/git-identity.sh --ask
+```
+
+In an agent session, just say who it should be, now or whenever it changes: the agent shows the
+suggestions, asks, and saves the answer. What is recorded now:
+
+```bash
+./tools/git-identity.sh --show
+```
+
+The hooks hold every commit and push to it. A commit by another author is stopped once: the
+setting is corrected, and the same `git commit` then works. A merge, revert or cherry-pick stopped
+that way is finished with `git commit`, and a rebase with `git rebase --continue`: only when that
+says you have staged changes does `git commit` come first. An author that came with an existing
+commit stays, as in an amend or a cherry-pick. `git am` and `git rebase --apply` run none of these
+hooks, so they are not checked.
+
+A push to GitHub over SSH uses the key that logs in as the recorded user, unless this clone or
+this PC already sets an ssh command of its own (`--set --ssh-key PATH` replaces it), and a push
+that would log in as somebody else is stopped. Over HTTPS git is only told the user name, and the
+credential helper decides.
+
+If git stops and asks who you are before any hook has run, `./tools/git-identity.sh --apply`
+writes the recorded values into this clone.
+
+A product whose `.git` is a folder rather than a file is a project of its own here, not covered by
+the root's file; `git submodule absorbgitdirs <product>` joins it to the workspace.
+
 ## Verify
 
 The workspace is set up correctly when each product's own verification step passes. Run each
