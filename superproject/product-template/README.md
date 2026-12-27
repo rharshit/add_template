@@ -98,7 +98,7 @@ of truth (§17, §19).>`
 | Defect in the contract with another product | The **workspace-root** `issues.md` |
 | A decision internal to this product | A new ADR in [`docs/adr/`](docs/adr/) |
 | A cross-product decision | An ADR in the **workspace-root** `docs/adr/` |
-| After a merge | `.githooks/post-merge` re-runs each checker whose inputs the merge changed and warns; it never blocks or rewrites |
+| After a merge (multi-session profile) | `.githooks/post-merge` re-runs each checker whose inputs the merge changed and warns; it never blocks or rewrites |
 
 **Commit here first.** The workspace root records this repository's new commit SHA only after it
 is pushed - see the submodule commit order in the workspace `README.md`.
