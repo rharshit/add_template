@@ -120,7 +120,8 @@ Rules:
   footer describing the migration.
 - **No emojis** anywhere in the message (§13).
 - **Never add a co-author or attribution trailer**: no `Co-authored-by` line, no tool or model
-  credit, no "as requested" (§10). The commit is authored by the person you work for.
+  credit, no "as requested" (§10). The author is who `.git-identity` records; when it is missing
+  or the user changes it, use `tools/git-identity.sh`: **ask the user, never choose**.
 - **A merge commit's subject says what it merges**: the merged branch, its reviewed sha and the
   task, as `chore(merge): <branch> at <sha>: <task>`, never git's bare default. The subject follows
   the same Conventional Commits rules as any other, and the attribution refusal applies to merges
@@ -193,7 +194,7 @@ evolves. At minimum, ignore:
 # The agent ledger directory (see 02-ledger-tracking.mdc)
 ```
 
-`.env.example` is **always tracked**; `.env` and every other `.env.<name>` are **never** tracked;
+`.env.example` is **always tracked**; `.env`, `.env.<name>` and `.git-identity` are **never** tracked;
 the pre-commit hook refuses them, and by base name the key and credential files of
 `secret-files:` in `tools/gate.conf` (its comment gives the default). Rule files under
 `.cursor/rules/` are **always tracked**; the ledger under `.cursor/ledger/` is **never** tracked.
