@@ -147,10 +147,17 @@ run_step() {
     return
   fi
   first="$(first_word "$cmd")"
+  # A comment, or settings alone: sh would run nothing, and answer 0.
+  case "$first" in
+    "" | "#"*)
+      skip "$step (not configured)"
+      return
+      ;;
+  esac
   # A plain name is looked for first. Anything else, a group say, is run: sh answers 127 for a command
   # it cannot find.
   case "$first" in
-    *[!A-Za-z0-9_./+-]* | "") ;;
+    *[!A-Za-z0-9_./+-]*) ;;
     *)
       if ! command -v "$first" >/dev/null 2>&1; then
         missing "$step ($first not installed)"
