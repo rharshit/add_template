@@ -74,6 +74,19 @@ contains "$OUT" "git env: []" && pass "the product's gate runs without git's hoo
   || fail "the product's gate runs without git's hook environment ($OUT)"
 g -C "$W/root/prod" checkout -q -- tools/gate.sh
 
+# A product's path may hold a space, and its own gate is the one that runs.
+g init -q -b main "$W/root/my api"
+mkdir -p "$W/root/my api/tools"
+printf '#!/usr/bin/env bash\necho "spaced gate"\nexit 1\n' >"$W/root/my api/tools/gate.sh"
+g -C "$W/root/my api" add -A
+g -C "$W/root/my api" commit -q -m "feat: a"
+g -C "$W/root" add "my api" 2>/dev/null
+run
+[ "$RC" -eq 1 ] && contains "$OUT" "my api " && contains "$OUT" "spaced gate" && pass "a product path with a space: its own gate runs" \
+  || fail "a product path with a space: its own gate runs (rc=$RC $OUT)"
+g -C "$W/root" rm -q --cached "my api"
+rm -rf "$W/root/my api"
+
 OUT="$(cd "$W/root" && GATE_RC=1 bash "$TOOL" 2>&1)"
 RC=$?
 [ "$RC" -eq 1 ] && pass "bumped product, gate red: exit 1" || fail "bumped product, gate red: exit 1 (rc=$RC)"
