@@ -110,24 +110,33 @@ shell_only() {
   done
 }
 
+# first_word <command line>: its own word, past any VAR=value settings. A setting's value may be quoted and
+# hold spaces. Only the words are read here; sh runs the line.
+first_word() {
+  local rest="$1" value
+  while :; do
+    rest="${rest#"${rest%%[! ]*}"}"
+    case "${rest%% *}" in [A-Za-z_]*=*) ;; *) break ;; esac
+    value="${rest#*=}"
+    case "$value" in
+      \"*\"*) value="${value#\"}" && rest="${value#*\"}" ;;
+      \'*\'*) value="${value#\'}" && rest="${value#*\'}" ;;
+      *\ *) rest="${value#* }" ;;
+      *) rest="" ;;
+    esac
+  done
+  printf '%s\n' "${rest%% *}"
+}
+
 # run_step <step>: run the configured command for a step, reporting ok, FAIL or SKIPPED.
 run_step() {
-  local step="$1" cmd first w
+  local step="$1" cmd first
   cmd="$(conf_cmd "$step")"
   if [ -z "$cmd" ]; then
     skip "$step (not configured)"
     return
   fi
-  # The command's own word: one or more VAR=value settings may stand before it. Not a glob, not a
-  # path expansion: only the words are read here, and sh runs the line.
-  first=""
-  set -f
-  for w in $cmd; do
-    case "$w" in [A-Za-z_]*=*) continue ;; esac
-    first="$w"
-    break
-  done
-  set +f
+  first="$(first_word "$cmd")"
   if ! command -v "$first" >/dev/null 2>&1; then
     missing "$step ($first not installed)"
     return
