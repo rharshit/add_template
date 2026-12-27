@@ -50,7 +50,8 @@ echo "slot.test.sh"
 # comment line directly above it saying what it means.
 U="$HERE/usage.conf"
 [ -f "$U" ] && pass "usage.conf ships beside the tool" || fail "usage.conf ships beside the tool"
-UKEYS="WRAP_UP_PCT HARD_STOP_PCT ROLLCALL_MIN BATCH_SIZE MIN_FREE_MEM_PCT HEAVY_MIN_FREE_MEM_PCT"
+UKEYS="WRAP_UP_PCT WRAP_UP_SHORT_PCT HARD_STOP_PCT ROLLCALL_MIN BATCH_SIZE MIN_FREE_MEM_PCT"
+UKEYS="$UKEYS HEAVY_MIN_FREE_MEM_PCT MAX_RAM_SWAP_USED_GB"
 for k in $UKEYS; do
   n="$(grep -cE "^$k=[0-9]+$" "$U" 2>/dev/null)"
   [ "${n:-0}" -eq 1 ] && pass "usage.conf sets $k once to a whole number" \
@@ -226,6 +227,52 @@ rc_is "lowest reading 40 blocks heavy (needs 50): exit 3" 3
 SLOT_FREE_MEM_PCT=80,90,35 run status --conf "$CONF" --usage "$USAGE"
 contains "$OUT" "memory: 35% free" && pass "status shows the lowest reading" \
   || fail "status shows the lowest reading ($OUT)"
+# Memory is read again once a run that had to queue has its slot: what was free when it joined the
+# queue may be gone. It gives the slot back and waits on.
+printf '90\n' >"$W/free"
+rm -f "$W/ran"
+bash "$TOOL" run --conf "$CONF" --usage "$USAGE" --heavy -- sleep 2 >/dev/null 2>&1 &
+HOLDER=$!
+until [ -d "$W/state/slots/slot-2" ]; do sleep 0.1; done
+(sleep 1 && printf '10\n' >"$W/free") &
+SLOT_FREE_MEM_PCT="@$W/free" run run --conf "$CONF" --usage "$USAGE" --wait 4 -- touch "$W/ran"
+wait "$HOLDER"
+if [ "$RC" -eq 3 ] && [ ! -e "$W/ran" ]; then
+  pass "memory gone while queued: the run does not start"
+else fail "memory gone while queued: the run does not start (rc=$RC out=$OUT)"; fi
+case "$OUT" in *"only 10% memory free"*) pass "memory gone while queued: says so" ;; *) fail "memory gone while queued: says so ($OUT)" ;; esac
+if ls -d "$W"/state/slots/slot-* >/dev/null 2>&1; then
+  fail "memory gone while queued: the slot is given back"
+else pass "memory gone while queued: the slot is given back"; fi
+bash "$TOOL" run --conf "$CONF" --usage "$USAGE" --heavy -- sleep 2 >/dev/null 2>&1 &
+HOLDER=$!
+until [ -d "$W/state/slots/slot-2" ]; do sleep 0.1; done
+printf '90\n' >"$W/free"
+(sleep 1 && printf '10\n' >"$W/free" && sleep 3 && printf '90\n' >"$W/free") &
+SLOT_FREE_MEM_PCT="@$W/free" run run --conf "$CONF" --usage "$USAGE" --wait 20 -- touch "$W/ran"
+wait "$HOLDER"
+if [ "$RC" -eq 0 ] && [ -e "$W/ran" ]; then
+  pass "memory back again: the run starts"
+else fail "memory back again: the run starts (rc=$RC out=$OUT)"; fi
+
+# The ceiling on memory plus swap in use: off at 0, and beside the floors, never in their place.
+printf 'MAX_RAM_SWAP_USED_GB=35\n' >"$W/ceiling.conf"
+SLOT_USED_GB=36 run run --conf "$CONF" --usage "$W/ceiling.conf" -- true
+rc_is "memory plus swap in use above the ceiling: exit 3" 3
+case "$OUT" in *"36 GB of memory and swap in use"*35*) pass "the ceiling: names both figures" ;; *) fail "the ceiling: names both figures ($OUT)" ;; esac
+SLOT_USED_GB=35 run run --conf "$CONF" --usage "$W/ceiling.conf" -- true
+rc_is "at the ceiling: runs" 0
+SLOT_FREE_MEM_PCT=10 SLOT_USED_GB=1 run run --conf "$CONF" --usage "$W/ceiling.conf" -- true
+rc_is "under the ceiling, below the floor: exit 3 all the same" 3
+SLOT_USED_GB=99 run run --conf "$CONF" --usage "$USAGE" -- true
+rc_is "no ceiling set: not gated on it" 0
+SLOT_USED_GB=12 run status --conf "$CONF" --usage "$W/ceiling.conf"
+case "$OUT" in *"in use: 12 GB of memory and swap (ceiling 35)"*) pass "status: prints the ceiling" ;; *) fail "status: prints the ceiling ($OUT)" ;; esac
+OUT="$(env -u SLOT_USED_GB bash "$TOOL" status --conf "$CONF" --usage "$W/ceiling.conf" 2>&1)"
+if grep -qE 'in use: [1-9][0-9]* GB of memory and swap' <<<"$OUT"; then
+  pass "status: reads this machine's own figure"
+else fail "status: reads this machine's own figure ($OUT)"; fi
+
 SLOT_FREE_MEM_PCT=60,x,70 run run --conf "$CONF" --usage "$USAGE" -- true
 rc_is "a non-numeric reading in the seam: exit 2" 2
 
