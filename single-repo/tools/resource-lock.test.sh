@@ -194,6 +194,26 @@ wait "$B2"
 [ "$(cat "$W/bob2.rc")" = "0" ] && pass "dead waiter's ticket does not block" || fail "dead waiter blocks ($(cat "$W/bob2.out"))"
 run release db --for bob
 
+# A waiter that is told to stop stops: it leaves the queue and never takes the lock later.
+run acquire stopdb --for alice
+bash "$TOOL" acquire stopdb --for bob --pid "$$" --wait 30 >"$W/stop.out" 2>&1 &
+WAITER=$!
+until ls "$TOOL_STATE_DIR/resource-locks/stopdb/queue/"*.ticket >/dev/null 2>&1; do sleep 0.1; done
+kill -TERM "$WAITER"
+STARTED=$SECONDS
+wait "$WAITER"
+RC=$?
+if [ "$RC" -eq 143 ] && [ $((SECONDS - STARTED)) -lt 5 ]; then
+  pass "a waiter told to stop exits at once, 143"
+else fail "a waiter told to stop exits at once, 143 (rc=$RC after $((SECONDS - STARTED))s)"; fi
+if ls "$TOOL_STATE_DIR/resource-locks/stopdb/queue/"*.ticket >/dev/null 2>&1; then
+  fail "and leaves the queue"
+else pass "and leaves the queue"; fi
+run release stopdb --for alice
+sleep 0.5
+run status stopdb
+rc_is "and does not take the lock when it comes free" 0
+
 # Race: many owners try once; exactly one wins.
 mkdir "$W/race"
 i=0

@@ -168,6 +168,21 @@ GOT="$(cat "$W"/out/* | sort -n | tr '\n' ' ')"
   || fail "10 racing allocations (got: $GOT)"
 [ ! -d "$TOOL_STATE_DIR/allocations/race.lock" ] && pass "lock released" || fail "lock released"
 
+# Told to stop, it stops with the lock given back, and hands out no number. A slow mv holds it at the
+# point where it has the lock and has not printed yet.
+mkdir "$W/slow"
+printf '#!/usr/bin/env bash\n: >"%s/at-mv"\nsleep 2\nexec /bin/mv "$@"\n' "$W" >"$W/slow/mv"
+chmod +x "$W/slow/mv"
+PATH="$W/slow:$PATH" bash "$TOOL" stopseq >"$W/stop.out" 2>&1 &
+STOPPED=$!
+until [ -e "$W/at-mv" ]; do sleep 0.1; done
+kill -TERM "$STOPPED"
+wait "$STOPPED"
+RC=$?
+if [ "$RC" -eq 143 ] && [ ! -s "$W/stop.out" ] && [ ! -d "$TOOL_STATE_DIR/allocations/stopseq.lock" ]; then
+  pass "told to stop: exits 143, prints no number, gives the lock back"
+else fail "told to stop: exits 143, prints no number, gives the lock back (rc=$RC out=$(cat "$W/stop.out"))"; fi
+
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (allocate-name.test.sh)"
   exit 0
