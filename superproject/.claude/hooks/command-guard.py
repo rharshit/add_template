@@ -12,8 +12,9 @@ Blocked:
   git reset --hard                     discards every uncommitted change
   git checkout [--] .  / restore .     discards every uncommitted change in the tree
   git clean -f...                      deletes untracked files (a dry run with -n alone is allowed)
-  git add -A / --all / .               stages the whole tree, including other people's work; -A with
-                                       named paths records their deletions too, and is allowed
+  git add -A / --all / .               stages the whole tree, including other people's work;
+                                       `git add -A -- <paths>` records the deletion of named paths
+                                       too, and is allowed
   git commit -a / -am                  commits every modified tracked file
   git submodule update without -- <path>   moves every product to its recorded gitlink
   a dangerous heredoc                  an UNQUOTED delimiter (<<EOF, <<-EOF) whose body holds an
@@ -33,6 +34,7 @@ it cannot tokenise, is allowed, so a guard defect never stops work - the rules s
 """
 
 import json
+import posixpath
 import re
 import shlex
 import sys
@@ -56,10 +58,31 @@ def git_args(tokens):
     return tokens[i:]
 
 
+REDIRECTION = re.compile(r"^(?:\d*|&)[<>]")
+# The working directory or the top of the tree, however a command spells it.
+HERE = re.compile(r"^\$(?:PWD|\{PWD\}|\((?:pwd|git rev-parse --show-(?:toplevel|cdup))\))")
+
+
+def paths_after_dashes(args):
+    """The words after `--`, without redirections; empty when there is no `--`."""
+    words = args[args.index("--") + 1:] if "--" in args else []
+    return [a for a in words if a != "&" and not REDIRECTION.match(a)]
+
+
+def is_whole_tree(path):
+    """True when one pathspec names the whole tree, or a folder above here."""
+    path = HERE.sub(".", path)
+    path = re.sub(r"^:(?:/|\([^)]*\))", "", path) or "."
+    path = posixpath.normpath(path)
+    return path in (".", "*", "**", "**/*") or set(path.split("/")) == {".."}
+
+
 def whole_tree_paths(args):
-    """True when the pathspec part of args is exactly the whole tree ('.' or ':/')."""
-    paths = args[args.index("--") + 1:] if "--" in args else [a for a in args if not a.startswith("-")]
-    return any(p in (".", "./", ":/", "*") for p in paths)
+    """True when the pathspec part of args takes in the whole tree."""
+    paths = paths_after_dashes(args) if "--" in args else [a for a in args if not a.startswith("-")]
+    named = [p for p in paths if not re.match(r":(?:[!^]|\([^)]*exclude)", p)]
+    # Only exclusions: everything else is meant.
+    return any(is_whole_tree(p) for p in named) or (bool(paths) and not named)
 
 
 def reason_for(args):
@@ -77,16 +100,16 @@ def reason_for(args):
         flags = "".join(a.lstrip("-") for a in rest if a.startswith("-") and not a.startswith("--"))
         if "f" in flags or "--force" in rest:
             return "git clean deletes untracked files, including other people's; remove by path"
-    paths = [a for a in rest if not a.startswith("-")]
-    everything = ("-A" in rest or "--all" in rest) and not paths
+    everything = ("-A" in rest or "--all" in rest) and not paths_after_dashes(rest)
     if sub == "add" and (everything or whole_tree_paths(rest)):
-        return "git add of the whole tree stages work that may not be yours; name the paths"
+        return ("git add of the whole tree stages work that may not be yours; name the paths "
+                "(git add -- <paths>, or git add -A -- <paths> to record a deletion)")
     if sub == "commit":
         for a in rest:
             if a == "--all" or (a.startswith("-") and not a.startswith("--") and "a" in a[1:]
                                 and not a.startswith("-m")):
                 return "git commit -a commits every modified file; commit by pathspec: git commit -- <paths>"
-    if sub == "submodule" and rest[:1] == ["update"] and "--" not in rest:
+    if sub == "submodule" and rest[:1] == ["update"] and not paths_after_dashes(rest):
         return "a whole-tree submodule update detaches every product; use git submodule update --init -- <product>"
     return None
 
@@ -113,40 +136,111 @@ def runs_a_substitution(text):
     return False
 
 
-# A shell named on the line of the operator: it reads the heredoc, directly or through a pipe.
-SHELL_WORD = re.compile(r"(?<![\w.-])(?:ba|da|k|z)?sh(?![\w.-])")
+# A shell named on the command of the operator: it reads the heredoc, directly or through a pipe.
+SHELL_WORD = re.compile(
+    r"(?<![\w.-])(?:ba|da|k|z)?sh(?![\w.-])|\$\{?SHELL\b|(?<!\S)(?:source|eval|\.)(?=\s)")
+
+
+def heredoc_operators(line, state):
+    """The heredoc operators of one line, skipping what only looks like one: a `<<` in quotes, in a
+    comment, or a shift in arithmetic. `state` is the stack of what is open, carried between lines.
+    """
+    found = []
+    i = 0
+    while i < len(line):
+        ch, top = line[i], state[-1] if state else ""
+        if top == "'":
+            if ch == "'":
+                state.pop()
+        elif ch == "\\":
+            i += 1  # the next character is text
+        elif top == "$'":
+            if ch == "'":
+                state.pop()
+        elif line.startswith("$((", i) or (top not in ('"', "((") and line.startswith("((", i)):
+            state.append("((")
+            i += 2 if ch == "$" else 1
+        elif line.startswith("$(", i):
+            state.append("(")
+            i += 1
+        elif top == "((":
+            if ch == "(":
+                state.append("(in((")
+            elif line.startswith("))", i):
+                state.pop()
+                i += 1
+        elif top == "(in((":
+            if ch == ")":
+                state.pop()
+        elif ch == "`":
+            if top == "`":
+                state.pop()
+            else:
+                state.append("`")
+        elif top == '"':
+            if ch == '"':
+                state.pop()
+        elif line.startswith("$'", i):
+            state.append("$'")
+            i += 1
+        elif ch in "'\"(":
+            state.append(ch)
+        elif ch == ")":
+            if top == "(":
+                state.pop()
+        elif ch == "#" and (i == 0 or line[i - 1] in " \t;&|("):
+            break
+        else:
+            op = HEREDOC.match(line, i)
+            if op:
+                found.append(op)
+                i = op.end() - 1
+        i += 1
+    return found
 
 
 def read_heredocs(command):
     """Return (delimiter, command text).
 
     The delimiter is that of the first unquoted heredoc whose body runs a substitution, or None. The
-    text is the command without the heredoc bodies that no shell reads.
+    text is the command without the heredoc bodies that no shell reads. A heredoc whose end is never
+    found hides nothing: its lines stay commands.
     """
     lines = command.split("\n")
     kept = []
     found = None
+    state = []
+    joined = ""  # the lines before this one that end in a backslash: the same command
     i = 0
     while i < len(lines):
         line = lines[i]
-        ops = list(HEREDOC.finditer(line))
+        ops = heredoc_operators(line, state)
+        whole = joined + line
+        joined = whole[:-1] + " " if line.endswith("\\") else ""
         kept.append(line)
         i += 1
+        bodies = []
         for op in ops:
             strip_tabs, word = op.group(1), op.group(2)
             quoted = any(c in word for c in "'\"\\")
             delim = re.sub(r"""['"\\]""", "", word)
-            body = []
-            while i < len(lines):
-                text = lines[i].lstrip("\t") if strip_tabs else lines[i]
-                i += 1
+            ends = i
+            while ends < len(lines):
+                text = lines[ends].lstrip("\t") if strip_tabs else lines[ends]
                 if text.rstrip("\r") == delim:
                     break
-                body.append(text)
+                ends += 1
+            body = lines[i:ends]
             if found is None and not quoted and runs_a_substitution("\n".join(body)):
                 found = delim
-            if SHELL_WORD.search(line):
-                kept.extend(body)
+            if ends == len(lines):
+                break
+            bodies.extend(body)
+            i = ends + 1
+        # `cat <<EOF |`, the body, then the shell on the line after it.
+        reader = whole + (" " + lines[i] if whole.rstrip().endswith("|") and i < len(lines) else "")
+        if SHELL_WORD.search(reader):
+            kept.extend(bodies)
     return found, "\n".join(kept)
 
 
