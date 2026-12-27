@@ -114,6 +114,20 @@ run
   && contains "$OUT" "SKIPPED types (no-such-tool-xyz not installed)"; } \
   && pass "a quoted setting with spaces is read as one" || fail "a quoted setting with spaces is read as one (rc=$RC out=$OUT)"
 
+# However sh lets it be written: a tab, a value quoted in part, an escape, a substitution, a group.
+for line in $'okcmd\tlint' $'ZONE=a\tokcmd lint' 'A="x y"z okcmd lint' "A=x'y z' okcmd lint" 'A="say \"hi\" now" okcmd lint' \
+  'A=a\ b okcmd lint' 'A=$(printf "%s" "a b") okcmd lint' '(okcmd lint)' '{ okcmd lint; }'; do
+  repo "lint: $line"
+  : >"$W/log"
+  run
+  { [ "$RC" -eq 0 ] && contains "$OUT" "ok lint" && [ "$(cat "$W/log")" = "ran lint" ]; } \
+    && pass "a step written as: $line" || fail "a step written as: $line (rc=$RC out=$OUT)"
+done
+repo "lint: (no-such-tool-xyz lint)"
+run
+{ [ "$RC" -eq 3 ] && contains "$OUT" "SKIPPED lint ("; } && pass "a missing tool in a group is still a missing tool" \
+  || fail "a missing tool in a group is still a missing tool (rc=$RC out=$OUT)"
+
 # A step that is not configured is a reported skip, not a missing tool: the gate can still pass.
 repo "lint: okcmd lint"
 run

@@ -287,6 +287,14 @@ case "$OUT" in *multiarch*) fail "the optional build-target step is not named ($
 OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
 case "$OUT" in *"without format lint multiarch"*) pass "a project that ships artifacts: the build-target step is named" ;; *) fail "a project that ships artifacts: the build-target step is named ($OUT)" ;; esac
 rm "$R/tools/multiarch-check.sh"
+# A product ships no check of its own: the profiles it was made with say that it builds artifacts.
+printf 'variant: product\nprofiles: service,artifacts\n' >"$R/.template-version"
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+case "$OUT" in *"without format lint multiarch"*) pass "a product with the artifacts profile: the build-target step is named" ;; *) fail "a product with the artifacts profile: the build-target step is named ($OUT)" ;; esac
+rm "$R/.template-version"
+printf '#!/usr/bin/env bash\necho "ok format"\n' >"$R/tools/gate.sh"
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+case "$OUT" in *"not configured"*) fail "every step configured: nothing is said ($OUT)" ;; *) pass "every step configured: nothing is said" ;; esac
 git -C "$R" rm -q --cached tools/gate.sh
 rm "$R/tools/gate.sh"
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the gate stub"
