@@ -29,8 +29,9 @@ The body of a heredoc is text for the program that reads it, so a document or a 
 name any of these commands. When a shell reads it, the body is commands and is checked like the rest.
 
 The command is read the way bash reads it: quotes, comments, continued lines, substitutions, groups
-and heredocs. Known limits: a command built at run time (a variable that holds "stash", an alias, a
-script file) is not seen.
+and heredocs, and the text given to a shell with -c or to eval. Known limits: a command built at run
+time (a variable that holds "stash", an alias, a script file, text that echo pipes to a shell) is not
+seen.
 
 Protocol: the tool call arrives as JSON on stdin. Exit 2 blocks the call and the reason on stderr
 is shown to the agent; exit 0 allows it. The guard FAILS OPEN: input it cannot read, or a command
@@ -50,7 +51,9 @@ GIT_OPTS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 
 # Words that may stand before a command and leave it the one that runs.
 BEFORE = {"then", "do", "else", "elif", "if", "while", "until", "!", "time", "command", "builtin",
-          "exec", "sudo", "env", "nohup", "nice"}
+          "exec", "sudo", "env", "nohup", "nice", "timeout"}
+# What may follow a wrapper before the command: its options, their values, a number.
+WRAPPER_VALUE = {"-u", "-n", "-g", "-k", "-s", "-C"}
 
 
 def own_words(tokens):
@@ -60,7 +63,10 @@ def own_words(tokens):
     while i < len(tokens):
         if tokens[i] in BEFORE:
             wrapped = True
-        elif not (ENV_ASSIGN.match(tokens[i]) or (wrapped and tokens[i].startswith("-"))):
+        elif wrapped and tokens[i] in WRAPPER_VALUE and tokens[i + 1:i + 2] not in (["git"], []):
+            i += 1
+        elif not (ENV_ASSIGN.match(tokens[i])
+                  or (wrapped and re.match(r"-|\d+(?:\.\d+)?[smhd]?$", tokens[i]))):
             break
         i += 1
     return tokens[i:]
@@ -127,9 +133,14 @@ def reason_for(args):
         if "f" in flags or "--force" in rest:
             return "git clean deletes untracked files, including other people's; remove by path"
     if sub == "add":
-        sweeping = any(a in ("--all", "--update") or re.match(r"-[a-zA-Z]*[Au]", a) for a in options(rest))
+        flags = options(rest)
+        everything = any(a == "--all" or re.match(r"-[a-zA-Z]*A", a) for a in flags)
+        tracked = any(a == "--update" or re.match(r"-[a-zA-Z]*u", a) for a in flags)
         paths = paths_after_dashes(rest)
-        if whole_tree_paths(rest) or (sweeping and all(p.startswith(UNQUOTED) for p in paths)):
+        if tracked and not everything and not paths:
+            paths = [a for a in flags if not a.startswith("-") and a != "&" and not REDIRECTION.match(a)]
+        if whole_tree_paths(rest) or (
+                (everything or tracked) and all(p.startswith(UNQUOTED) for p in paths)):
             return ("git add of the whole tree stages work that may not be yours; name the paths "
                     "(git add -- <paths>, or git add -A -- <paths> to record a deletion)")
     if sub == "commit":
@@ -234,9 +245,15 @@ class Reader:
         self.outer = []  # the frames around the current one, each with its quotes
         self.frame = Frame("", 0)
         self.pending = []  # (operator, command) of the heredocs whose bodies start after this line
+        self.endless = set()  # the delimiters no line closes from here on
         self.read()
         for body in bodies_run(self.frame.pipelines):
-            self.commands.extend(Reader(body).commands)
+            self.read_script(body)
+
+    def read_script(self, text):
+        inner = Reader(text)
+        self.commands.extend(inner.commands)
+        self.unsafe = self.unsafe or inner.unsafe
 
     def end_command(self):
         frame = self.frame
@@ -244,6 +261,9 @@ class Reader:
         if text:
             self.commands.append(text)
             command.runs = reads_commands(text)
+            if command.runs:
+                for script in scripts_in(text):
+                    self.read_script(script)
         if text or command.inside or command.group or any(c is command for _, c in self.pending):
             frame.pipeline.append(command)
             frame.after_pipe = False
@@ -275,6 +295,8 @@ class Reader:
         """Read the bodies of the pending heredocs from i, the start of a line; return where they end."""
         for op, command in self.pending:
             delim = re.sub(r"""['"\\]""", "", op.group(2))
+            if (delim, op.group(1)) in self.endless:
+                break
             at, body, closed = i, [], False
             while at < len(self.text) and not closed:
                 end = self.text.find("\n", at)
@@ -287,6 +309,7 @@ class Reader:
             if self.unsafe is None and delim == op.group(2) and runs_a_substitution("\n".join(body)):
                 self.unsafe = delim
             if not closed:  # nothing ends it: what follows is read as commands
+                self.endless.add((delim, op.group(1)))
                 break
             command.bodies.append("\n".join(body))
             i = at
@@ -363,7 +386,7 @@ class Reader:
         elif c == "#" and at_word:
             end = t.find("\n", i)
             return (len(t) if end < 0 else end) - 1
-        elif two == "((" and not frame.text.strip() and is_arithmetic(t, i):
+        elif two == "((" and not own_words(frame.text.split()) and is_arithmetic(t, i):
             self.quotes.append("((")
             return i + 1
         elif c == "(" or (c == "{" and at_word and t[i + 1:i + 2].isspace()):
@@ -396,6 +419,22 @@ def tokens_of(command):
         return [w.replace("\x02", " ") for w in shlex.split(command)]
     except ValueError:  # fail open on what cannot be split into words
         return []
+
+
+def scripts_in(command):
+    """The scripts a shell or eval is given as words: after -c, after <<<, or all that eval is given."""
+    words = own_words(tokens_of(command))
+    if words[0] == "eval":
+        return [" ".join(words[1:])]
+    at = next((i for i, w in enumerate(words) if SHELL.match(w)), None)
+    if at is None:
+        return []
+    rest = words[at + 1:]
+    found = [(w[3:] or "".join(rest[i + 1:i + 2])) for i, w in enumerate(rest) if w.startswith("<<<")]
+    flag = next((i for i, w in enumerate(rest) if re.match(r"-[a-zA-Z]*c[a-zA-Z]*$", w)), None)
+    if flag is not None:
+        found.extend([w for w in rest[flag + 1:] if not w.startswith("-")][:1])
+    return found
 
 
 def reads_commands(command):
