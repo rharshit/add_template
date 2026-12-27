@@ -338,15 +338,16 @@ apply.sh                  Copies a variant and its chosen profiles into a projec
 profiles.manifest         Which files each opt-in profile adds
 tools/check-variant-sync.sh   Asserts rule and enforcement-file parity across the variants
 tools/tests/              Self-tests, portable bash, no dependencies
-.githooks/                The template repository's own gate (commit-msg, pre-commit); not shipped
+.githooks/                The template repository's own gate for commits and pushes; not shipped
 ```
 
 **The template repository is gated by its own `.githooks/`**, separate from the hooks each variant
-ships. Set it up once per clone with `git config core.hooksPath .githooks`. `commit-msg` refuses
-any attribution line on every subject, merges and reverts included, then checks Conventional
-Commits. `pre-commit` runs `tools/check-variant-sync.sh`, where drift between the variants always
-blocks, and the self-tests the staged paths touch. A commit that stages only tests is treated as
-the failing-test step of strict TDD: its red tests are reported, not refused.
+ships. Set it up once per clone with `git config core.hooksPath .githooks`, then record who
+commits and pushes with `./single-repo/tools/git-identity.sh --ask`: every commit is held to it.
+`commit-msg` refuses any attribution line on every subject, merges and reverts included, then
+checks Conventional Commits. `pre-commit` runs `tools/check-variant-sync.sh`, where drift between
+the variants always blocks, and the self-tests the staged paths touch. A commit that stages only
+tests is treated as the failing-test step of strict TDD: its red tests are reported, not refused.
 
 The self-tests in `tools/tests/` guard the enforcement machinery, beside each shipped tool's own
 `<tool>.test.sh`. Run them all after editing `apply.sh`, a hook, `.claude/settings.json`, or the
