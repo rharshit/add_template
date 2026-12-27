@@ -438,6 +438,32 @@ RC=$?
 [ "$RC" -ne 0 ] && pass "real commit: amending a feat: commit with only a red test is refused" \
   || fail "real commit: amending a feat: commit with only a red test is refused ($OUT)"
 
+# The template is held to its own rule by the tool it ships: nobody commits until somebody is
+# recorded, and then only that person.
+TOOLS="$HERE/../single-repo/tools"
+if [ -f "$TOOLS/git-identity.sh" ]; then
+  fresh
+  cp "$TOOLS/git-identity.sh" "$TOOLS/workspace-root.sh" "$R/single-repo/tools/"
+  G -C "$R" add -- single-repo/tools/git-identity.sh single-repo/tools/workspace-root.sh
+  G -C "$R" commit -q -m "chore: the tool"
+  as() { # as <email>: run the hook for a commit by that person
+    printf '\n' >>"$R/README.md"
+    G -C "$R" add -- README.md
+    OUT="$(cd "$R" && GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL="$1" GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL="$1" \
+      bash .githooks/pre-commit 2>&1)"
+    RC=$?
+  }
+  as t@example.com
+  l="identity: none recorded, refused before any test runs"
+  case "$RC:$OUT" in 1:*"single-repo/tools/git-identity.sh --ask"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+  (cd "$R" && bash single-repo/tools/git-identity.sh --set --name t --email t@example.com \
+    --github-user t --ssh-key none) >/dev/null 2>&1
+  as t@example.com
+  [ "$RC" -eq 0 ] && pass "identity: the recorded person commits" || fail "identity: the recorded person commits ($OUT)"
+  as else@example.com
+  [ "$RC" -eq 1 ] && pass "identity: anybody else is refused" || fail "identity: anybody else is refused (rc=$RC $OUT)"
+fi
+
 # Outside a git repository the hook cannot check anything: usage error, never a pass.
 mkdir -p "$W/nogit/.githooks"
 cp "$HOOK" "$W/nogit/.githooks/pre-commit"
