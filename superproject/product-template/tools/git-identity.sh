@@ -284,6 +284,7 @@ every_login() {
   command -v gh >/dev/null 2>&1 || return 0
   gh auth status 2>/dev/null \
     | sed -n "s/.*github\\.com account \\([^ ]*\\).*/\\1$TAB$GH_NOTE/p" | sort -u
+  return 0 # gh signed out is an answer: nobody
 }
 same() { [ "$(tr '[:upper:]' '[:lower:]' <<<"$1")" = "$(tr '[:upper:]' '[:lower:]' <<<"$2")" ]; }
 
@@ -337,6 +338,8 @@ save() { # save <key given: 0 or 1>: check NAME, EMAIL, LOGIN and KEY, write $FI
   if [ -n "$asked" ]; then
     say "GitHub could not be asked which SSH key logs in as $LOGIN: $asked"
     say "Until it can, git picks the key for a push. Then run $TOOL --set again, or name it with --ssh-key."
+  elif [ -z "$KEY" ] && [ "$1" -eq 1 ]; then
+    say "no SSH key is recorded, as asked, so git picks the key for a push."
   elif [ -z "$KEY" ]; then
     say "no SSH key on this PC could be matched to $LOGIN, so git picks the key for a push. \
 Add that user's key and run $TOOL --set again, or name it with --ssh-key."
