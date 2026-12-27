@@ -35,10 +35,15 @@ rules by hand - `00-master-guidelines.mdc`, `03-doc-style.mdc`, `05-issues-track
 ## Start a new project
 
 `apply.sh` does the whole copy-and-wire step for you. Copy this entire `template/` folder into your
-project, then run it from inside:
+project, make the project a git repository (`git init` changes nothing in one that already is),
+then run it from inside:
 
 ```bash
 cp -R template /path/to/new-project/template
+```
+
+```bash
+git init /path/to/new-project
 ```
 
 ```bash
@@ -53,7 +58,8 @@ profiles the project needs with `--with` (see "Profiles" below), for example
 - adds its own folder name (`template/` here) to the project's `.gitignore`, so the template itself
   never enters the project's history,
 - writes `.template-version` (template sha, variant, profiles, time applied),
-- installs the git hooks (or tells you to `git init` first and re-run with `--force`),
+- installs the git hooks (without a git repository it tells you to `git init` and re-run with
+  `--force` and the same `--with`),
 - asks who commits and pushes from this project on this PC - name, email and GitHub user - before
   its first commit, and keeps the answer in the gitignored `.git-identity`; run by an agent it
   prints the suggestions instead, and the agent asks you (see "Who commits and pushes" below),
@@ -75,7 +81,9 @@ today's `apply.sh`, not the one that applied it, so a change to that rendering b
 shows as drift: on a file the template left alone the line reads `changed`, counted as the
 project's own edit, and on a file the template also changed it reads `merge`.
 
-For a superproject, after `apply.sh superproject`, add each product:
+For a superproject, after `apply.sh superproject`, add each product directly under the workspace
+root, never in a nested folder such as `apps/web`: its links to the root's rules, and the root's
+checks of its products, reach one level down only:
 
 ```bash
 git submodule add <PRODUCT_REMOTE_URL> <product_path>
@@ -126,8 +134,9 @@ product can have its own. To change it, tell your agent session, or run
 
 Every placeholder is written as `<<FILL: NAME>>` or `<<FILL: descriptive phrase>>`, a marker no
 real prose uses (an older `<UPPER_SNAKE>` form also matched ordinary text such as `<PEM>` or
-`<METHOD>`). Find them all with the checker, which reads every tracked file, `.example` and `.conf`
-files included:
+`<METHOD>`). Find them all with the checker, which reads every tracked file, `.env.example` and
+the `.conf` files included. It skips `.github/workflows/*.example`: those workflows are off, and
+keep their markers until CI is turned on:
 
 ```bash
 ./tools/check-placeholders.sh
@@ -151,9 +160,9 @@ Work through them in this order:
 6. **`.env.example`** - every variable, with a comment and a non-secret placeholder. In a
    superproject each product carries its own; the root reads no variables and has none.
 7. **`.gitignore`** - the dependency directory and build output for your ecosystem.
-8. **`.github/workflows/ci.yml.example`** - fill it in. Renaming it to `ci.yml` turns CI on, which
-   is the owner's decision once the secrets its workflows read exist, recorded in
-   `docs/decisions.md` either way (`bootstrap.md`, rule 16).
+8. **`.github/workflows/ci.yml.example`** - fill it in when CI is turned on, and leave it as it is
+   until then. Renaming it to `ci.yml` turns CI on, which is the owner's decision once the secrets
+   its workflows read exist, recorded in `docs/decisions.md` either way (`bootstrap.md`, rule 16).
 9. **`SECURITY.md`** - the reporting contact and supported versions.
 10. Nothing to delete: a profile you did not choose was never copied (`apply.sh --with`). To add
     one later, re-run `apply.sh --force` with the full profile list. **It overwrites the files you
