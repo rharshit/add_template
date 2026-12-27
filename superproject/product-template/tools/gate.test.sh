@@ -123,6 +123,14 @@ for line in $'okcmd\tlint' $'ZONE=a\tokcmd lint' 'A="x y"z okcmd lint' "A=x'y z'
   { [ "$RC" -eq 0 ] && contains "$OUT" "ok lint" && [ "$(cat "$W/log")" = "ran lint" ]; } \
     && pass "a step written as: $line" || fail "a step written as: $line (rc=$RC out=$OUT)"
 done
+# A comment, or a setting with no command, is a step nobody configured: sh would run nothing and say 0.
+repo "format: # none yet
+lint: # TODO: okcmd lint
+types: ZONE=there"
+run
+{ [ "$RC" -eq 0 ] && contains "$OUT" "SKIPPED format (not configured)" && contains "$OUT" "SKIPPED lint (not configured)" \
+  && contains "$OUT" "SKIPPED types (not configured)"; } && pass "a step that is only a comment or a setting is not configured" \
+  || fail "a step that is only a comment or a setting is not configured (rc=$RC out=$OUT)"
 repo "lint: (no-such-tool-xyz lint)"
 run
 { [ "$RC" -eq 3 ] && contains "$OUT" "SKIPPED lint ("; } && pass "a missing tool in a group is still a missing tool" \
