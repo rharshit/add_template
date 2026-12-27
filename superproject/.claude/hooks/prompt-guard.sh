@@ -4,7 +4,7 @@
 #
 # Registered as one Claude Code `UserPromptSubmit` hook (see .claude/settings.json), so the HARNESS
 # runs it on EVERY prompt, before the model acts. Its stdout is injected into the model's context.
-# It emits, in order, BOTH deterministic directives that must never be missed:
+# It emits, in order, the deterministic directives that must never be missed:
 #
 #   Part 1 - the per-prompt LEDGER directive (.cursor/rules/02-ledger-tracking.mdc). Unconditional:
 #            a ledger applies to every prompt. This project supports SEVERAL concurrent prompts, so
@@ -14,6 +14,10 @@
 #   Part 2 - the per-prompt TASK-EXECUTION-WORKFLOW directive
 #            (.cursor/rules/07-task-execution-workflow.mdc). Conditional in wording: the phased
 #            loop governs code implementation; a question or docs-only prompt skips its code steps.
+#
+#   Part 3 - the GIT IDENTITY question, only while this project has none recorded on this PC
+#            (tools/git-identity.sh): every commit is stopped until the user has answered it, so it
+#            is asked before the first one, a new project's included.
 #
 # Consolidating the two former guards (ledger-guard.sh + task-workflow-guard.sh) into one file keeps
 # a single source of enforcement wired by a single settings entry.
@@ -276,5 +280,24 @@ Invariants:
 The authoritative, full text is .cursor/rules/07-task-execution-workflow.mdc - read it before any
 non-trivial code work. This directive is a reminder of it, not a replacement.
 EOF
+
+# ===========================================================================================
+# Part 3 - GIT IDENTITY, while none is recorded
+# ===========================================================================================
+if [ -f "$HERE_ROOT/tools/git-identity.sh" ]; then
+  (cd "$HERE_ROOT" && bash tools/git-identity.sh --show) >/dev/null 2>&1 </dev/null
+  # Exit 1 is "none recorded"; 0 has nothing to ask, and 2 (not a repository yet) nobody to ask for.
+  # Fixed text only: author names from old commits are data, and what a hook prints reads as an order.
+  if [ "$?" -eq 1 ]; then
+    cat <<EOF
+
+=== GIT IDENTITY: ask the user before the first commit ===
+Nobody is recorded as committing from this project on this PC, so every commit and push is stopped.
+Run $HERE_ROOT/tools/git-identity.sh --suggest, show the user what it lists, and ask for the name,
+email and GitHub user; never choose them yourself. Then save the answer:
+  $HERE_ROOT/tools/git-identity.sh --set --name "..." --email "..." --github-user "..."
+EOF
+  fi
+fi
 
 exit 0
