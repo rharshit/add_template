@@ -30,8 +30,7 @@ Each step below is its own task and its own commit - the task-execution workflow
 ([`.cursor/rules/07-task-execution-workflow.mdc`](.cursor/rules/07-task-execution-workflow.mdc)):
 
 1. **Fill `.cursor/rules/00-master-guidelines.mdc` `## Repository shape`** - replace every
-   `<<FILL: ...>>` with the confirmed facts, and delete the repository-shape note that does not
-   apply.
+   `<<FILL: ...>>` with the confirmed facts.
 2. **Fill [`README.md`](README.md)** - what the project is, the stack with versions, the sibling-doc
    links directly under the purpose statement, and a role-neutral `## Status` section.
 3. **Fill [`CODE_STYLE.md`](CODE_STYLE.md) `## Toolchain and environment`** - the concrete language,
@@ -53,7 +52,8 @@ Each step below is its own task and its own commit - the task-execution workflow
    workflows read exists, and is recorded in `docs/decisions.md` either way. If it is on: rename
    `.github/workflows/ci.yml.example` to `ci.yml`, pin its actions to commit shas, and fill its
    placeholders; it runs the same gate. Do the same for `dependency-audit.yml.example` once
-   `tools/audit.conf` names a scanner. If it stays off, leave the `.example` files as they are.
+   `tools/audit.conf` names a scanner. If it stays off, leave the `.example` files as they are;
+   `./tools/check-placeholders.sh` skips them.
    Either way, fill the "Current state" block of rule 16 to match.
    Fill `.github/CODEOWNERS` with the user or team that reviews each path.
 10. **Prove bootstrapping is complete**: choose the register prefix in `issues.md` (replace its
