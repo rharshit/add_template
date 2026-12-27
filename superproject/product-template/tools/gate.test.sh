@@ -192,14 +192,14 @@ contains "$OUT" "ok shell (0 files)" && pass "--staged, nothing staged: 0 files 
 # A tracked link replaced by a file is new content, like any other staged change.
 repo "lint: okcmd lint"
 printf 'x\n' >"$W/r/target"
-ln -s ../target "$W/r/tools/link.sh"
-git -C "$W/r" add target tools/link.sh
+ln -s ../target "$W/r/tools/a.sh"
+git -C "$W/r" add target tools/a.sh
 git -C "$W/r" -c core.hooksPath=/dev/null commit -q -m "chore: a link"
-rm "$W/r/tools/link.sh"
-printf '#!/usr/bin/env bash\nif then\n' >"$W/r/tools/link.sh"
-git -C "$W/r" add tools/link.sh
+rm "$W/r/tools/a.sh"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/r/tools/a.sh"
+git -C "$W/r" add tools/a.sh
 run --staged
-{ [ "$RC" -eq 1 ] && contains "$OUT" "tools/link.sh"; } && pass "--staged: a link replaced by a script is read" \
+{ [ "$RC" -eq 1 ] && contains "$OUT" "tools/a.sh"; } && pass "--staged: a link replaced by a script is read" \
   || fail "--staged: a link replaced by a script is read (rc=$RC out=$OUT)"
 
 # --tests also runs the agent guards' own tests: a guard nobody tests can stop guarding unseen.

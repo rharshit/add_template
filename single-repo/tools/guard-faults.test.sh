@@ -431,13 +431,13 @@ case_product_bumps() {
   g add one
   expect_accepted "recording a finished product while another is mid-phase" record "chore: bump one"
 
-  printf '#!/usr/bin/env bash\nif then\n' >one/tools/bad.sh
-  bare -C one add tools/bad.sh
+  printf '#!/usr/bin/env bash\nif then\n' >one/bad.sh
+  bare -C one add bad.sh
   work one "chore: a broken script"
   g add one
   expect_refused "recording a product whose own gate fails" "gate FAILED" record "chore: bump one"
-  bare -C one rm -q --cached tools/bad.sh
-  rm one/tools/bad.sh
+  bare -C one rm -q --cached bad.sh
+  rm one/bad.sh
   work one "fix: no broken script"
   g add one
   expect_accepted "recording it once its gate passes" record "chore: bump one"
