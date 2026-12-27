@@ -8,7 +8,9 @@
 #        current directory except .git/. Binary files (grep -I) are skipped.
 # Excluded by default (path globs): */TEMPLATE*.md  TEMPLATE*.md  tools/check-placeholders.sh
 #        tools/check-placeholders.test.sh  product-template/* (a superproject's seed for new
-#        products, which keeps its markers by design). Paths are relative to the current directory.
+#        products, which keeps its markers by design)  .github/workflows/*.example (a pipeline that
+#        is staged: its markers are filled when it is turned on, and it is renamed then, so under
+#        its real name it is scanned). Paths are relative to the current directory.
 # Not a placeholder: the marker FORM mentioned in inline code, `<<FILL: ...>>` with a literal
 #        "...", as the rules and docs do when they explain the convention. A named value in inline
 #        code, `<<FILL: PROJECT_NAME>>`, is still a placeholder.
@@ -34,7 +36,8 @@ EXCLUDES='*/TEMPLATE*.md
 TEMPLATE*.md
 tools/check-placeholders.sh
 tools/check-placeholders.test.sh
-product-template/*'
+product-template/*
+.github/workflows/*.example'
 
 usage() {
   cat <<'U'
