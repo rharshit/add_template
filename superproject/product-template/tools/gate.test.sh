@@ -105,6 +105,15 @@ run
 contains "$OUT" "SKIPPED types (no-such-tool-xyz not installed)" && pass "and names its command, not the setting" \
   || fail "and names its command, not the setting ($OUT)"
 
+# A setting may be quoted and hold spaces.
+repo "lint: OPTS='-x -y' ZONE=\"a b\" okcmd lint
+types: OPTS='-x -y' no-such-tool-xyz"
+: >"$W/log"
+run
+{ [ "$RC" -eq 3 ] && contains "$OUT" "ok lint" && [ "$(cat "$W/log")" = "ran lint" ] \
+  && contains "$OUT" "SKIPPED types (no-such-tool-xyz not installed)"; } \
+  && pass "a quoted setting with spaces is read as one" || fail "a quoted setting with spaces is read as one (rc=$RC out=$OUT)"
+
 # A step that is not configured is a reported skip, not a missing tool: the gate can still pass.
 repo "lint: okcmd lint"
 run

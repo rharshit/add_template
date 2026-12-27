@@ -283,6 +283,10 @@ RC=$?
 l="a passing gate with unconfigured steps: accepted, and the steps are named"
 case "$RC:$OUT" in 0:*"without format lint"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
 case "$OUT" in *multiarch*) fail "the optional build-target step is not named ($OUT)" ;; *) pass "the optional build-target step is not named" ;; esac
+: >"$R/tools/multiarch-check.sh"
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+case "$OUT" in *"without format lint multiarch"*) pass "a project that ships artifacts: the build-target step is named" ;; *) fail "a project that ships artifacts: the build-target step is named ($OUT)" ;; esac
+rm "$R/tools/multiarch-check.sh"
 git -C "$R" rm -q --cached tools/gate.sh
 rm "$R/tools/gate.sh"
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the gate stub"
