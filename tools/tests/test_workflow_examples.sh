@@ -183,6 +183,16 @@ for v in single-repo superproject/product-template; do
   done
 done
 
+# The document checks are a job of their own: in the security job, a failed scan would hide them.
+for v in single-repo superproject/product-template; do
+  job="$(awk '/^  [a-z-]+:$/ { on = ($1 == "docs:") } on' "$TEMPLATE_ROOT/$v/.github/workflows/ci.yml.example")"
+  ok=1
+  for step in "actions/checkout" check-placeholders.sh check-portable-paths.sh "issue-register.sh --check" LINK_CHECK_COMMAND; do
+    case "$job" in *"$step"*) ;; *) ok=0 ;; esac
+  done
+  if [ "$ok" -eq 1 ]; then pass "$v CI: the document checks are a job of their own"; else fail "$v CI: the document checks are a job of their own"; fi
+done
+
 # A single repository reads only itself: its examples need no extra token.
 for f in "$TEMPLATE_ROOT"/single-repo/.github/workflows/*.example; do
   if grep -qF "$TOKEN" "$f"; then fail "single-repo: $(basename "$f") needs no extra token"; else pass "single-repo: $(basename "$f") needs no extra token"; fi
