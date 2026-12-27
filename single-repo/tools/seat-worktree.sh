@@ -13,6 +13,9 @@
 #   seat-worktree.sh list                            git worktree list
 #   -h, --help                                       this text
 #
+# A product's worktree stands beside the product, inside the superproject's checkout, so create adds it to
+# the superproject's own .git/info/exclude, and remove takes that line out again.
+#
 # <name> is [a-z0-9-]+. <parent> and <repo> come from the main checkout, so the result is the same
 # whichever worktree the tool is run from.
 #
@@ -95,6 +98,14 @@ done
 BRANCH="work/$NAME"
 TREE="$(dirname "$MAIN")/$(basename "$MAIN")-$NAME"
 
+# For a product: the superproject's exclude file and the line that names this worktree there.
+EXCLUDE="" LINE=""
+SUPER="$(git -C "$MAIN" rev-parse --show-superproject-working-tree 2>/dev/null)"
+if [ -n "$SUPER" ]; then
+  EXCLUDE="$(git -C "$SUPER" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
+  LINE="/${TREE#"$SUPER"/}/"
+fi
+
 if [ "$CMD" = "create" ]; then
   if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$BRANCH"; then
     echo "refused: branch $BRANCH already exists" >&2
@@ -107,6 +118,12 @@ if [ "$CMD" = "create" ]; then
   if ! git -C "$MAIN" worktree add "$TREE" -b "$BRANCH" "$BASE" >/dev/null 2>&1; then
     echo "git worktree add failed (is '$BASE' a valid ref?)" >&2
     exit 1
+  fi
+  if [ -n "$EXCLUDE" ] && ! grep -qxF -- "$LINE" "$EXCLUDE" 2>/dev/null; then
+    mkdir -p "$(dirname "$EXCLUDE")"
+    # A last line with no newline of its own must not be joined to this one.
+    [ -z "$(tail -c 1 "$EXCLUDE" 2>/dev/null)" ] || printf '\n' >>"$EXCLUDE"
+    printf '%s\n' "$LINE" >>"$EXCLUDE"
   fi
   echo "$TREE"
   exit 0
@@ -132,6 +149,10 @@ fi
 if ! git -C "$MAIN" worktree remove "$TREE"; then
   echo "git worktree remove failed; nothing forced" >&2
   exit 1
+fi
+if [ -n "$EXCLUDE" ] && grep -qxF -- "$LINE" "$EXCLUDE" 2>/dev/null; then
+  grep -vxF -- "$LINE" "$EXCLUDE" >"$EXCLUDE.tmp.$$"
+  mv "$EXCLUDE.tmp.$$" "$EXCLUDE"
 fi
 echo "removed worktree $TREE"
 if [ "$MERGED" -eq 1 ]; then
