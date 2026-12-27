@@ -175,8 +175,8 @@ stable ID, severity, status, what it is, `file:line` evidence, and solution opti
 explicit `none yet - needs investigation` marker. See
 [`05-issues-tracking.mdc`](.cursor/rules/05-issues-tracking.mdc).
 
-A fixed entry is removed **only after explicit confirmation**, with the resolving change and the
-test that now covers it shown as evidence.
+A fixed entry is removed **only after explicit confirmation**, except where a standing grant in
+rule 01 covers it, with the resolving change and the test that now covers it shown as evidence.
 
 Planned work, rather than a defect, goes in [`TODO.md`](TODO.md).
 
@@ -188,11 +188,11 @@ Read [`AGENTS.md`](AGENTS.md) first. The constraints that most often get missed:
 
 - **Commit each task as you complete it, by default** - the only exception is an explicit "do not
   commit" this request. Never add a co-author or attribution trailer. `git push` and history
-  rewrites need explicit approval.
+  rewrites need explicit approval, except a push that a standing grant in rule 01 covers.
 - **Submodule order:** children commit and push first, root last. Never leave the root pointing at
   an unpushed child SHA.
-- **Maintain a per-prompt ledger** for every prompt - each prompt in its own folder under
-  `.cursor/ledger/` - and never commit it. Commit by pathspec (`git commit -- <paths>`).
+- **Maintain a per-prompt ledger** for every prompt that changes anything - each prompt in its own
+  folder under `.cursor/ledger/` - and never commit it. Commit by pathspec (`git commit -- <paths>`).
 - **Use the agent briefs** in [`docs/agents/`](docs/agents/README.md) for the steps rule 07 names.
 - **Evidence before completion claims** - never say tests pass without having run them and read
   the output in this session.
