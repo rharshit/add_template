@@ -110,38 +110,61 @@ shell_only() {
   done
 }
 
-# first_word <command line>: its own word, past any VAR=value settings. A setting's value may be quoted and
-# hold spaces. Only the words are read here; sh runs the line.
+# first_word <command line>: its own word, past any VAR=value settings, read as sh reads it: quotes, an
+# escape, and a $( ) or a group hold their spaces.
 first_word() {
-  local rest="$1" value
-  while :; do
-    rest="${rest#"${rest%%[! ]*}"}"
-    case "${rest%% *}" in [A-Za-z_]*=*) ;; *) break ;; esac
-    value="${rest#*=}"
-    case "$value" in
-      \"*\"*) value="${value#\"}" && rest="${value#*\"}" ;;
-      \'*\'*) value="${value#\'}" && rest="${value#*\'}" ;;
-      *\ *) rest="${value#* }" ;;
-      *) rest="" ;;
+  local s="$1" word="" quote="" depth=0 c i
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    if [ "$c" = "\\" ] && [ "$quote" != "'" ]; then
+      word="$word${s:i:2}"
+      i=$((i + 1))
+      continue
+    fi
+    case "$quote$c" in
+      "''" | '""') quote="" ;;
+      [\'\"]?) ;;
+      \' | \") quote="$c" ;;
+      "(") depth=$((depth + 1)) ;;
+      ")") depth=$((depth - 1)) ;;
+      [[:blank:]])
+        if [ "$depth" -eq 0 ]; then
+          case "$word" in "" | [A-Za-z_]*=*) word="" && continue ;; *) break ;; esac
+        fi
+        ;;
     esac
+    word="$word$c"
   done
-  printf '%s\n' "${rest%% *}"
+  case "$word" in [A-Za-z_]*=*) ;; *) printf '%s\n' "$word" ;; esac
 }
 
 # run_step <step>: run the configured command for a step, reporting ok, FAIL or SKIPPED.
 run_step() {
-  local step="$1" cmd first
+  local step="$1" cmd first rc
   cmd="$(conf_cmd "$step")"
   if [ -z "$cmd" ]; then
     skip "$step (not configured)"
     return
   fi
   first="$(first_word "$cmd")"
-  if ! command -v "$first" >/dev/null 2>&1; then
-    missing "$step ($first not installed)"
-    return
-  fi
-  if sh -c "$cmd"; then ok "$step"; else bad "$step (exit $?: $cmd)"; fi
+  # A plain name is looked for first. Anything else, a group say, is run: sh answers 127 for a command
+  # it cannot find.
+  case "$first" in
+    *[!A-Za-z0-9_./+-]* | "") ;;
+    *)
+      if ! command -v "$first" >/dev/null 2>&1; then
+        missing "$step ($first not installed)"
+        return
+      fi
+      ;;
+  esac
+  sh -c "$cmd"
+  rc=$?
+  case "$rc" in
+    0) ok "$step" ;;
+    127) missing "$step (a command it runs is not installed: $cmd)" ;;
+    *) bad "$step (exit $rc: $cmd)" ;;
+  esac
 }
 
 # ---- shell: the repository's own scripts ----
