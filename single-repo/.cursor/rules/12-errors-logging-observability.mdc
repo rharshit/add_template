@@ -98,6 +98,9 @@ returned, real error logged) - §4.
    downstream pipeline.
 7. **Application logging is not user messaging.** A log line is for an operator; a user-facing
    message is a product surface. Never conflate them.
+8. **A logged value cannot forge a line.** A value that came from outside never adds a line or a
+   terminal control sequence: flatten or escape its control characters in the shared setup, and
+   hold that with a test.
 
 ### Levels
 
