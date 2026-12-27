@@ -3,7 +3,7 @@ description: Maintain private, per-prompt task ledgers structured as phases and 
 alwaysApply: true
 ---
 
-# Per-prompt task ledgers (required, every prompt)
+# Per-prompt task ledgers (required, every prompt that changes anything)
 
 For **every user prompt that changes anything** - code, docs, config, or state - before doing any
 work, create a **ledger** breaking the work into **phases and their tasks** - the full workflow and
