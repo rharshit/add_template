@@ -145,6 +145,44 @@ else
   fail "profiles.manifest ships release.yml.example with the artifacts profile"
 fi
 
+# The CI step that runs the pre-commit hook on a pull request is run here as it is written, in a clone
+# checked out the way the runner does it - detached, nobody recorded, nothing staged - and must pass a
+# clean change and refuse one that was committed without the hook.
+W="$(mktemp -d "${TMPDIR:-/tmp}/workflow-examples.XXXXXX")"
+trap 'rm -rf "$W"' EXIT
+step_script() { # step_script <workflow>: the run block of that step, the base branch filled in
+  awk '/- name: Run the pre-commit hook on the whole change/ { on = 1 }
+    on && /run: \|/ { body = 1; match($0, /^ */); ind = RLENGTH + 2; next }
+    body && NF && match($0, /^ */) && RLENGTH < ind { exit }
+    body { print substr($0, ind + 1) }' "$1" | sed 's/\${{ github.base_ref }}/main/g'
+}
+q() { env -u GIT_DIR -u GIT_INDEX_FILE git -c user.name=t -c user.email=t@example.com -c core.hooksPath=/dev/null "$@"; }
+for v in single-repo superproject/product-template; do
+  script="$(step_script "$TEMPLATE_ROOT/$v/.github/workflows/ci.yml.example")"
+  [ -n "$script" ] && pass "$v CI: has the hook step" || fail "$v CI: has the hook step"
+  R="$W/$(basename "$v")"
+  cp -R "$TEMPLATE_ROOT/$v" "$R"
+  q init -q -b main "$R"
+  q -C "$R" add -A
+  q -C "$R" commit -q -m "chore: base"
+  for change in clean leaked; do
+    q -C "$R" checkout -q -B "$change" main
+    printf 'a change\n' >"$R/note.txt"
+    # A fake key built here, so this file never carries one a scanner would flag.
+    [ "$change" = clean ] || printf 'key = %s\n' "AKIA""ABCDEFGHIJKLMNOP" >"$R/note.txt"
+    q -C "$R" add note.txt
+    q -C "$R" commit -q -m "chore: $change"
+    q clone -q "$R" "$W/run" && q -C "$W/run" checkout -q --detach "origin/$change"
+    OUT="$(cd "$W/run" && env -u GIT_DIR -u GIT_INDEX_FILE HOME="$W" GIT_CONFIG_NOSYSTEM=1 bash -e -c "$script" 2>&1 </dev/null)"
+    RC=$?
+    rm -rf "$W/run"
+    case "$change:$RC:$OUT" in
+      clean:0:* | leaked:1:*"possible secret"*) pass "$v CI: the hook step judges a $change change" ;;
+      *) fail "$v CI: the hook step judges a $change change (rc=$RC $OUT)" ;;
+    esac
+  done
+done
+
 # A single repository reads only itself: its examples need no extra token.
 for f in "$TEMPLATE_ROOT"/single-repo/.github/workflows/*.example; do
   if grep -qF "$TOKEN" "$f"; then fail "single-repo: $(basename "$f") needs no extra token"; else pass "single-repo: $(basename "$f") needs no extra token"; fi
