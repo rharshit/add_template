@@ -85,9 +85,26 @@ allows "git add -- src/a.txt"
 allows "git add src/a.txt docs/b.md"
 # Rule 06 records a deletion with -A scoped to named paths; only the whole tree is refused.
 allows "git add -A -- src/old.txt src/new.txt"
-allows "git add --all src/old.txt"
-blocks "git add -A -- ."
-blocks "git add -A :/"
+# -A is allowed only as `-A -- <paths>`. A word after it is no path unless the -- says so: a redirection,
+# a comment or an & stages the whole tree all the same.
+blocks "git add --all src/old.txt"
+blocks "git add -A 2>&1"
+blocks "git add -A 2>/dev/null"
+blocks "git add -A >/dev/null"
+blocks "git add -A 2>&1 | tail -3"
+blocks "git add -A &"
+blocks "git add -A # everything"
+blocks "git add -A --"
+blocks "git add -A -- 2>&1"
+for whole in . ./ ./. .. ../ ../.. :/ "':(top)'" "':(top).'" "'*'" "'**'" '"$PWD"' '"${PWD}"' '$(pwd)' \
+  '"$(git rev-parse --show-toplevel)"' "':!vendor'"; do
+  blocks "git add -A -- $whole"
+done
+allows "git add -A -- ../docs src/a.txt 2>&1"
+blocks "git checkout -- ./."
+blocks "git restore .."
+allows "git checkout \$BRANCH"
+blocks "git submodule update --init --"
 allows "git commit -m 'docs: mention git stash in prose' -- README.md"
 allows "git restore -- src/a.txt"
 allows "git checkout -- src/a.txt"
@@ -152,6 +169,23 @@ hd_blocks "a banned command on the operator line" $'git stash && cat > a.md <<\'
 hd_blocks "a heredoc a shell runs" $'bash <<\'EOF\'\ngit stash\nEOF'
 hd_blocks "a heredoc piped to a shell" $'cat <<\'EOF\' | sh\ngit add -A\nEOF'
 hd_blocks "a heredoc a remote shell runs" $'ssh host bash -s <<\'EOF\'\ngit reset --hard\nEOF'
+# What only looks like a heredoc hides nothing after it: no terminator, or the << is a shift or quoted.
+hd_blocks "a quoted << then a banned command" $'grep -rn \'<<EOF\' docs\ngit add -A'
+hd_blocks "a shift, then a banned command" $'m=$((1<<n))\ngit stash'
+hd_blocks "a message naming <<, then a banned command" $'git commit -m \'docs: say <<EOF\' -- a.md\ngit reset --hard'
+hd_blocks "a heredoc nobody closed, then a banned command" $'cat > a.md <<\'EOF\'\ngit stash'
+hd_allows "a shift, then a substitution" $'m=$((1 << n))\necho $(date)'
+hd_allows "a quoted << on a line of a longer string" $'git commit -m "docs: a\n\nwrite <<EOF there" -- a.md\necho $(date)'
+hd_allows "a document inside a command substitution" $'git commit -m "$(cat <<\'EOF\'\ndocs: x\n\ngit stash is banned\nEOF\n)" -- a.md'
+hd_blocks "a banned command after such a message" $'git commit -m "$(cat <<\'EOF\'\ndocs: x\nEOF\n)" -- a.md\ngit stash'
+# A shell can read the body in more ways than by its name on the operator's line.
+hd_blocks "source reads the body" $'source /dev/stdin <<\'EOF\'\ngit stash\nEOF'
+hd_blocks "the dot command reads the body" $'. /dev/stdin <<\'EOF\'\ngit stash\nEOF'
+hd_blocks "eval runs the body" $'eval "$(cat <<\'EOF\'\ngit stash\nEOF\n)"'
+hd_blocks "\$SHELL reads the body" $'$SHELL <<\'EOF\'\ngit stash\nEOF'
+hd_blocks "a shell named on the line before" $'bash \\\n  <<\'EOF\'\ngit stash\nEOF'
+hd_blocks "a shell named after the body" $'cat <<\'EOF\' |\ngit stash\nEOF\nsh'
+hd_allows "a document in a folder named source" $'cat > docs/source/a.md <<\'EOF\'\ngit stash\nEOF'
 hd_allows "a here-string is not a heredoc" 'cat <<< "$(date)" > f.txt'
 hd_allows "substitution only after the terminator" $'cat <<EOF > a.txt\nplain\nEOF\necho $(date)'
 hd_allows "substitution on the operator line" $'cat <<EOF > "$(mktemp)"\nplain\nEOF'
