@@ -37,7 +37,9 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 cd "$ROOT" || exit 2
 
 # Staged gitlinks whose recorded commit differs from HEAD's (mode 160000 on either side).
-BUMPED="$(git diff --cached --raw --no-renames 2>/dev/null | awk '$1 ~ /160000/ || $2 ~ /160000/ { print $NF }')"
+# The path follows the tab, and may hold a space.
+BUMPED="$(git -c core.quotePath=false diff --cached --raw --no-renames 2>/dev/null \
+  | awk -F'\t' '$1 ~ /160000/ { print $2 }')"
 if [ -z "$BUMPED" ]; then
   printf 'no product gitlink staged\nVERDICT: nothing to check\n'
   exit 0
