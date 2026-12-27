@@ -312,6 +312,32 @@ refused "an amend that hands the commit to a third person is stopped"
 C "$R" commit --allow-empty -C HEAD
 l="commit -C keeps the author of the commit it names"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+# Imported history can hold a name git would trim today, and the PC's log setting can print a
+# signature check before the name; neither makes the commit's author somebody else's.
+raw() { # raw <author name> <extra header>: HEAD becomes a commit object written as it stands
+  local id
+  id="$({
+    printf 'tree %s\nparent %s\n' "$(git -C "$R" rev-parse 'HEAD^{tree}')" "$(git -C "$R" rev-parse HEAD)"
+    printf 'author %s <eve@example.test> 1767323045 +0000\ncommitter Eve <eve@example.test> 1767323045 +0000\n' "$1"
+    printf '%b\nraw\n' "$2"
+  } | git -C "$R" hash-object -t commit -w --stdin --literally)"
+  git -C "$R" update-ref HEAD "$id"
+}
+raw 'Eve,' ''
+C "$R" commit --amend --allow-empty --no-edit
+rc_is 0 "an amend of a commit whose author's name git would trim today"
+printf '#!/usr/bin/env bash\ncat >/dev/null\necho "gpg: a signature" >&2\nexit 1\n' >"$W/bin/fake-gpg"
+chmod +x "$W/bin/fake-gpg"
+git config --global gpg.program "$W/bin/fake-gpg"
+git config --global log.showSignature true
+raw Eve 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n'
+C "$R" commit --amend --allow-empty --no-edit
+rc_is 0 "an amend of a signed commit, with log.showSignature on"
+raw Eve 'gpgsig -----BEGIN PGP SIGNATURE-----\n \n -----END PGP SIGNATURE-----\n'
+C "$R" commit --amend --allow-empty -m "reworded"
+rc_is 0 "and again with its message given on the command line"
+git config --global --unset log.showSignature
+git config --global --unset gpg.program
 C "$R" commit --amend --allow-empty -m "by eve, mine now" --reset-author
 l="an amend with --reset-author: the recorded author"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Ann Lee <ann@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
@@ -530,6 +556,14 @@ T "$S" --apply
 l="a .gitmodules path that is no product of this workspace is not written to"
 if [ "$RC" -eq 0 ] && [ -z "$(lc "$W/other" user.name)$(lc "$S/embedded" user.name)" ]; then pass "$l"; else no "$l"; fi
 cp "$W/gitmodules" "$S/.gitmodules"
+rm -f "$S/two/.git-identity"
+git -C "$S/one" config core.sshCommand "ssh -F one.cfg"
+git -C "$S/two" config core.sshCommand "ssh -F two.cfg"
+for p in one two; do git -C "$S/$p" remote set-url origin "git@github.com:acme/$p.git"; done
+T "$S" --set --ssh-key "$HOME/.ssh/work"
+l="a key named outright at the root says every ssh command it replaced, and where"
+case "$OUT" in *"$S/one"*"one.cfg"*"$S/two"*"two.cfg"*) pass "$l" ;; *) no "$l" ;; esac
+T "$S/two" --set --here --name "Bob B." --email bob@example.test --github-user bob-gh
 git -C "$S/one" worktree add -q -b seat "$W/one-seat" 2>/dev/null
 tools "$W/one-seat"
 T "$W/one-seat" --show
