@@ -11,7 +11,8 @@
 #   types      the project's type checker                         }
 #   multiarch  the build target check (rule 26), for example ./tools/multiarch-check.sh
 #   tests      the task's targeted tests                 (--tests or --full)
-#   self-tests every tracked *.test.sh under tools/ and .githooks/   (--tests or --full)
+#   self-tests every tracked *.test.sh under tools/, .githooks/ and .claude/hooks/
+#                                                        (--tests or --full)
 #   guard-pack the enumerating guard tests              (--full)
 #   full-suite the whole test suite                     (--full)
 #
@@ -111,13 +112,22 @@ shell_only() {
 
 # run_step <step>: run the configured command for a step, reporting ok, FAIL or SKIPPED.
 run_step() {
-  local step="$1" cmd first
+  local step="$1" cmd first w
   cmd="$(conf_cmd "$step")"
   if [ -z "$cmd" ]; then
     skip "$step (not configured)"
     return
   fi
-  first="${cmd%% *}"
+  # The command's own word: one or more VAR=value settings may stand before it. Not a glob, not a
+  # path expansion: only the words are read here, and sh runs the line.
+  first=""
+  set -f
+  for w in $cmd; do
+    case "$w" in [A-Za-z_]*=*) continue ;; esac
+    first="$w"
+    break
+  done
+  set +f
   if ! command -v "$first" >/dev/null 2>&1; then
     missing "$step ($first not installed)"
     return
@@ -131,7 +141,7 @@ run_step() {
 # read. An ignored file is not this repository's code.
 if [ "$STAGED" -eq 1 ]; then
   SHELL_FILES="$(git -c core.quotepath=off diff --cached --name-only --relative \
-    --diff-filter=ACMR | shell_only)"
+    --diff-filter=ACMRT | shell_only)"
 else
   SHELL_FILES="$({
     git -c core.quotepath=off ls-files
@@ -184,7 +194,7 @@ run_step multiarch
 if [ "$LEVEL" = tests ] || [ "$LEVEL" = full ]; then
   run_step tests
   self_fail=0
-  for t in $(git ls-files 'tools/*.test.sh' '.githooks/*.test.sh' 2>/dev/null); do
+  for t in $(git ls-files 'tools/*.test.sh' '.githooks/*.test.sh' '.claude/hooks/*.test.sh' 2>/dev/null); do
     "$BASH_BIN" "$t" >/dev/null 2>&1 || {
       printf '        self-test failed: %s\n' "$t"
       self_fail=1
