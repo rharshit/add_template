@@ -1,0 +1,11 @@
+# shellcheck configuration for the repository's own scripts (tools/gate.sh runs shellcheck).
+# Each disabled check is a deliberate pattern in these scripts, not a silenced defect.
+
+# SC1091: a sourced file is resolved at run time, not at lint time.
+disable=SC1091
+# SC2015: the tests' `[ cond ] && pass || fail` idiom - `pass` only prints and cannot fail.
+disable=SC2015
+# SC2016: single-quoted awk and sed programs, and test fixtures holding a literal `$` or backtick.
+disable=SC2016
+# SC2329: trap handlers and helpers that are invoked indirectly.
+disable=SC2329
