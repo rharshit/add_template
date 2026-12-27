@@ -50,14 +50,19 @@ unset GIT_DIR GIT_WORK_TREE
 
 # Recorded gitlinks: "<sha> <path>" per line, mode 160000 only.
 if [ "$MODE" = index ]; then
-  LINKS="$(git diff --cached --raw --no-renames --no-abbrev 2>/dev/null \
-    | awk '$2 == "160000" { print $4, $6 }')"
+  STAGED="$(git -c core.quotePath=false diff --cached --raw --no-renames --no-abbrev 2>/dev/null)" || {
+    printf 'check-gitlinks: the index could not be read\nVERDICT: could not check\n' >&2
+    exit 2
+  }
+  # The path follows the tab, and may hold a space.
+  LINKS="$(awk -F'\t' '{ split($1, f, " ") } f[2] == "160000" { print f[4], $2 }' <<<"$STAGED")"
   if [ -z "$LINKS" ]; then
     printf 'no gitlink staged\nVERDICT: nothing to check\n'
     exit 0
   fi
 else
-  LINKS="$(git ls-tree -r HEAD 2>/dev/null | awk '$1 == "160000" { print $3, $4 }')"
+  LINKS="$(git -c core.quotePath=false ls-tree -r HEAD 2>/dev/null \
+    | awk -F'\t' '{ split($1, f, " ") } f[1] == "160000" { print f[3], $2 }')"
 fi
 
 # Nothing to compare is not a pass: a checker that looked at nothing cannot say "verified".
