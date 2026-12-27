@@ -74,6 +74,24 @@ OUTF="$(mktemp "${TMPDIR:-/tmp}/audit.XXXXXX")" || {
 }
 trap 'rm -f "$OUTF"' EXIT
 
+# first_word <command line>: its own word, past any VAR=value settings. A setting's value may be quoted and
+# hold spaces. Only the words are read here; sh runs the line.
+first_word() {
+  local rest="$1" value
+  while :; do
+    rest="${rest#"${rest%%[! ]*}"}"
+    case "${rest%% *}" in [A-Za-z_]*=*) ;; *) break ;; esac
+    value="${rest#*=}"
+    case "$value" in
+      \"*\"*) value="${value#\"}" && rest="${value#*\"}" ;;
+      \'*\'*) value="${value#\'}" && rest="${value#*\'}" ;;
+      *\ *) rest="${value#* }" ;;
+      *) rest="" ;;
+    esac
+  done
+  printf '%s\n' "${rest%% *}"
+}
+
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in "" | "#"*) continue ;; esac
   case "$line" in *:*) ;; *) continue ;; esac
@@ -81,13 +99,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   cmd="${line#*:}"
   cmd="${cmd# }"
   [ -n "$name" ] && [ -n "$cmd" ] || continue
-  # First word of the command, ignoring leading VAR=value assignments.
-  first=""
-  for w in $cmd; do
-    case "$w" in *=*) continue ;; esac
-    first="$w"
-    break
-  done
+  first="$(first_word "$cmd")"
   if [ -z "$first" ] || ! command -v "$first" >/dev/null 2>&1; then
     if [ "$REQUIRE_TOOLS" -eq 1 ]; then
       echo "FINDING $name (${first:-?} not installed, --require-tools)"
