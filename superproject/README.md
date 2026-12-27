@@ -82,8 +82,11 @@ root rule, never relax it.
 
 1. Ask first - a new product is a structural decision (§1), and usually deserves an ADR.
 2. Create the product's own repository and push an initial commit.
-3. From the root: `git submodule add <<FILL: REMOTE_URL>> <path>`.
-4. Copy [`product-template/`](product-template/) into it and fill in every placeholder.
+3. From the root: `git submodule add <<FILL: REMOTE_URL>> <path>`, with `<path>` directly under the
+   root, never in a nested folder.
+4. Stamp it from the template folder: `./apply.sh product <path> --with <profiles>`. It copies
+   [`product-template/`](product-template/) filtered by the product's own profiles, installs its
+   hooks and writes its `.template-version`. Then fill in every placeholder.
 5. Add the product to the tables in this file and in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 6. Commit the child first, then the root pointer - per the order above.
 
