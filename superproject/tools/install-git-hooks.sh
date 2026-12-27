@@ -37,6 +37,7 @@ printf 'Git hooks installed. core.hooksPath -> .githooks\n'
 printf 'Superproject settings: push.recurseSubmodules=check, submodule.recurse=false\n'
 printf 'Active hooks:\n'
 for h in .githooks/*; do
+  case "$h" in *.test.sh) continue ;; esac
   [ -f "$h" ] && printf '  %s\n' "$(basename "$h")"
 done
 # Who commits from here (tools/git-identity.sh): applied to this clone when it is recorded.
