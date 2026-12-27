@@ -30,9 +30,8 @@ The injected directive is **conditional**: the loop governs *code implementation
 enhancement, refactor, or bugfix). A prompt that changes no code - a question, a read-only
 investigation, a docs- or rules-only edit - does not trigger the code/test steps, but the reminder
 still fires so the loop can never be missed the moment code work begins; the ask-when-unsure,
-doc-style, and issue-recording parts still apply. This is why this directive is worded
-conditionally, unlike the ledger directive the same guard emits unconditionally - a ledger applies
-to every prompt.
+doc-style, and issue-recording parts still apply. The ledger directive of the same guard covers
+every prompt that changes anything; only a purely read-only one is exempt (rule 02).
 
 The hook only injects the directive; it detects nothing and mutates nothing, and always exits 0 so a
 hook problem never blocks a prompt. If it ever fails to fire, this rule stands on its own and must
