@@ -36,6 +36,6 @@
     }
   },
   "enabledPlugins": {
-    "superpowers": true
+    "superpowers@claude-plugins-official": true
   }
 }
