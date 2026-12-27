@@ -16,6 +16,10 @@ the user before choosing one**.
    and whether it has a user interface. Products in one workspace may use different stacks.
 2. **Confirm the product identity**: name, one-line purpose, the remote URL for this submodule, and
    the cross-product contracts it will expose or consume (workspace-root `ARCHITECTURE.md`).
+3. **Confirm who commits.** Run `./tools/git-identity.sh --show`. The workspace root's answer
+   covers this product. When none is recorded, show the user what `./tools/git-identity.sh
+   --suggest` lists, ask for the name, email and GitHub user this project commits and pushes as,
+   and save the answer with `--set`. Every commit below is stopped until then.
 
 ## Initialize, one task per commit
 

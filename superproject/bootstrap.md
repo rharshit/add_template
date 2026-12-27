@@ -13,6 +13,10 @@ a `§1` decision - **ask the user before choosing**.
 1. **Confirm the workspace identity**: name, purpose, remote URL, default branch.
 2. **Confirm the products** it will track: for each, its name, purpose, stack, remote URL, and role;
    and the **communication topology** between them (who talks to whom, over what transport).
+3. **Confirm who commits.** Run `./tools/git-identity.sh --show`. When none is recorded, show the
+   user what `./tools/git-identity.sh --suggest` lists, ask for the name, email and GitHub user
+   this workspace commits and pushes as, and save the answer with `--set`; it covers every
+   product. Every commit below is stopped until then.
 
 ## Initialize, one task per commit
 

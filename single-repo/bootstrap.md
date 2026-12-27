@@ -19,6 +19,10 @@ state**. Choosing the stack is a `§1` decision - it is architectural and expens
    file already replaced or removed: delete them again before committing. Do not guess.
 2. **Confirm the project identity.** Name, one-line purpose and who it serves, remote URL, and
    default branch.
+3. **Confirm who commits.** Run `./tools/git-identity.sh --show`. When none is recorded, show the
+   user what `./tools/git-identity.sh --suggest` lists, ask for the name, email and GitHub user
+   this project commits and pushes as, and save the answer with `--set`. Every commit below is
+   stopped until then.
 
 ## Initialize, one task per commit
 
