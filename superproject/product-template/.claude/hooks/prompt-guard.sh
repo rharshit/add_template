@@ -6,8 +6,8 @@
 # runs it on EVERY prompt, before the model acts. Its stdout is injected into the model's context.
 # It emits, in order, the deterministic directives that must never be missed:
 #
-#   Part 1 - the per-prompt LEDGER directive (.cursor/rules/02-ledger-tracking.mdc). Unconditional:
-#            a ledger applies to every prompt. This project supports SEVERAL concurrent prompts, so
+#   Part 1 - the per-prompt LEDGER directive (.cursor/rules/02-ledger-tracking.mdc). Always emitted: a
+#            ledger applies to every prompt that changes anything. This project supports SEVERAL concurrent prompts, so
 #            each prompt owns its own folder .cursor/ledger/<prompt-id>/. The guard branches on
 #            whether ANY prompt ledgers exist yet (FIRST vs EXISTING) and tells the agent to ADOPT
 #            the prompt it continues or CREATE a new one - NEVER to replace or delete another.
@@ -202,7 +202,8 @@ changes something - MUST be to create a ledger for THIS prompt. Follow
   4. On 'completed': write the task's real, DETAILED output to
      .cursor/ledger/<id>/outputs/<task-id>.md (detailed enough to reuse without re-deriving), record
      that path next to the task, and VERIFY the file was written. Only then flip to 'completed'.
-  5. Commit each task by pathspec: `git add -- <paths>` then `git commit -- <paths>` (NEVER -A/-a).
+  5. Commit each task by pathspec: `git add -- <paths>` then `git commit -- <paths>`
+     (NEVER `add .`, a bare -A, or -a).
   6. The prompt is complete ONLY when every task is 'completed' with a verified output and nothing
      you edited is uncommitted. Only then delete ONLY your .cursor/ledger/<id>/ folder, remove ONLY your prompts.md
      entry, and print exactly: "Ledger cleared for prompt <id>, outputs cleared, all tasks completed."
@@ -281,7 +282,7 @@ Invariants:
     "do not commit" this request; NEVER add a co-author or attribution trailer. `git push` and any
     rewrite of published history need explicit approval, except a push a standing grant in rule 01
     covers; the commit/push order (master 14) is unchanged.
-  - Commit by pathspec (`git commit -- <paths>`), never -A/-a (02-ledger-tracking.mdc); when several
+  - Commit by pathspec (`git commit -- <paths>`), never `add .`, a bare -A, or -a (02-ledger-tracking.mdc); when several
     sessions write at once, rule 09 adds worktrees and file locks.
 
 The authoritative, full text is .cursor/rules/07-task-execution-workflow.mdc - read it before any
