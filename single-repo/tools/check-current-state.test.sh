@@ -250,5 +250,29 @@ RC=$?
 expect "12 a slow block writer still reads as dated and verified" 0 verified "dated 2026-12-18"
 lacks "12 no block file is read before it exists" "No such file"
 
+# 13: a superproject's block may speak for its products. A name written with a product's folder is held
+# to that product, and a product's pipeline that runs must be named; a staged one, or a product that is
+# not checked out here, is not asked for.
+P5="$W/p5"
+project "$P5" ci.yml
+mkdir -p "$P5/web/.github/workflows" "$P5/api/.github/workflows" "$P5/away"
+printf 'on: push\n' >"$P5/web/.github/workflows/deploy.yml"
+printf 'on: push\n' >"$P5/api/.github/workflows/ci.yml.example"
+printf '[submodule "web"]\n\tpath = web\n[submodule "api"]\n\tpath = api\n[submodule "away"]\n\tpath = away\n' >"$P5/.gitmodules"
+state() { # state <text>: rule 16 with one dated block holding it; runs the checker
+  printf -- '---\n---\n\n## Current state (2026-12-18)\n\n- **Pipeline:** `ci.yml` runs%s\n' "$1" >"$P5/.cursor/rules/16-ci.mdc"
+  O="$(cd "$P5" && bash tools/check-current-state.sh 2>&1)"
+  RC=$?
+}
+state ', and `web/.github/workflows/deploy.yml` in web.'
+expect "13 a product's workflow, named with its folder, is found there" 0 verified "web/.github/workflows/deploy.yml"
+state ', and `web/.github/workflows/gone.yml` in web, `web/.github/workflows/deploy.yml` too.'
+expect "13 one that is not there is a finding" 1 finding "names web/.github/workflows/gone.yml, which is not there"
+state '.'
+expect "13 a product's running workflow that no block names is a finding" 1 finding "web/.github/workflows/deploy.yml is named by no"
+lacks "13 a product's staged example is not asked for" "api/.github"
+state ', `web/.github/workflows/deploy.yml` in web and `away/.github/workflows/x.yml` in away.'
+expect "13 a product that is not checked out is not judged" 0 verified "away is not checked out here"
+
 echo "check-current-state.test.sh: $PASS passed, $FAILS failed"
 [ "$FAILS" -eq 0 ]
