@@ -210,6 +210,61 @@ CODE=$?
   || fail "clash: --force replaces them and says which (got $CODE out=$OUT)"
 rm -rf "$root"
 
+# --- Case 4d: links and folders in the way --------------------------------------------------
+# Writing through a link would change what it points at, outside the project too.
+root="$(setup_project single-repo)"
+init_git "$root"
+mkdir "$root/shared"
+printf 'SHARED\n' >"$root/shared/AGENTS.md"
+ln -s AGENTS.md "$root/CLAUDE.md"
+ln -s shared/none.md "$root/SECURITY.md"
+ln -s shared/AGENTS.md "$root/AGENTS.md"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 3 ] && contains "$OUT" "  AGENTS.md (a link)" && contains "$OUT" "  CLAUDE.md (a link)" \
+  && contains "$OUT" "  SECURITY.md (a link)"; then
+  pass "links: listed as links, a dangling one too, exit 3"
+else fail "links: listed as links, a dangling one too, exit 3 (got $CODE out=$OUT)"; fi
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --force 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 0 ] && [ "$(cat "$root/shared/AGENTS.md")" = SHARED ] && [ ! -e "$root/shared/none.md" ] \
+  && [ ! -L "$root/AGENTS.md" ] && [ ! -L "$root/CLAUDE.md" ] \
+  && ! cmp -s "$root/AGENTS.md" "$root/CLAUDE.md"; then
+  pass "links: --force replaces the link and leaves what it points at"
+else fail "links: --force replaces the link and leaves what it points at (got $CODE out=$OUT)"; fi
+rm -rf "$root"
+root="$(setup_project single-repo)"
+init_git "$root"
+mkdir -p "$root/LICENSE" "$root/elsewhere"
+ln -s elsewhere "$root/docs"
+printf 'a file\n' >"$root/tools"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --force 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 3 ] && contains "$OUT" "LICENSE (a folder, where a file goes)" \
+  && contains "$OUT" "docs (a link, where a folder goes)" && contains "$OUT" "tools (a file, where a folder goes)" \
+  && [ ! -e "$root/README.md" ] && [ -z "$(find "$root/elsewhere" "$root/LICENSE" -type f)" ]; then
+  pass "in the way: a folder, a link or a file of the wrong kind stops it, even with --force"
+else fail "in the way: a folder, a link or a file of the wrong kind stops it, even with --force (got $CODE out=$OUT)"; fi
+rm -rf "$root"
+
+# --- Case 4e: every printed command works in a folder with a space ---------------------------
+base="$(mktemp -d "${TMPDIR:-/tmp}/apply-test.XXXXXX")"
+root="$(setup_project single-repo)"
+mv "$root" "$base/my project"
+root="$base/my project"
+printf 'mine\n' >"$root/README.md"
+OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh single-repo --with service 2>&1)"
+next="$(grep -E '^  cd .*--force$' <<<"$OUT")"
+OUT="$(CLAUDE_CLI=nope bash -c "$next" 2>&1)"
+next="$(grep -E '^  cd .*git init.*--force$' <<<"$OUT")"
+OUT="$(CLAUDE_CLI=nope bash -c "$next" 2>&1)"
+CODE=$?
+if [ "$CODE" -eq 0 ] && grep -qx 'profiles: service' "$root/.template-version" && [ -d "$root/.git" ] \
+  && contains "$OUT" 'my\ project && git commit'; then
+  pass "a folder with a space: each printed command runs as pasted"
+else fail "a folder with a space: each printed command runs as pasted (got $CODE next=$next out=$OUT)"; fi
+rm -rf "$base"
+
 # --- Case 4c: before git init, the command printed to run next keeps the profiles ------------
 # Pasting it must give what was asked for: without them .template-version records none, and the profile
 # files stay on disk, unstaged.
@@ -618,10 +673,10 @@ CODE=$?
 [ "$CODE" -eq 3 ] && pass "product: refuses to overwrite without --force" \
   || fail "product: refuses to overwrite without --force (got $CODE)"
 # --force re-stamps: .template-version then records the profiles given now, none when --with is
-# left out, so the usage (printed with the refusal above) must say so before anyone runs it.
-if contains "$OUT" "the profiles recorded become the --with given now"; then
-  pass "product: the refusal's usage says --force re-records the profiles"
-else fail "product: the refusal's usage says --force re-records the profiles ($OUT)"; fi
+# left out, so the refusal above must say so before anyone runs it.
+if contains "$OUT" "re-records .template-version with these profiles: none" && contains "$OUT" "apply.sh product prod --force"; then
+  pass "product: the refusal says --force re-records the profiles, and prints the command"
+else fail "product: the refusal says --force re-records the profiles, and prints the command ($OUT)"; fi
 OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh product prod --force 2>&1)"
 CODE=$?
 if [ "$CODE" -eq 0 ] && grep -qx 'profiles: none' "$p/.template-version"; then
@@ -638,6 +693,12 @@ CODE=$?
 [ "$CODE" -eq 2 ] && contains "$OUT" "directly under" && [ ! -e "$root/apps/web/CLAUDE.md" ] \
   && pass "product: a nested path is refused, exit 2" \
   || fail "product: a nested path is refused, exit 2 (got $CODE out=$OUT)"
+printf 'template_sha: %s\nvariant: product\nprofiles: none\n' "$(tgit "$root/template" rev-parse HEAD)" \
+  >"$root/apps/web/.template-version"
+OUT="$(cd "$root/template" && bash ./apply.sh product apps/web --diff 2>&1)"
+! contains "$OUT" "directly under" && contains "$OUT" "Template drift for" \
+  && pass "product: one applied to a nested path before can still be compared" \
+  || fail "product: one applied to a nested path before can still be compared ($OUT)"
 OUT="$(cd "$root/template" && bash ./apply.sh product nowhere 2>&1)"
 CODE=$?
 [ "$CODE" -eq 2 ] && contains "$OUT" "product folder not found" \
