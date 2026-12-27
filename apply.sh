@@ -615,6 +615,7 @@ fi
 
 # ---- 3. record which template version was applied ----
 printf '3. Writing .template-version...\n'
+[ ! -L "$VERSION_FILE" ] || rm -f "$VERSION_FILE" # as for every other file: what it points at stays
 {
   printf '# Written by %s/apply.sh. Read by apply.sh --diff to bring the project forward.\n' "$TEMPLATE_NAME"
   printf 'template_sha: %s\n' "$TEMPLATE_SHA"
