@@ -4,11 +4,11 @@ Conventions for `<<FILL: PRODUCT_NAME>>`. The canonical rules live in the **work
 `.cursor/rules/`; this file records the **concrete choices** that make those language-agnostic
 rules executable for this product - the toolchain, the log format, the naming conventions.
 
-**This is a product copy.** Every section marked shared below is a **byte-identical kernel** taken
-from the workspace-root `CODE_STYLE.md`, which is authoritative, in the **same order**. Never
-reword a kernel here. Product-specific practice is **appended below** the kernel, as bullets or a
-`###` subsection, and never allowed to displace it. When a kernel changes at root, update this
-copy in the same change set.
+**This is a product copy.** The shared sections have the headings and the order of the
+workspace-root `CODE_STYLE.md`, which is authoritative, and its text, the **kernel**, except for
+links, filled-in values and what a submodule changes. Never reword a kernel here. Product-specific
+practice is **appended below** the kernel, as bullets or a `###` subsection, and never allowed to
+displace it. When a kernel changes at root, update this copy in the same change set.
 
 Read this before writing or changing code (§3). Update it whenever you introduce a new convention,
 pattern, or dependency practice, or when a section has drifted from reality. Never tighten it in a
@@ -64,7 +64,7 @@ Aligns with §10 and §14, full text in the workspace-root
 
 - **Commit each task as you complete it, by default** - the only exception is an explicit "do not
   commit" this request. Never add a co-author or attribution trailer; `git push` and history
-  rewrites need explicit approval.
+  rewrites need explicit approval, except a push that a standing grant in rule 01 covers.
 - **This repository is a submodule.** Commit and push **here first**; the workspace root records
   the new gitlink SHA only afterwards, and pushes last. A root pointing at an unpushed SHA here
   breaks every clone.

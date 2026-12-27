@@ -6,10 +6,11 @@ here, and it is the **authoritative copy of every shared section**.
 
 Each product has its own `CODE_STYLE.md`. The shared sections below - no-emoji, git order, Strict
 TDD, best practices and lifecycle, concurrency, errors and logging, documentation format, and the
-`TODO.md` format - appear in **every** copy with **identical heading text**, a **byte-identical
-kernel**, and the **same order**. This file wins. Product-specific practice is appended **below**
-the kernel in that product's copy, never woven into it. When a kernel changes, update every copy
-in the same change set.
+`TODO.md` format - appear in **every** copy with **identical heading text**, in the **same order**.
+Their text, the **kernel**, is the same too, except for links, filled-in values and what a
+submodule changes. This file wins. Product-specific practice is appended **below** the kernel in
+that product's copy, never woven into it. When a kernel changes, update every copy in the same
+change set.
 
 Read this before writing or changing code (§3). Update it in the same change set whenever you
 introduce a new convention, pattern, or dependency practice, or when a section has drifted from
@@ -74,7 +75,7 @@ Aligns with §10 and §14, full text in
 
 - **Commit each task as you complete it, by default** - the only exception is an explicit "do not
   commit" this request. Never add a co-author or attribution trailer; `git push` and history
-  rewrites need explicit approval.
+  rewrites need explicit approval, except a push that a standing grant in rule 01 covers.
 - **Children first, root last.** Commit inside each changed product, push those product remotes,
   then `git add <product>` at root to record the new gitlink, commit root, and push root last -
   so no published parent points at an unpublished child SHA. See
