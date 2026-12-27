@@ -21,10 +21,11 @@ document belongs to is not a matter of taste; it is the rule.
 | `ARCHITECTURE.md` | Cross-product topology, communication channels, and the **canonical** cross-product contracts | That product's own module layout, its communication, and its **own side** of the contract |
 | `<package>/ARCHITECTURE.md` | - | Per significant package: purpose, files, components, concurrency |
 | `<package>/API.md` | - | Per package that exposes or calls an API: endpoints, contracts, request/response, per-field meaning |
-| `CODE_STYLE.md` | The shared kernel - **authoritative** | The same kernel byte-identical, plus that product's specifics appended |
+| `CODE_STYLE.md` | The shared kernel - **authoritative** | The same kernel (§3), plus that product's specifics appended |
 | `SETUP.md` | Clone with submodules; pointers to each product's setup | That product's full toolchain, install, configure, verify |
 | `TODO.md` | Cross-product coordination and workspace meta | That product's own tasks |
 | `issues.md` | Cross-product defects: the wire contract, the shared trust model, the platform | Defects internal to that product |
+| `issues-removed.md` | One line per entry removed from `issues.md` | The same |
 | `CONTRIBUTING.md` | The workflow, including submodule commit and push order | Optional; may add product specifics |
 | `CHANGELOG.md` | Workspace meta changes | That product's user-visible changes |
 | `SECURITY.md` | Vulnerability reporting for the whole system | Optional; usually links to root |
@@ -158,7 +159,8 @@ Each shape is a **minimum**, not a closed list. A doc may add role-appropriate s
   files rather than copying them.
 - **`CODE_STYLE.md`** - conventions; carries the canonical `TODO.md` format and the concrete
   toolchain. H1 is `# Code Style - <Project>`. Shared sections stay aligned across every copy:
-  **identical heading text, byte-identical kernel, same order, root authoritative** (§3).
+  **identical heading text, same kernel, same order, root authoritative** (§3 names what may
+  differ).
   Product specifics are appended **below** the kernel, never woven into it.
 - **`CLAUDE.md`** and **`AGENTS.md`** - thin indexes. The **root** file is a superproject
   aggregator: what the workspace is, the cross-product rules, and per-product command and
