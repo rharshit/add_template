@@ -18,6 +18,9 @@ desktop.ini
 .env.*
 !.env.example
 
+# Who commits and pushes from this PC (tools/git-identity.sh): one per PC, asked for, never committed
+.git-identity
+
 # Key and credential files: a private key, a keystore, an SSH identity (each named, never id_*, so
 # a file such as id_mapping.md stays visible), a cloud credentials file, the package-registry and
 # netrc tokens. The pre-commit hook refuses the same names, whatever they hold (tools/gate.conf

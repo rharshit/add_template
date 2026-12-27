@@ -39,4 +39,13 @@ printf 'Active hooks:\n'
 for h in .githooks/*; do
   [ -f "$h" ] && printf '  %s\n' "$(basename "$h")"
 done
+# Who commits from here (tools/git-identity.sh): applied to this clone when it is recorded.
+if [ -f tools/git-identity.sh ]; then
+  if WHO="$(bash tools/git-identity.sh --apply 2>/dev/null </dev/null)"; then
+    printf '\nGit identity applied to this clone:\n%s\n' "$WHO"
+  else
+    printf '\nNo git identity is recorded for this project, so commits are stopped until one is.\n'
+    printf 'Record it with ./tools/git-identity.sh --ask, or --suggest and --set from an agent session.\n'
+  fi
+fi
 printf '\nA refused commit is fixed and staged again; the hooks are never bypassed.\n'

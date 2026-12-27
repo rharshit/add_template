@@ -8,8 +8,9 @@
 #
 # It resolves the target project as the PARENT of its own directory, copies the chosen variant's
 # files (the core, plus any opt-in profiles named with --with) into that project, makes sure the
-# project ignores this template folder, writes .template-version, installs the git hooks,
-# best-effort installs the external plugin(s), then STAGES exactly the applied files by path and
+# project ignores this template folder, writes .template-version, installs the git hooks, records
+# who commits and pushes from the project on this PC (asked for in a terminal, before the first
+# commit), best-effort installs the external plugin(s), then STAGES exactly the applied files by path and
 # prints the commit command - it never commits for you. In every copied Markdown file (.md, .mdc)
 # a link to a file of a profile not chosen is written as its link text, and in CLAUDE.md,
 # AGENTS.md and rule 00 an index table row that links such a file is dropped, so nothing links
@@ -487,7 +488,8 @@ if [ "$DRY" -eq 1 ]; then
   ign=""
   [ "$VARIANT" = product ] || ign="ensure $TEMPLATE_NAME/ is in .gitignore, "
   printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
-  printf 'install the git hooks, and stage the files above by path. Nothing was changed.\n'
+  printf 'install the git hooks, record who commits here (asked in a terminal), and stage the files\n'
+  printf 'above by path. Nothing was changed.\n'
   if filtered CLAUDE.md; then
     printf 'A link to a file left out would be written as its text; CLAUDE.md, AGENTS.md and\n'
     printf 'rule 00 would lose the index rows that link one.\n'
@@ -571,8 +573,27 @@ else
   printf '     cd %s && git init\n' "$TARGET"
 fi
 
-# ---- 5. best-effort external plugin install (optional; settings.json declares it) ----
-printf '5. Optional external plugins...\n'
+# ---- 5. who commits and pushes from this project (asked before its first commit) ----
+printf '5. Git identity for this project...\n'
+IDENTITY=0
+if [ "$IS_GIT" -ne 1 ]; then
+  printf '   asked once this is a git repository: see step 4.\n'
+elif [ ! -f "$TARGET/tools/git-identity.sh" ]; then
+  printf '   tools/git-identity.sh not found; skipping.\n'
+  IDENTITY=1
+else
+  identity() { (cd "$TARGET" && bash ./tools/git-identity.sh "$@"); }
+  identity --apply >/dev/null 2>&1 </dev/null && IDENTITY=1
+  if [ "$IDENTITY" -eq 0 ] && [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && identity --ask; then
+    IDENTITY=1
+  else
+    # Recorded: what it is. Not recorded: how to record it, with the suggestions.
+    identity --show 2>&1 </dev/null | sed 's/^/   /'
+  fi
+fi
+
+# ---- 6. best-effort external plugin install (optional; settings.json declares it) ----
+printf '6. Optional external plugins...\n'
 if [ "$VARIANT" = product ]; then
   printf '   skipped for a product: the project-level apply handles them.\n'
 elif command -v "$CLAUDE_CLI" >/dev/null 2>&1; then
@@ -586,8 +607,8 @@ else
   printf '   agent CLI not found; the enabledPlugins block in .claude/settings.json will prompt to install superpowers on open.\n'
 fi
 
-# ---- 6. stage applied files by path; never commit ----
-printf '6. Git status...\n'
+# ---- 7. stage applied files by path; never commit ----
+printf '7. Git status...\n'
 if [ "$IS_GIT" -eq 1 ]; then
   # Stage by explicit path: exactly the files this run copied, plus .gitignore and the version
   # stamp. Never stage the whole tree, which would sweep the project's own untracked files in.
@@ -607,6 +628,7 @@ fi
 # ---- done: report + next steps ----
 printf '\nRules applied.\n'
 if [ "$IS_GIT" -eq 1 ]; then
+  [ "$IDENTITY" -eq 1 ] || printf 'Record the git identity first (step 5): the commit is stopped until then.\n'
   printf 'Review, then commit (this script never commits for you):\n'
   if [ "$VARIANT" = product ]; then
     printf '  cd %s && git commit -m "chore: apply the product template"\n' "$TARGET"
