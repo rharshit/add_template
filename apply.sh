@@ -28,11 +28,13 @@
 #               submodule first). `product <path> --diff` later brings that product forward.
 #   --with      opt-in profiles from profiles.manifest: interface, service, artifacts, spec,
 #               multi-session, multi-tenant, offline-sync, ai. Without it, only the core is applied.
-#   --force     overwrite an existing rule set (a project that already has .cursor/rules/), and
-#               re-record .template-version: the profiles recorded become the --with given now,
-#               none when --with is left out. Pass the profiles again to keep them; files of a
+#   --force     overwrite an existing rule set (a project that already has .cursor/rules/), or other
+#               files of the project's own that the template also ships, and re-record
+#               .template-version: the profiles recorded become the --with given now, none when
+#               --with is left out. Pass the profiles again to keep them; files of a
 #               profile dropped this way stay on disk, untracked by the record.
-#   --dry-run   print what would be copied and written; change nothing
+#   --dry-run   print what would be copied and written, and which of the project's own files would be
+#               replaced; change nothing
 #   --diff      compare the project with this template three ways, against the template at the
 #               sha recorded in .template-version: an update (the template changed a file the
 #               project left untouched), a new or removed file, and a merge (both changed it), and
@@ -44,7 +46,7 @@
 # Exit codes: 0 done (for --diff: no template update waiting), 1 a failure (for --diff: the
 # template moved and the project has an update, new or removed file, or merge to take), 2 bad
 # usage (for --diff: no recorded sha this template can resolve, so it could not check), 3 an
-# existing rule set without --force.
+# existing rule set, or a file of the project's own that would be replaced, without --force.
 #
 # The `claude` CLI used for the plugin step can be overridden with the CLAUDE_CLI environment
 # variable (used by the tests); it defaults to `claude`.
@@ -82,9 +84,9 @@ folder ($PROJECT_ROOT).
   product <path> stamp one product checkout (relative to the project root) from
                  superproject/product-template/, so --diff can bring it forward later
   --with LIST    comma-separated opt-in profiles: $(known_profiles | tr '\n' ' ')
-  --force        overwrite an existing rule set (project already has .cursor/rules/) and
-                 re-record .template-version: the profiles recorded become the --with given now,
-                 none when --with is left out
+  --force        overwrite an existing rule set (project already has .cursor/rules/), or other
+                 files of its own that the template also ships, and re-record .template-version:
+                 the profiles recorded become the --with given now, none when --with is left out
   --dry-run      print what would happen; change nothing
   --diff         three-way drift against the template version recorded at apply time;
                  exit 1 when the template moved under the project; change nothing. The
@@ -149,6 +151,9 @@ if [ -n "$PRODUCT_PATH" ]; then
   esac
   [ -d "$TARGET" ] || die "product folder not found: $TARGET (add the submodule first)"
   TARGET="$(cd "$TARGET" && pwd)"
+  # Its links to the workspace rules, and the root's product checks, both count on this.
+  [ "$(cd "$TARGET/.." && pwd -P)" = "$(cd "$PROJECT_ROOT" && pwd -P)" ] \
+    || die "a product sits directly under the workspace root ($PROJECT_ROOT), not at $PRODUCT_PATH"
 fi
 VERSION_FILE="$TARGET/.template-version"
 if [ "$DIFF" -eq 1 ] && [ -f "$VERSION_FILE" ]; then
@@ -480,11 +485,26 @@ EOF
   exit 0
 fi
 
+# The project's own files this apply would replace: they exist, and differ from what it would write.
+CLASHES="$(while IFS= read -r rel; do
+  [ -n "$rel" ] && [ -e "$TARGET/$rel" ] || continue
+  render "$VARIANT_DIR/$rel" "$rel" | cmp -s - "$TARGET/$rel" || printf '%s\n' "$rel"
+done <<<"$FILES")"
+# The arguments of this run, for a command printed to run again.
+RERUN="$VARIANT"
+[ "$VARIANT" = product ] && RERUN="product $PRODUCT_PATH"
+[ -n "$WITH" ] && RERUN="$RERUN --with $WITH"
+
 # ---- --dry-run: report only; before the overwrite guard, so it runs on an applied project ----
 if [ "$DRY" -eq 1 ]; then
   printf 'Dry run: would apply "%s" (profiles: %s) into %s\n' "$VARIANT" "${WITH:-none}" "$TARGET"
   printf 'Files that would be copied:\n'
-  printf '%s\n' "$FILES" | sed '/^$/d; s/^/  /'
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    if grep -qxF -- "$rel" <<<"$CLASHES"; then
+      printf '  %s (exists: would be replaced)\n' "$rel"
+    else printf '  %s\n' "$rel"; fi
+  done <<<"$FILES"
   ign=""
   [ "$VARIANT" = product ] || ign="ensure $TEMPLATE_NAME/ is in .gitignore, "
   printf 'Would %swrite .template-version (template_sha %s),\n' "$ign" "$TEMPLATE_SHA"
@@ -496,6 +516,8 @@ if [ "$DRY" -eq 1 ]; then
   fi
   if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
     printf 'Note: %s already has .cursor/rules/, so a real run needs --force.\n' "$TARGET"
+  elif [ -n "$CLASHES" ] && [ "$FORCE" -ne 1 ]; then
+    printf 'Note: %s has files of its own that would be replaced, so a real run needs --force.\n' "$TARGET"
   fi
   exit 0
 fi
@@ -504,6 +526,17 @@ fi
 if [ -d "$TARGET/.cursor/rules" ] && [ "$FORCE" -ne 1 ]; then
   die "$TARGET already has .cursor/rules/ - refusing to overwrite. Re-run with --force to \
 replace it." 3
+fi
+# ---- safety: nor the project's own README, licence or ignore file ----
+if [ -n "$CLASHES" ] && [ "$FORCE" -ne 1 ]; then
+  {
+    printf 'apply.sh: %s already has these files, and they would be replaced:\n' "$TARGET"
+    printf '  %s\n' "${CLASHES//$'\n'/$'\n  '}"
+    printf 'Nothing was changed. Commit them, or move them aside, so that nothing of yours is lost; then\n'
+    printf 'replace them, and copy back into the new files what you want to keep:\n'
+    printf '  cd %s && ./%s/apply.sh %s --force\n' "$PROJECT_ROOT" "$TEMPLATE_NAME" "$RERUN"
+  } >&2
+  exit 3
 fi
 
 printf 'Applying "%s" template (profiles: %s) into: %s\n\n' "$VARIANT" "${WITH:-none}" "$TARGET"
@@ -520,6 +553,7 @@ while IFS= read -r rel; do
 done <<EOF
 $FILES
 EOF
+[ -z "$CLASHES" ] || printf '   replaced %s\n' "${CLASHES//$'\n'/$'\n   replaced '}"
 printf '   done.\n'
 
 # ---- 2. ensure the project ignores this template folder (a product never holds it) ----
@@ -639,10 +673,10 @@ if [ "$IS_GIT" -eq 1 ]; then
 else
   printf 'Initialise git, re-run with --force, then commit:\n'
   if [ "$VARIANT" = product ]; then
-    printf '  cd %s && git init && cd %s && ./%s/apply.sh product %s --force\n' "$TARGET" \
-      "$PROJECT_ROOT" "$TEMPLATE_NAME" "$PRODUCT_PATH"
+    printf '  cd %s && git init && cd %s && ./%s/apply.sh %s --force\n' "$TARGET" \
+      "$PROJECT_ROOT" "$TEMPLATE_NAME" "$RERUN"
   else
-    printf '  cd %s && git init && ./%s/apply.sh %s --force\n' "$TARGET" "$TEMPLATE_NAME" "$VARIANT"
+    printf '  cd %s && git init && ./%s/apply.sh %s --force\n' "$TARGET" "$TEMPLATE_NAME" "$RERUN"
   fi
 fi
 
