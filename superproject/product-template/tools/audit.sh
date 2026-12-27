@@ -74,22 +74,32 @@ OUTF="$(mktemp "${TMPDIR:-/tmp}/audit.XXXXXX")" || {
 }
 trap 'rm -f "$OUTF"' EXIT
 
-# first_word <command line>: its own word, past any VAR=value settings. A setting's value may be quoted and
-# hold spaces. Only the words are read here; sh runs the line.
+# first_word <command line>: its own word, past any VAR=value settings, read as sh reads it: quotes, an
+# escape, and a $( ) or a group hold their spaces.
 first_word() {
-  local rest="$1" value
-  while :; do
-    rest="${rest#"${rest%%[! ]*}"}"
-    case "${rest%% *}" in [A-Za-z_]*=*) ;; *) break ;; esac
-    value="${rest#*=}"
-    case "$value" in
-      \"*\"*) value="${value#\"}" && rest="${value#*\"}" ;;
-      \'*\'*) value="${value#\'}" && rest="${value#*\'}" ;;
-      *\ *) rest="${value#* }" ;;
-      *) rest="" ;;
+  local s="$1" word="" quote="" depth=0 c i
+  for ((i = 0; i < ${#s}; i++)); do
+    c="${s:i:1}"
+    if [ "$c" = "\\" ] && [ "$quote" != "'" ]; then
+      word="$word${s:i:2}"
+      i=$((i + 1))
+      continue
+    fi
+    case "$quote$c" in
+      "''" | '""') quote="" ;;
+      [\'\"]?) ;;
+      \' | \") quote="$c" ;;
+      "(") depth=$((depth + 1)) ;;
+      ")") depth=$((depth - 1)) ;;
+      [[:blank:]])
+        if [ "$depth" -eq 0 ]; then
+          case "$word" in "" | [A-Za-z_]*=*) word="" && continue ;; *) break ;; esac
+        fi
+        ;;
     esac
+    word="$word$c"
   done
-  printf '%s\n' "${rest%% *}"
+  case "$word" in [A-Za-z_]*=*) ;; *) printf '%s\n' "$word" ;; esac
 }
 
 while IFS= read -r line || [ -n "$line" ]; do
