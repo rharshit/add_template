@@ -116,6 +116,15 @@ jobs:
       - name: Static analysis
         run: <<FILL: SAST_COMMAND>>
 
+  docs:
+    name: Documentation gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@<<FILL: COMMIT_SHA>>
+
       - name: No placeholders left
         run: ./tools/check-placeholders.sh
 
