@@ -256,6 +256,23 @@ mkdir "$W/plain"
 OUT="$(cd "$W/plain" && bash "$TOOL" 2>&1)"
 RC=$?
 { [ "$RC" -eq 2 ] && [ "$(last)" = "VERDICT: could not check" ]; } && pass "not a repo: exit 2" || fail "not a repo (rc=$RC out=$OUT)"
+# A session's own worktree of a product may stand at the top level beside it. It is that product at
+# another commit, half edited perhaps, and is not judged; the product's checkout is, and so is one that
+# belongs to a linked worktree of the root, whose .git file also names a worktrees folder.
+both seatprod 00-a.mdc 02-c.mdc
+both seatprod-feature 99-gone.mdc
+printf 'gitdir: %s/.git/modules/seatprod/worktrees/seatprod-feature\n' "$R" >"$R/seatprod-feature/.git"
+run
+if contains "$OUT" "checking seatprod-feature" || contains "$OUT" "99-gone"; then
+  fail "a linked worktree of a product is not a product ($OUT)"
+else pass "a linked worktree of a product is not a product"; fi
+contains "$OUT" "checking seatprod" && pass "the product beside it still is" || fail "the product beside it still is ($OUT)"
+printf 'gitdir: %s/.git/worktrees/docs/modules/seatprod\n' "$R" >"$R/seatprod-feature/.git"
+run
+contains "$OUT" "99-gone" && pass "a product checked out in a linked root worktree is judged" \
+  || fail "a product checked out in a linked root worktree is judged ($OUT)"
+rm -r "$R/seatprod" "$R/seatprod-feature"
+
 OUT="$(bash "$TOOL" --help 2>&1)"
 RC=$?
 { [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"

@@ -149,6 +149,15 @@ RC=$?
 OUT="$(bash "$TOOL" --root "$W/missing" 2>&1)"
 RC=$?
 [ "$RC" -eq 2 ] && pass "--root that does not exist: exit 2" || fail "--root missing (rc=$RC)"
+# A session's own worktree of a product, beside it at the top level, is not another product.
+fresh
+stub_product app "$OPT; echo 'VERDICT: verified'"
+stub_product app-feature 'exit 1'
+printf 'gitdir: %s/.git/modules/app/worktrees/app-feature\n' "$SP" >"$SP/app-feature/.git"
+run
+{ [ "$RC" -eq 0 ] && ! contains "$OUT" "app-feature"; } && pass "a linked worktree of a product is not a product" \
+  || fail "a linked worktree of a product is not a product (rc=$RC out=$OUT)"
+
 OUT="$(bash "$TOOL" --help 2>&1)"
 RC=$?
 { [ "$RC" -eq 0 ] && contains "$OUT" "Usage"; } && pass "--help: exit 0" || fail "--help (rc=$RC)"
