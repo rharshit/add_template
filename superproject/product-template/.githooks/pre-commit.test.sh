@@ -273,7 +273,18 @@ for grc in 1 3 2 130 137; do
     *) fail "gate exit $grc: verdict handled (rc=$RC out=$OUT)" ;;
   esac
 done
-git -C "$R" rm -q tools/gate.sh
+# A step the project never configured is said at every commit: the gate passes without it, and its own
+# output is not shown when it passes. The build-target step is only some projects', so it is not named.
+printf '#!/usr/bin/env bash\nfor s in format lint multiarch; do echo "SKIPPED $s (not configured)"; done\n' >"$R/tools/gate.sh"
+chmod +x "$R/tools/gate.sh"
+git -C "$R" add tools/gate.sh
+OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1)"
+RC=$?
+l="a passing gate with unconfigured steps: accepted, and the steps are named"
+case "$RC:$OUT" in 0:*"without format lint"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+case "$OUT" in *multiarch*) fail "the optional build-target step is not named ($OUT)" ;; *) pass "the optional build-target step is not named" ;; esac
+git -C "$R" rm -q --cached tools/gate.sh
+rm "$R/tools/gate.sh"
 git -C "$R" -c core.hooksPath=/dev/null commit -q -m "chore: drop the gate stub"
 mkdir -p "$R/tools"
 for grc in 1 3; do

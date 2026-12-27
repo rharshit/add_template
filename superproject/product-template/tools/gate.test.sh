@@ -94,6 +94,17 @@ contains "$OUT" "VERDICT: incomplete" && pass "missing toolchain: verdict incomp
 contains "$OUT" "SKIPPED format (no-such-tool-xyz not installed)" && pass "missing toolchain: reported" || fail "missing toolchain: reported ($OUT)"
 contains "$OUT" "SKIPPED types (not configured)" && pass "unconfigured step: reported" || fail "unconfigured step: reported"
 
+# A command may start with its own settings, as a run in another time zone does: the tool looked for is
+# the first word that is not one, and the command runs with them.
+repo "lint: ZONE=there okcmd lint
+types: ZONE=there no-such-tool-xyz"
+: >"$W/log"
+run
+{ [ "$RC" -eq 3 ] && contains "$OUT" "ok lint" && [ "$(cat "$W/log")" = "ran lint" ]; } \
+  && pass "a step that starts with VAR=value runs" || fail "a step that starts with VAR=value runs (rc=$RC out=$OUT)"
+contains "$OUT" "SKIPPED types (no-such-tool-xyz not installed)" && pass "and names its command, not the setting" \
+  || fail "and names its command, not the setting ($OUT)"
+
 # A step that is not configured is a reported skip, not a missing tool: the gate can still pass.
 repo "lint: okcmd lint"
 run
@@ -177,6 +188,29 @@ git -C "$W/r" rm -q --cached tools/a.sh
 run --staged
 contains "$OUT" "ok shell (0 files)" && pass "--staged, nothing staged: 0 files read" \
   || fail "--staged, nothing staged: 0 files read ($OUT)"
+
+# A tracked link replaced by a file is new content, like any other staged change.
+repo "lint: okcmd lint"
+printf 'x\n' >"$W/r/target"
+ln -s ../target "$W/r/tools/link.sh"
+git -C "$W/r" add target tools/link.sh
+git -C "$W/r" -c core.hooksPath=/dev/null commit -q -m "chore: a link"
+rm "$W/r/tools/link.sh"
+printf '#!/usr/bin/env bash\nif then\n' >"$W/r/tools/link.sh"
+git -C "$W/r" add tools/link.sh
+run --staged
+{ [ "$RC" -eq 1 ] && contains "$OUT" "tools/link.sh"; } && pass "--staged: a link replaced by a script is read" \
+  || fail "--staged: a link replaced by a script is read (rc=$RC out=$OUT)"
+
+# --tests also runs the agent guards' own tests: a guard nobody tests can stop guarding unseen.
+repo "lint: okcmd lint"
+mkdir -p "$W/r/.claude/hooks"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$W/r/.claude/hooks/y.test.sh"
+git -C "$W/r" add .claude/hooks/y.test.sh
+run --tests
+{ [ "$RC" -eq 1 ] && contains "$OUT" "self-test failed: .claude/hooks/y.test.sh"; } \
+  && pass "--tests: runs the agent guards' tests" || fail "--tests: runs the agent guards' tests (rc=$RC out=$OUT)"
+rm -r "$W/r/.claude"
 
 # --tests also runs the repository's own *.test.sh self-tests.
 repo "lint: okcmd lint"
