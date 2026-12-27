@@ -54,7 +54,8 @@
 # secret staged and then overwritten in the tree is still what the commit would record. File names
 # are read with core.quotepath=off, so a non-ASCII name is scanned rather than skipped. The check
 # 12 checkers read the staged file or an export of the index, and the gate.conf keys come from
-# the staged gate.conf. Two read checkouts instead: tools/check-gate.sh and
+# the staged gate.conf. Three read checkouts instead: tools/gate.sh reads the working tree's copy of
+# each staged script and runs the project's own commands there, and tools/check-gate.sh and
 # tools/check-bridge-drift.sh read each product's checkout, which tools/check-gitlinks.sh --index
 # ties to the staged gitlink.
 #
@@ -474,7 +475,12 @@ if [ -f tools/gate.sh ]; then
   # message, because a skip that is never punished lets findings through; 2 warns.
   # Any other code (130, 137: the gate was stopped part way) refuses: nothing it ran is vouched for.
   case "$rc" in
-    0) ;;
+    0)
+      # A step nobody configured is a hole in the gate, not a pass: say which, at every commit. The
+      # build-target step is left out, because only a project that ships artifacts has one.
+      unset_steps="$(sed -n 's/^SKIPPED \([a-z]*\) (not configured)$/\1/p' <<<"$out" | grep -v '^multiarch$' | tr '\n' ' ')"
+      [ -z "$unset_steps" ] || warn "the verification gate ran without ${unset_steps% } (not configured in tools/gate.conf)"
+      ;;
     1)
       printf '%s\n' "$out" | grep -E '^(FAIL|  )' | sed 's/^/    /' >&2
       fail "the verification gate failed (tools/gate.sh)"
