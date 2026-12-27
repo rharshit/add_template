@@ -54,6 +54,11 @@ run
 { [ "$RC" -eq 0 ] && contains "$OUT" "ok vuln-x"; } && pass "settings before a command: it runs" \
   || fail "settings before a command: it runs (rc=$RC out=$OUT)"
 
+printf 'vuln-x:\tA="x y"z\tfake-good --scan\n' >"$CONF"
+run
+{ [ "$RC" -eq 0 ] && contains "$OUT" "ok vuln-x"; } && pass "tabs, and a value quoted in part: it runs" \
+  || fail "tabs, and a value quoted in part: it runs (rc=$RC out=$OUT)"
+
 # A finding, with the last 20 output lines only.
 printf 'vuln-x: fake-good\nlic-y: fake-bad --all\n' >"$CONF"
 run
