@@ -1168,6 +1168,36 @@ if [ -f "$HERE/../tools/workspace-root.sh" ]; then
   rm -rf "$R/tools" "$R/ws.txt" "$W/ws-stdin.log"
 fi
 
+# The git identity (check 15). It comes before the rest, so a commit that stages nothing is held to
+# it too, and it reads the author variables exported above: t <t@t.test> is this commit's author.
+if [ -f "$HERE/../tools/git-identity.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/git-identity.sh" "$HERE/../tools/workspace-root.sh" "$R/tools/"
+  hook() {
+    OUT="$(cd "$R" && bash .githooks/pre-commit 2>&1 </dev/null)"
+    RC=$?
+  }
+  record() { (cd "$R" && bash tools/git-identity.sh --set --ssh-key none "$@") >/dev/null 2>&1; }
+  hook
+  l="identity: none recorded, refused even with nothing staged"
+  case "$RC:$OUT" in 1:*"no git identity"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+  record --name t --email t@t.test --github-user t-gh
+  hook
+  l="identity: the recorded author commits"
+  [ "$RC" -eq 0 ] && pass "$l" || fail "$l (rc=$RC $OUT)"
+  record --name Else --email else@t.test
+  hook
+  l="identity: another author is refused, both named"
+  case "$RC:$OUT" in 1:*"t <t@t.test>"*"Else <else@t.test>"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+  record --name t --email t@t.test
+  git -C "$R" add -f .git-identity
+  hook
+  l="identity: the file itself is refused by name"
+  case "$RC:$OUT" in 1:*".git-identity"*) pass "$l" ;; *) fail "$l (rc=$RC $OUT)" ;; esac
+  git -C "$R" reset -q
+  rm -rf "$R/tools" "$R/.git-identity"
+fi
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (pre-commit.test.sh)"

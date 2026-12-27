@@ -361,8 +361,33 @@ case_command_guard() {
   done
 }
 
+# (i) Every commit is by the person this project records, a merge included, and none is made while
+# nobody is recorded.
+case_git_identity() {
+  new_repo git-identity || return 0
+  if [ ! -f "$SRC/tools/git-identity.sh" ]; then
+    skip "git identity: git-identity.sh is not shipped in this project"
+    return 0
+  fi
+  g checkout -q -b side
+  g -c core.hooksPath=/dev/null commit -q --allow-empty -m "chore: side"
+  g checkout -q main
+  cp -p "$SRC/tools/git-identity.sh" "$SRC/tools/workspace-root.sh" tools/
+  expect_refused "a commit with no identity recorded" "no git identity" \
+    git -c commit.gpgsign=false commit --allow-empty -m "chore: nobody"
+  bash tools/git-identity.sh --set --ssh-key none --name "Guard Test" \
+    --email guard@example.test --github-user guard >/dev/null 2>&1
+  expect_accepted "a commit by the recorded person" \
+    git -c commit.gpgsign=false commit --allow-empty -m "chore: the right person"
+  expect_refused "a commit by --author" "Somebody Else" git -c commit.gpgsign=false commit \
+    --allow-empty --author "Somebody Else <else@example.test>" -m "chore: somebody else"
+  g config user.email wrong@example.test
+  expect_refused "a merge by the wrong person" "corrected" \
+    git -c commit.gpgsign=false merge --no-ff -m "Merge branch 'side'" side
+}
+
 CASES="merge_trailer revert_generated fixup_scissors empty_inputs gate_missing_tool staged_files"
-CASES="$CASES second_worktree command_guard product_lock"
+CASES="$CASES second_worktree command_guard product_lock git_identity"
 for c in $CASES; do
   "case_$c"
   cd "$SCRATCH" || exit 1

@@ -128,6 +128,23 @@ commit_through_hooks "test: the demo fails first"
 l="git commit: a failing test alone under test is committed; the verdict is consumed"
 if [ "$(git -C "$R" rev-parse HEAD)" != "$H0" ] && [ ! -f "$V" ]; then pass "$l"; else fail "$l"; fi
 
+# The git identity, for the commits pre-commit never sees: a merge runs this hook only.
+if [ -f "$HERE/../tools/git-identity.sh" ]; then
+  mkdir -p "$R/tools"
+  cp "$HERE/../tools/git-identity.sh" "$HERE/../tools/workspace-root.sh" "$R/tools/"
+  record() { (cd "$R" && bash tools/git-identity.sh --set --ssh-key none "$@") >/dev/null 2>&1; }
+  CWD="$R" expect refused "identity: a merge with none recorded is refused" "Merge branch 'x'"
+  record --name Else --email else@t.test --github-user t-gh
+  CWD="$R" expect refused "identity: a merge by another author is refused" "Merge branch 'x'"
+  record --name t --email t@t.test
+  CWD="$R" expect ok "identity: a merge by the recorded author is accepted" "Merge branch 'x'"
+  l="identity: an accepted commit says nothing"
+  printf 'fix: x\n' >"$W/msg"
+  OUT="$(cd "$R" && bash "$HOOK" "$W/msg" 2>&1)"
+  [ -z "$OUT" ] && pass "$l" || fail "$l ($OUT)"
+  rm -rf "$R/tools" "$R/.git-identity"
+fi
+
 echo ""
 if [ "$FAILS" -eq 0 ]; then
   echo "PASS (commit-msg.test.sh)"
