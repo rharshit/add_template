@@ -255,7 +255,10 @@ rc_is 2 "set with a key that does not exist: refused, exit 2"
 hooks() { # hooks <repo>: pre-commit and prepare-commit-msg that run only this check
   mkdir -p "$1/.git/h"
   printf '#!/usr/bin/env bash\nexec bash tools/git-identity.sh --check-commit\n' >"$1/.git/h/pre-commit"
-  cp "$1/.git/h/pre-commit" "$1/.git/h/prepare-commit-msg"
+  cat >"$1/.git/h/prepare-commit-msg" <<'EOF'
+#!/usr/bin/env bash
+exec bash tools/git-identity.sh --check-author "${2:-}" "${3:-}"
+EOF
   chmod +x "$1/.git/h/pre-commit" "$1/.git/h/prepare-commit-msg"
   git -C "$1" config core.hooksPath "$(cd "$1" && pwd -P)/.git/h"
 }
@@ -296,10 +299,18 @@ RC=$?
 refused "GIT_COMMITTER_NAME with somebody else: stopped"
 as Eve eve@example.test "$R" "by eve"
 C "$R" commit --amend --allow-empty -m "by eve, reworded"
-l="an amend keeps the commit's own author, and says so"
-if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ] && has "Eve"; then pass "$l"; else no "$l"; fi
+l="an amend keeps the commit's own author"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
 C "$R" commit --amend --allow-empty --no-edit --date "2026-01-02T03:04:05Z"
 l="an amend that changes only the date keeps it too"
+if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+OUT="$(GIT_AUTHOR_NAME=Eve GIT_AUTHOR_EMAIL=eve@example.test GIT_AUTHOR_DATE="2026-02-02T03:04:05Z" git -C "$R" commit --allow-empty -m "new, as eve" 2>&1 </dev/null)"
+RC=$?
+refused "a new commit by the author of the last one is still somebody else's"
+C "$R" commit --amend --allow-empty --no-edit --author "Mal <mal@example.test>"
+refused "an amend that hands the commit to a third person is stopped"
+C "$R" commit --allow-empty -C HEAD
+l="commit -C keeps the author of the commit it names"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
 C "$R" commit --amend --allow-empty -m "by eve, mine now" --reset-author
 l="an amend with --reset-author: the recorded author"
@@ -374,7 +385,22 @@ l="a conflicted rebase finished by --continue keeps its authors"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
 git -C "$R" checkout -q main
 
-# A replayed merge has no picked commit: only the rebase in progress says whose it is.
+# One commit by eve on top of ann's: nothing but the rebase in progress says whose it is.
+git -C "$R" checkout -q -b single main~1
+printf 'single\n' >"$R/rebase.txt"
+git -C "$R" add rebase.txt
+as2 "single by eve"
+C "$R" rebase main
+printf 'both\n' >"$R/rebase.txt"
+git -C "$R" add rebase.txt
+OUT="$(GIT_EDITOR=true git -C "$R" rebase --continue 2>&1 </dev/null)"
+RC=$?
+l="a conflicted rebase of one commit is finished by --continue, its author kept"
+if [ "$RC" -eq 0 ] && [ ! -d "$R/.git/rebase-merge" ] && [ "$(who "$R")" = "Eve <eve@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
+C "$R" rebase --abort
+git -C "$R" checkout -q main
+
+# A replayed merge has no picked commit either.
 git -C "$R" checkout -q -b merges main~1
 printf 'm\n' >"$R/m.txt"
 git -C "$R" add m.txt
@@ -393,14 +419,20 @@ git -C "$R" checkout -q main
 # author.* and committer.* outrank user.*; the PC's own must not refuse this project for ever.
 git config --global author.email elsewhere@example.test
 git config --global committer.name Elsewhere
+git -C "$R" config --unset user.name
 C "$R" commit --allow-empty -m "outranked"
 C "$R" commit --allow-empty -m "outranked"
 l="a PC-wide author.email or committer.name: corrected, and the next commit is right"
 if [ "$RC" -eq 0 ] && [ "$(who "$R")" = "Ann Lee <ann@example.test>|Ann Lee <ann@example.test>" ]; then pass "$l"; else no "$l"; fi
-git config --global --unset author.email
+git -C "$R" config --remove-section author 2>/dev/null
+git -C "$R" config --remove-section committer 2>/dev/null
 git config --global --unset committer.name
-git -C "$R" config --remove-section author
-git -C "$R" config --remove-section committer
+C "$R" commit --allow-empty -m "outranked by author.email alone"
+l="a PC-wide author.email alone is the setting's fault, and is said to be corrected"
+if [ "$RC" -ne 0 ] && has "corrected"; then pass "$l"; else no "$l"; fi
+git config --global --unset author.email
+git -C "$R" config --remove-section author 2>/dev/null
+git -C "$R" config --remove-section committer 2>/dev/null
 git -C "$R" config extensions.worktreeConfig true
 git -C "$R" config --worktree user.email tree@example.test
 C "$R" commit --allow-empty -m "per worktree"
@@ -591,6 +623,9 @@ T "$R" --apply
 l="a remote that is an alias of github.com takes the key"
 case "$(lc "$R" core.sshCommand)" in *"/.ssh/work'"*) pass "$l" ;; *) no "$l" ;; esac
 git -C "$R" config core.sshCommand "ssh -F proxy.cfg"
+T "$R" --show
+l="show names an ssh command that outranks the recorded key"
+if has "ssh -F proxy.cfg"; then pass "$l"; else no "$l"; fi
 T "$R" --set --name "Ann Lee"
 l="an ssh command somebody else set is kept, and said"
 if [ "$RC" -eq 0 ] && [ "$(lc "$R" core.sshCommand)" = "ssh -F proxy.cfg" ] && has "ssh -F proxy.cfg"; then pass "$l"; else no "$l"; fi
@@ -602,7 +637,19 @@ if [ "$RC" -eq 0 ] && [ -z "$(lc "$R" core.sshCommand)" ]; then pass "$l"; else 
 P git@github.com:acme/app.git
 l="and when it logs in as somebody else, the refusal names it"
 if [ "$RC" -eq 1 ] && has "ssh -F pc.cfg"; then pass "$l"; else no "$l"; fi
+l="and says how to use the recorded key instead"
+if has "--ssh-key"; then pass "$l"; else no "$l"; fi
+T "$R" --set --ssh-key "$HOME/.ssh/work"
+l="a key named outright replaces it in this clone, and says what it replaced"
+case "$(lc "$R" core.sshCommand):$OUT" in *"/.ssh/work'"*:*"ssh -F pc.cfg"*) pass "$l" ;; *) no "$l" ;; esac
 git config --global --unset core.sshCommand
+git -C "$R" remote set-url origin git@gitlab.test:acme/app.git
+git -C "$R" remote set-url --add --push origin git@gitlab.test:acme/app.git
+git -C "$R" remote set-url --add --push origin git@github.com:acme/app.git
+git -C "$R" config --unset core.sshCommand
+T "$R" --apply
+l="a second push URL on github.com counts"
+case "$(lc "$R" core.sshCommand)" in *"/.ssh/work'"*) pass "$l" ;; *) no "$l" ;; esac
 git -C "$R" remote remove origin
 T "$R" --apply
 mv "$R/.git-identity" "$W/aside"
