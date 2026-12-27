@@ -204,9 +204,9 @@ a monotonic clock for elapsed time, and an injected clock (§23). Read it before
 
 ## Review checklist
 
-- [ ] Format, lint, type check and targeted tests ran through the one gate; every lint finding fixed, no new suppression without a reason
 Use this on your own diff before asking anyone else to read it.
 
+- [ ] Format, lint, type check and targeted tests ran through the one gate; every lint finding fixed, no new suppression without a reason
 - [ ] Every value is statically typed; no `any`/untyped/`dynamic` except at a validated boundary; the strict-mode type checker is green
 - [ ] Names state intent, carry units where ambiguous, and use one word per concept
 - [ ] Functions have one reason to exist, few parameters, early returns, and one level of abstraction
