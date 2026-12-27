@@ -117,9 +117,8 @@ put() {
 # wrong. author.* and committer.* outrank user.*, so they are written where any are set. The key is
 # for GitHub: a clone whose remotes are all elsewhere does not get it, and loses one written before.
 # An ssh command this tool did not write, the PC's own included, is somebody's choice: it stays, and
-# KEPT_SSH holds it, unless the user named the key outright (KEY_NAMED); then REPLACED_SSH does.
+# KEPT_SSH holds it, unless the user named the key outright (KEY_NAMED): then it is said and replaced.
 KEY_NAMED=0
-REPLACED_SSH=""
 apply() {
   local role want=""
   PUT=0
@@ -136,7 +135,7 @@ apply() {
   if [ -n "$KEY" ] && pushes_to_github "$1"; then want="$(ssh_command "$KEY")"; fi
   KEPT_SSH="$(foreign_ssh "$1")"
   if [ -n "$KEPT_SSH" ] && [ "$KEY_NAMED" -eq 1 ] && [ -n "$want" ]; then
-    REPLACED_SSH="$KEPT_SSH"
+    printf 'replaced the ssh command set in %s: %s\n' "$1" "$KEPT_SSH"
     KEPT_SSH=""
   fi
   if [ -n "$KEPT_SSH" ]; then
@@ -349,9 +348,7 @@ show() {
   printf 'recorded in: %s\n' "$FILE"
   local kept
   kept="$(foreign_ssh "$TOP")"
-  if [ -n "$REPLACED_SSH" ]; then
-    printf 'ssh command: that key, in place of the one set before: %s\n' "$REPLACED_SSH"
-  elif [ -n "$kept" ] && [ -n "$KEY" ]; then
+  if [ -n "$kept" ] && [ -n "$KEY" ]; then
     printf 'ssh command: %s\n             (already set here, so it is used; --set --ssh-key PATH replaces it)\n' "$kept"
   fi
 }
@@ -376,17 +373,31 @@ missing() { # missing <what was stopped>: nothing recorded, or not all of it
 # ---- the hooks' checks ----
 # ident <AUTHOR|COMMITTER>: "Name <email>" as git will record it.
 ident() { git var "GIT_$1_IDENT" 2>/dev/null | sed 's/ [0-9]* [-+][0-9]*$//'; }
+# author_of <commit> [date]: its "Name <email>" as git would record it today, which trims what old
+# history may hold; with date, its author date. The PC's log settings are kept out of the answer.
+author_of() {
+  local name email date
+  IFS="$TAB" read -r name email date \
+    <<<"$(git -c log.showSignature=false log -1 --date=raw --format='%an%x09%ae%x09%ad' "$1" -- 2>/dev/null)"
+  if [ $# -eq 2 ]; then
+    printf '%s\n' "$date"
+  else
+    GIT_AUTHOR_NAME="$name" GIT_AUTHOR_EMAIL="$email" ident AUTHOR
+  fi
+}
 # came_with_a_commit <author> <source> <commit>: that author belongs to an existing commit. A pick or
 # a rebase in progress has one; so have --amend, -c and -C, which git names to the hook. An amend that
-# was given its message on the command line is not named, so there the date must be HEAD's too.
+# was given its message on the command line is not named, so there the date must be HEAD's too. (A new
+# commit given HEAD's author and HEAD's date reads the same to a hook, and passes.)
 came_with_a_commit() {
   local gd
   gd="$(git rev-parse --absolute-git-dir)"
   if [ -f "$gd/CHERRY_PICK_HEAD" ] || [ -d "$gd/rebase-merge" ]; then return 0; fi
   if [ "$2" = commit ]; then
-    [ "$1" = "$(git log -1 --format='%an <%ae>' "$3" -- 2>/dev/null)" ]
+    [ "$1" = "$(author_of "$3")" ]
   else
-    [ "$(git var GIT_AUTHOR_IDENT 2>/dev/null)" = "$(git log -1 --date=raw --format='%an <%ae> %ad' 2>/dev/null)" ]
+    [ "$1" = "$(author_of HEAD)" ] \
+      && [ "$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/.*> //')" = "$(author_of HEAD date)" ]
   fi
 }
 check_commit() { # check_commit [<source> <commit>]: the two only from prepare-commit-msg
@@ -414,7 +425,8 @@ check_commit() { # check_commit [<source> <commit>]: the two only from prepare-c
   if [ "$WHO_PUT" -gt 0 ]; then
     say "this commit would be by $blame, but this project commits as $want."
     say "The git setting is now corrected. git had already read the old one: run the same commit again."
-    say "Finish a merge, revert or cherry-pick with git commit; a rebase also with git rebase --continue."
+    say "Finish a merge, revert or cherry-pick with git commit. For a rebase, run git rebase --continue;"
+    say "only if that says you have staged changes, run git commit first."
   else
     say "this commit names $blame, but this project commits as $want."
     set_by="$(env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT git config --show-origin \
