@@ -14,7 +14,7 @@
 
 set -uo pipefail
 # A hook or caller may export these; they would point every git call below at another repository.
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE
 
 TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_ROOT="$(cd "$TESTS_DIR/../.." && pwd)"
@@ -342,6 +342,12 @@ for v in single-repo superproject; do
   rm -rf "$root"
 done
 
+# record_identity <dir>: what the owner answers before the first commit; the hooks stop it without.
+record_identity() {
+  (cd "$1" && bash ./tools/git-identity.sh --set --name tester --email t@t.test \
+    --github-user tester --ssh-key none) >/dev/null 2>&1
+}
+
 # --- Case 18: the applied project's first commit passes its own hooks, in both variants --------
 # Guards shipped files that their own checks refuse (generated agent wrappers out of step with
 # their generator once refused every first commit).
@@ -349,6 +355,7 @@ for v in single-repo superproject; do
   root="$(setup_project "$v")"
   init_git "$root"
   OUT="$(cd "$root/template" && CLAUDE_CLI=nope bash ./apply.sh "$v" --with interface,service,artifacts,spec,multi-session,multi-tenant,offline-sync,ai 2>&1)"
+  record_identity "$root"
   OUT="$(git -C "$root" commit -q -m "chore: apply the project template" 2>&1)"
   CODE=$?
   [ "$CODE" -eq 0 ] && pass "$v first commit: passes its own hooks" || fail "$v first commit: passes its own hooks ($OUT)"
@@ -363,6 +370,7 @@ done
 first_commit() {
   local d="$1" label="$2"
   (cd "$d" && bash ./tools/install-git-hooks.sh) >/dev/null 2>&1
+  record_identity "$d"
   git -C "$d" add -A
   OUT="$(git -C "$d" -c commit.gpgsign=false commit -q -m "chore: apply the project template" 2>&1)"
   CODE=$?

@@ -42,7 +42,7 @@ switch_case_indent = true
 space_redirects = false
 
 # The git hooks have no extension; format them like the scripts.
-[.githooks/{pre-commit,commit-msg,post-merge}]
+[.githooks/{pre-commit,prepare-commit-msg,commit-msg,pre-push,post-merge}]
 indent_size = 2
 shell_variant = bash
 binary_next_line = true

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+#
+# prepare-commit-msg - hold every commit git makes to the person this project records.
+#
+# pre-commit asks the same first, but git runs that hook for `git commit` alone. A merge, a revert, a
+# cherry-pick and each commit of a rebase run this one, so the identity is asked here too
+# (tools/git-identity.sh --check-author, 06-git-and-version-control.mdc). git also tells this hook
+# which commit an author came from ($2 and $3), which is how an amend is told from a new commit under
+# somebody else's name. It speaks only to refuse. `git am` and `git rebase --apply` run neither hook.
+#
+# Despite its name it leaves the message alone.
+#
+# Portability: bash 3.2 (macOS default). Install once per clone:  ./tools/install-git-hooks.sh
+
+set -uo pipefail
+
+[ -f tools/git-identity.sh ] || exit 0
+if ! WHO="$(bash tools/git-identity.sh --check-author "${2:-}" "${3:-}" 2>&1 </dev/null)"; then
+  printf '%s\n' "$WHO" >&2
+  exit 1
+fi

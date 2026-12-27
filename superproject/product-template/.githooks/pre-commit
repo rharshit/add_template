@@ -9,7 +9,7 @@
 #   1. No emojis anywhere                       (00-master-guidelines.mdc SS13)
 #   2. No committed secrets                     (14-security-and-secrets.mdc)
 #   3. No agent ledger staged                   (02-ledger-tracking.mdc)
-#   4. No environment, key or credential file staged, by name; the key and credential names
+#   4. No environment, git identity, key or credential file staged, by name; the key and credential names
 #      are tools/gate.conf `secret-files:`     (00-master-guidelines.mdc SS7, SS11; 14)
 #   5. No trailing whitespace, no missing final newline
 #   6. Markdown: no tabs, no unicode arrows/curly quotes/ellipsis, no bare code fences
@@ -45,6 +45,10 @@
 #      session's prompt, and listed in a warning when LEDGER_PROMPT is unset. Both are looked
 #      for at the root tools/workspace-root.sh prints, so a product's commit is checked too
 #                                                               (09-multi-session-work.mdc)
+#  15. The commit is by the person this project records in .git-identity, asked first and also for
+#      a commit that stages nothing; prepare-commit-msg asks again for a merge, a revert, a
+#      cherry-pick and a rebase, which skip this hook (tools/git-identity.sh --check-commit)
+#                                                          (06-git-and-version-control.mdc)
 #
 # Every content check reads the STAGED blob (`git show :<path>`), never the working-tree file: a
 # secret staged and then overwritten in the tree is still what the commit would record. File names
@@ -108,6 +112,17 @@ if ! git symbolic-ref -q HEAD >/dev/null 2>&1; then
     exit 1
   fi
 fi
+
+# ---- 15. Who is committing --------------------------------------------------------------------
+# Before the content checks, so a wrong git setting costs a second and not a gate run; an author named
+# with --author is judged by prepare-commit-msg, which git tells where it came from. Unlike the other
+# checkers any non-zero answer refuses: an author cannot be put right once the commit is pushed.
+if [ -f tools/git-identity.sh ]; then
+  bash tools/git-identity.sh --check-commit </dev/null || exit 1
+fi
+# git exports this commit's author to the hook. Nothing below reads it, and a test the hook runs
+# would give it to its own scratch commits.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE
 
 NL='
 '
@@ -239,6 +254,11 @@ while IFS= read -r f; do
       STATUS=1
       continue
       ;;
+    .git-identity)
+      fail "the git identity is this PC's own and must not be committed: $f"
+      STATUS=1
+      continue
+      ;;
   esac
   set -f
   for pat in $SECRET_FILES; do
@@ -355,6 +375,7 @@ EOF
 while IFS= read -r f; do
   case "$f" in
     tools/*.sh | .githooks/pre-commit | .githooks/commit-msg | .githooks/post-merge) ;;
+    .githooks/prepare-commit-msg | .githooks/pre-push) ;;
     *) continue ;;
   esac
   mode="$(git ls-files -s -- "$f" | awk '{ print $1 }')"

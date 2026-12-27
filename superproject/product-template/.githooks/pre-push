@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# pre-push - stop a push that would log in to GitHub as somebody else.
+#
+# One PC can hold several GitHub users, and git signs in with whichever key answers first. This
+# asks tools/git-identity.sh, which compares the user the push logs in as with the one this project
+# records in .git-identity, corrects the clone's setting when that was the cause, and refuses the
+# push. Only github.com over SSH can be asked; a push anywhere else passes, and so does one while
+# GitHub cannot be reached, with a warning (06-git-and-version-control.mdc).
+#
+# A user with no write access is turned away by GitHub before this hook runs, so the hook is for
+# the wrong user who does have access. What makes the right one push is the key git-identity.sh
+# writes into the clone.
+#
+# Portability: bash 3.2 (macOS default). Install once per clone:  ./tools/install-git-hooks.sh
+
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -f "$ROOT/tools/git-identity.sh" ] || exit 0
+cd "$ROOT" || exit 0
+exec bash tools/git-identity.sh --check-push "${2:-}" </dev/null
