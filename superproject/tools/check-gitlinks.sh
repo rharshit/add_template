@@ -9,13 +9,15 @@
 #
 # Usage:  ./tools/check-gitlinks.sh [--index] [--published]
 #   (default)    compare HEAD's recorded gitlink with each product's checked-out commit
-#   --index      compare the STAGED gitlink instead (what the next root commit would record)
+#   --index      compare only the gitlinks the next root commit would change, as staged (the
+#                pre-commit hook): a product ahead of its recorded gitlink is normal in the middle
+#                of a phase, and never holds back the recording of another
 #   --published  also require every recorded commit to be on one of the product's remotes; run it
 #                immediately before pushing the root, because a root pointing at a commit that
 #                exists on no remote breaks every fresh clone
 #
-# Exit status (the checker contract): 0 verified, 1 a finding, 2 could not check (also when no
-# gitlink is recorded: nothing was compared).
+# Exit status (the checker contract): 0 verified, or with --index nothing to check (no gitlink is
+# staged), 1 a finding, 2 could not check (also when no gitlink is recorded: nothing was compared).
 # The verdict is printed last.
 
 set -uo pipefail
@@ -42,10 +44,18 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
   exit 2
 }
 cd "$ROOT" || exit 2
+# git exports GIT_DIR to a hook, as an absolute path in a linked worktree, and it overrides `git -C`:
+# every product would answer with the root's own commit. GIT_INDEX_FILE stays: --index reads it.
+unset GIT_DIR GIT_WORK_TREE
 
 # Recorded gitlinks: "<sha> <path>" per line, mode 160000 only.
 if [ "$MODE" = index ]; then
-  LINKS="$(git ls-files -s | awk '$1 == "160000" { print $2, $4 }')"
+  LINKS="$(git diff --cached --raw --no-renames --no-abbrev 2>/dev/null \
+    | awk '$2 == "160000" { print $4, $6 }')"
+  if [ -z "$LINKS" ]; then
+    printf 'no gitlink staged\nVERDICT: nothing to check\n'
+    exit 0
+  fi
 else
   LINKS="$(git ls-tree -r HEAD 2>/dev/null | awk '$1 == "160000" { print $3, $4 }')"
 fi

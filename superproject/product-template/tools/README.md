@@ -17,7 +17,7 @@ Every checker follows one contract, so a script, a hook or CI can read any of th
 | Exit | Meaning |
 |------|---------|
 | `0` | verified - the property holds |
-| `0` | nothing to check - a scoped checker (`check-gate.sh`, `check-bridge-drift.sh`) whose scope is empty on this commit, which is normal; it prints `VERDICT: nothing to check`, never `verified` |
+| `0` | nothing to check - a scoped checker (`check-gate.sh`, `check-gitlinks.sh --index`, `check-bridge-drift.sh`) whose scope is empty on this commit, which is normal; it prints `VERDICT: nothing to check`, never `verified` |
 | `1` | a finding - the property does not hold; the lines above the verdict say where |
 | `2` | could not check - bad usage, missing input, not a git repository, or nothing to read |
 | `3` | incomplete: refused by the hook, failed by CI - nothing failed, but a step was skipped for a missing tool (`gate.sh`, `check-gate.sh`, `audit.sh`) |
@@ -59,7 +59,7 @@ names its own codes in its header.
 | `absence-guard.sh` | Refuses an absence claim measured on a tree behind its base or dirty; prints the provenance sentence. Run before writing "X does not exist" | every repository |
 | `gate-freshness.sh` | Counts the files a gate run wrote, against a stamp taken before it; refuses an empty match or a future-dated file | every repository |
 | `workspace-root.sh` | Prints the workspace root - the primary checkout, shared by every worktree and product - that the ledger, mailbox, tool state and prompt guard all use | every repository |
-| `check-gitlinks.sh` | Compares each recorded gitlink with its product's checkout; `--index` the staged gitlink (the pre-commit hook), `--published` also requires every recorded commit on a remote, before a root push. Exit 0/1/2 (2 also when no gitlink is recorded) | superproject root |
+| `check-gitlinks.sh` | Compares each recorded gitlink with its product's checkout; `--index` only the staged ones (the pre-commit hook), so a product ahead in the middle of a phase holds back no other, `--published` also requires every recorded commit on a remote, before a root push. Exit 0 (also when `--index` finds none staged)/1/2 (2 also when no gitlink is recorded) | superproject root |
 | `check-gate.sh` | Runs the gate of each product whose gitlink a root commit bumps; the root pre-commit hook runs it. Exit 0 (also when nothing is bumped)/1/2, 3 a product gate incomplete | superproject root |
 | `check-gate-contract.sh` | Checks every product's `tools/gate.sh` still honours the gate's contract with only bash and git on PATH: exit 3 or 0 with the matching verdict, the same answer from any directory, and exit 2 on an unknown option. Run after replacing or editing a product gate. Exit 0/1/2 (2 also when no product holds a gate) | superproject root |
 | `check-bridge-drift.sh` | Checks each product's agent index files (`## Workspace rules`) list the same, existing root rules, every always-on core rule, and every rule of a profile the product declares on its `Profiles:` line; `--profile-rules` prints the rule numbers each profile carries. The root pre-commit hook runs it when an agent index file or a gitlink is staged. Exit 0/1/2 | superproject root |

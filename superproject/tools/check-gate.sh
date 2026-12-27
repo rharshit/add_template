@@ -51,7 +51,10 @@ while IFS= read -r p; do
     printf '%-24s no tools/gate.sh - not gated\n' "$p"
     continue
   fi
-  out="$(cd "$p" && bash tools/gate.sh 2>&1)"
+  # git exports its own variables to a hook. A product is another repository: with them its gate
+  # would list the root's files, or none, and pass what it never read.
+  out="$(cd "$p" && env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE -u GIT_PREFIX \
+    -u GIT_OBJECT_DIRECTORY -u GIT_COMMON_DIR bash tools/gate.sh 2>&1)"
   rc=$?
   case "$rc" in
     0) printf '%-24s gate passed\n' "$p" ;;
