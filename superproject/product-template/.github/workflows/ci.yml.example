@@ -38,6 +38,8 @@ jobs:
       # Pin actions by commit SHA, not by tag - a tag can be moved.
       - name: Check out
         uses: actions/checkout@<<FILL: COMMIT_SHA>>  # v4.x
+        with:
+          fetch-depth: 0   # the last step compares with the branch the change goes into
 
       # Optional: a product whose checks read the workspace root (its shared rules or root tools)
       # checks the root out beside itself. The root is a separate private repository the default
@@ -88,6 +90,18 @@ jobs:
           path: <<FILL: BUILD_OUTPUT_PATH>>
           retention-days: 7
 
+      # The pre-commit hook on the whole change, so a commit made without it is still caught before
+      # merge. The hook reads what is staged, on a branch, by somebody it knows, so the change is
+      # staged against the commit it left the base branch at, on a throwaway branch and identity. It is
+      # the last step, because it moves this checkout.
+      - name: Run the pre-commit hook on the whole change
+        if: github.event_name == 'pull_request'
+        run: |
+          ./tools/git-identity.sh --set --name CI --email ci@example.com --github-user ci --ssh-key none
+          git switch -q -c ci-hook-check
+          git reset -q --soft "$(git merge-base "origin/${{ github.base_ref }}" HEAD)"
+          bash .githooks/pre-commit
+
   security:
     name: Security
     runs-on: ubuntu-latest
@@ -108,23 +122,6 @@ jobs:
 
       - name: Static analysis
         run: <<FILL: SAST_COMMAND>>
-
-  docs:
-    name: Documentation gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Check out
-        uses: actions/checkout@<<FILL: COMMIT_SHA>>
-
-      # The same mechanical checks the pre-commit hook runs, so a --no-verify commit still gets
-      # caught before merge.
-      - name: Run repository hooks against the diff
-        run: |
-          git config core.hooksPath .githooks
-          ./tools/install-git-hooks.sh
-          # <invoke the hook against the changed files, or run a dedicated doc linter here>
 
       - name: No placeholders left
         run: ./tools/check-placeholders.sh
