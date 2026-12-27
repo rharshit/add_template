@@ -7,9 +7,11 @@
 #        the same or a higher level. For every such block in .cursor/rules/*.mdc (or in the rule
 #        files named) this checks that
 #          - the block carries a date, YYYY-MM-DD, in its heading or its body;
-#          - every workflow file the block names exists in .github/workflows/;
+#          - every workflow file the block names exists in .github/workflows/, or, written
+#            <product>/.github/workflows/<file> in a superproject, in that product;
 #        and, across all blocks, that every workflow present (*.yml, *.yaml, *.example in
-#        .github/workflows/) is named by at least one block.
+#        .github/workflows/) is named by at least one block, and so is every one that runs (*.yml,
+#        *.yaml) in a product checked out here (.gitmodules names the products).
 #        A name counts as a workflow when it ends .yml or .yaml (optionally followed by .example)
 #        and is written bare or under .github/workflows/; a YAML file elsewhere is written with
 #        its folder (deploy/compose.yml) and is not read as a workflow. A present *.example file
@@ -148,7 +150,20 @@ for f in "${FILES[@]}"; do
     while IFS= read -r tok; do
       [ -n "$tok" ] || continue
       case "$tok" in
-        .github/workflows/* | */.github/workflows/*) tok="${tok##*/}" ;;
+        .github/workflows/*) tok="${tok##*/}" ;;
+        */.github/workflows/*)
+          is_in "$tok" "$names" && continue
+          names="$names$tok"$'\n'
+          ALL_NAMES="$ALL_NAMES$tok"$'\n'
+          p="${tok%%/.github/workflows/*}"
+          if [ -z "$(ls -A "$ROOT/$p" 2>/dev/null)" ]; then
+            echo "  $p is not checked out here, so $tok was not looked for"
+          elif [ ! -f "$ROOT/$tok" ]; then
+            echo "  FINDING: it names $tok, which is not there"
+            FINDINGS=$((FINDINGS + 1))
+          fi
+          continue
+          ;;
         */*) continue ;;
         *.yml | *.yaml | *.yml.example | *.yaml.example) ;;
         *)
@@ -189,6 +204,17 @@ elif [ -d "$WF" ]; then
     FINDINGS=$((FINDINGS + 1))
   done < <(find "$WF" -maxdepth 1 -type f \
     \( -name '*.yml' -o -name '*.yaml' -o -name '*.example' \) | LC_ALL=C sort)
+fi
+if [ "$UNFILLED" -eq 0 ] && [ -f "$ROOT/.gitmodules" ]; then
+  while IFS= read -r p; do
+    for w in "$ROOT/$p"/.github/workflows/*.yml "$ROOT/$p"/.github/workflows/*.yaml; do
+      [ -f "$w" ] || continue
+      name="$p/.github/workflows/${w##*/}"
+      is_in "$name" "$ALL_NAMES" || is_in "${w##*/}" "$ALL_NAMES" && continue
+      echo "check-current-state: FINDING: $name is named by no current-state block"
+      FINDINGS=$((FINDINGS + 1))
+    done
+  done < <(git config --file "$ROOT/.gitmodules" --get-regexp '\.path$' 2>/dev/null | cut -d' ' -f2-)
 fi
 
 if [ "$FINDINGS" -gt 0 ]; then
