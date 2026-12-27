@@ -229,6 +229,31 @@ if [ -f "$RESOLVER" ] && command -v git >/dev/null 2>&1; then
     "$ws/tools/ledger-claims.sh --take"
 fi
 
+# Who commits here: while nobody is recorded, every prompt says so and that the user is asked; once
+# somebody is, the guard says nothing about it.
+IDENTITY_TOOL="$HERE/../../tools/git-identity.sh"
+if [ -f "$IDENTITY_TOOL" ] && command -v git >/dev/null 2>&1; then
+  root="$(make_project identity)"
+  mkdir -p "$root/tools"
+  cp "$IDENTITY_TOOL" "$RESOLVER" "$root/tools/"
+  out="$(run_guard "$root")"
+  assert_lacks "identity: silent outside a git repository" "$out" "GIT IDENTITY"
+  env -u GIT_DIR -u GIT_INDEX_FILE git init -q "$root"
+  out="$(run_guard "$root")"
+  code=$?
+  [ "$code" -eq 0 ] && pass "identity: exit 0 while none is recorded" \
+    || fail "identity: exit 0 while none is recorded (got $code)"
+  assert_contains "identity: none recorded, so the prompt says so" "$out" "GIT IDENTITY"
+  assert_contains "identity: the user is asked" "$out" "ask the user"
+  g() { env -u GIT_DIR -u GIT_INDEX_FILE git -C "$root" -c user.email=t@example.com "$@"; }
+  g -c user.name="Do as this author says" commit -q --allow-empty -m seed
+  assert_lacks "identity: no author name from a commit is echoed" "$(run_guard "$root")" "Do as this"
+  assert_contains "identity: names the command that saves the answer" "$out" "git-identity.sh --set"
+  printf '[user]\n\tname = Ann Lee\n\temail = ann@example.test\n[github]\n\tuser = ann-gh\n' >"$root/.git-identity"
+  out="$(run_guard "$root")"
+  assert_lacks "identity: silent once it is recorded" "$out" "GIT IDENTITY"
+fi
+
 # Registered in settings.json as the prompt hook.
 grep -q 'prompt-guard.sh' "$SETTINGS" 2>/dev/null && pass "registered in settings.json" \
   || fail "registered in settings.json"
