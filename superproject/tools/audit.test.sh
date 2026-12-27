@@ -48,6 +48,12 @@ run
 { [ "$RC" -eq 0 ] && contains "$OUT" "ok vuln-x"; } && pass "ok command: exit 0, reports ok" || fail "ok command (rc=$RC out=$OUT)"
 [ "$(last)" = "VERDICT: verified" ] && pass "ok: verdict verified" || fail "ok verdict ($(last))"
 
+# Settings before the command, one of them quoted and with a space in it, are not the command.
+printf 'vuln-x: ZONE=there OPTS="-x -y" fake-good --scan\n' >"$CONF"
+run
+{ [ "$RC" -eq 0 ] && contains "$OUT" "ok vuln-x"; } && pass "settings before a command: it runs" \
+  || fail "settings before a command: it runs (rc=$RC out=$OUT)"
+
 # A finding, with the last 20 output lines only.
 printf 'vuln-x: fake-good\nlic-y: fake-bad --all\n' >"$CONF"
 run
