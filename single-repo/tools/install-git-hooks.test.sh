@@ -56,6 +56,10 @@ l="the hooks are made executable"
 [ -x "$R/.githooks/pre-commit" ] && pass "$l" || fail "$l"
 l="the active hooks are listed"
 case "$OUT" in *pre-commit*) pass "$l" ;; *) fail "$l ($OUT)" ;; esac
+printf 'exit 0\n' >"$R/.githooks/pre-commit.test.sh"
+OUT="$(cd "$R" && bash tools/install-git-hooks.sh 2>&1 </dev/null)"
+l="a hook's test is not listed as a hook"
+case "$OUT" in *pre-commit.test.sh*) fail "$l ($OUT)" ;; *) pass "$l" ;; esac
 # The hooks are never bypassed: nothing the installer prints suggests it.
 l="never suggests bypassing the hooks"
 case "$OUT" in *no-verify*) fail "$l" ;; *) pass "$l" ;; esac

@@ -239,8 +239,18 @@ for variant in single-repo superproject; do
   ! grep -q 'ledger-guard.sh\|task-workflow-guard.sh' "$s" \
     && pass "$variant/settings: no stale guard references" \
     || fail "$variant/settings: no stale guard references"
-  grep -q 'enabledPlugins' "$s" && pass "$variant/settings: declares enabledPlugins" \
-    || fail "$variant/settings: declares enabledPlugins"
+  # The harness reads a plugin as <plugin>@<marketplace>, and the marketplace must be one the same file
+  # makes known; a bare name is silently ignored, so the promised prompt would never come.
+  if python3 - "$s" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+known = d.get("extraKnownMarketplaces", {})
+names = list(d.get("enabledPlugins", {}))
+sys.exit(0 if names and all(n.count("@") == 1 and n.split("@")[1] in known for n in names) else 1)
+PY
+  then
+    pass "$variant/settings: each enabled plugin names its marketplace"
+  else fail "$variant/settings: each enabled plugin names its marketplace"; fi
   grep -q 'superpowers' "$s" && pass "$variant/settings: enables superpowers" \
     || fail "$variant/settings: enables superpowers"
 done

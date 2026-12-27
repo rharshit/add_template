@@ -251,6 +251,18 @@ if [ "$RC" -eq 0 ] && [ "$(git config --file "$R/.git-identity" github.sshkey)" 
 T "$R" --set --github-user ann-gh --ssh-key "$HOME/.ssh/nope"
 rc_is 2 "set with a key that does not exist: refused, exit 2"
 
+T "$R" --set --github-user ann-gh --ssh-key none
+l="set with no key on purpose: says so, not that none was found"
+if [ "$RC" -eq 0 ] && has "no SSH key is recorded, as asked" && ! has "could be matched"; then pass "$l"; else no "$l"; fi
+T "$R" --set --ssh-key "$HOME/.ssh/work"
+printf '#!/usr/bin/env bash\necho "You are not logged into any GitHub hosts" >&2\nexit 1\n' >"$W/bin/gh.out"
+chmod +x "$W/bin/gh.out"
+mv "$W/bin/gh" "$W/bin/gh.in"
+cp "$W/bin/gh.out" "$W/bin/gh"
+T "$R" --suggest
+rc_is 0 "suggest with gh signed out: exit 0"
+mv "$W/bin/gh.in" "$W/bin/gh"
+
 # ---- the commit check, through real hooks ----
 hooks() { # hooks <repo>: pre-commit and prepare-commit-msg that run only this check
   mkdir -p "$1/.git/h"
