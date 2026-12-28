@@ -86,7 +86,7 @@ command -v perl >/dev/null 2>&1 && HAVE_PERL=1
 # Without perl the emoji and glyph checks cannot run at all, and the secret check falls back to its
 # two grep patterns, so the warning says exactly what is lost rather than calling it skipped.
 NO_PERL="perl not found - the secret check is narrowed to private key and AWS access key"
-NO_PERL="$NO_PERL patterns (2 of its 9), and the emoji and glyph checks do not run: install perl"
+NO_PERL="$NO_PERL patterns (2 of its 10), and the emoji and glyph checks do not run: install perl"
 [ "$HAVE_PERL" -eq 0 ] && warn "$NO_PERL"
 
 # Skip binaries and vendored trees. Extend for this project as needed.
@@ -189,6 +189,11 @@ my @re = (
   qr/\bAIza[0-9A-Za-z_-]{35}\b/,
   qr/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./,
   qr/(?i)(?:api[_-]?key|secret|password|passwd|token|private[_-]?key)\s*[:=]\s*["'][^"'\s]{12,}["']/,
+  # Without quotes, as an environment file writes it: an upper-case name, and a value of twelve
+  # characters or more with a letter and a digit in it. A path, a URL, a variable, a substitution and the
+  # usual placeholder words are not one. Not seen: a lower-case name, `key: value`, a value with no digit
+  # or with a $ in it.
+  qr/^\s*(?:export\s+|-\s+|ENV\s+|ARG\s+)?(?:PGPASSWORD|(?:[A-Z][A-Z0-9_]*_)?(?:API_?KEY|ACCESS_KEY|SECRET_KEY|SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE_?KEY))=(?!(?i:[%@]|(?:\.{0,2}|~)\/[\w.-]+\/|arn:|vault:|your|change|replace|insert|redacted|example|placeholder|dummy|sample|xxxx))(?!\S*(?::\/\/|process\.env))(?=[^\s"'#]*[0-9])(?=[^\s"'#]*[A-Za-z])[A-Za-z0-9+\/_.~!^&*-][^\s"'<>\$(){}`]{11,}(?=\s|$)/,
 );
 while (<>) {
   for my $r (@re) { if (/$r/) { print "$.: $_"; last; } }
@@ -585,7 +590,7 @@ fi
 # gen-agents.sh works from its repository's top level, so this checkout's tool runs in the export
 # of the index with git told that the export is the work tree: it compares the staged briefs with
 # the staged wrappers.
-if [ -f tools/gen-agents.sh ] && printf '%s\n' "$STAGED" | grep -qE '^(docs/agents/|\.claude/agents/)' \
+if [ -f tools/gen-agents.sh ] && grep -qE '^(docs/agents/|\.claude/agents/)' <<<"$STAGED" \
   && export_index "the agent wrapper check (tools/gen-agents.sh --check)"; then
   gd="$(git rev-parse --absolute-git-dir)"
   ga="$PWD/tools/gen-agents.sh"
