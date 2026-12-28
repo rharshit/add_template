@@ -47,6 +47,29 @@ stage ok.txt 'fine\n'
 check ok "clean file accepted"
 stage s.txt "key = $KEY\n"
 check refused "secret refused"
+# The value is put together here, so that no line of this file is one itself.
+VAL="Zx9kQ2mm""Pl77vb"
+for form in '%s' 'export %s' '  - %s' 'ENV %s' 'ARG %s' '%s ./run.sh' 'ENV %s && true'; do
+  # shellcheck disable=SC2059 # the form is the format
+  stage app.conf "$(printf "$form" "DB_PASSWORD=$VAL")\n"
+  check refused "an unquoted credential refused, written as '$form'"
+done
+for name in AWS_SECRET_ACCESS_KEY DJANGO_SECRET_KEY PGPASSWORD GITHUB_TOKEN SSH_PRIVATE_KEY; do
+  stage app.conf "$name=$VAL\n"
+  check refused "an unquoted $name refused"
+done
+stage app.conf "AWS_SECRET_ACCESS_KEY=/${VAL}+a\n"
+check refused "a key that starts with a slash is no path"
+# shellcheck disable=SC2016 # written for the scanned file, never expanded here
+for line in 'DB_PASSWORD=/run/secrets/db1_password' 'JWT_TOKEN=process.env.JWT_TOKEN_V1' 'TOKEN=%DB_TOKEN_V1%' \
+  'DB_PASSWORD=your-password-here-1' 'DB_PASSWORD=changeme-12345678' 'ACCESS_TOKEN=REPLACE_WITH_TOKEN_1' \
+  'API_KEY=op://vault/item1/password' 'SECRET=xxxxxxxx1234xxxx' 'DB_PASSWORD=./secrets/db1_password' \
+  'SECRET=~/secrets/db1_password' 'SECRET=arn:aws:secretsmanager:eu-1:secret1' 'TOKEN=@TOKEN_VALUE_1@' \
+  'DB_PASSWORD=$DB_PASSWORD_1' 'DB_PASSWORD=${DB_PASSWORD:-}' 'DB_PASSWORD=$(cat /run/secrets/db1)' 'DB_PASSWORD=' \
+  'DB_PASSWORD=change-me-before-use' 'DB_PASSWORD=<your password 1234>' 'PASSWORD_MIN_LENGTH=123456789012' 'token = next1token2value3'; do
+  stage app.conf "$line\n"
+  check ok "not a credential: $line"
+done
 stage e.md "smile \360\237\230\200\n"
 check refused "emoji refused"
 stage .env 'A=1\n'
@@ -537,6 +560,11 @@ hook_run
 [ "$RC" -ne 0 ] && pass "gen-agents: an unstaged good edit cannot pass the check" \
   || fail "gen-agents: an unstaged good edit cannot pass the check (rc=$RC out=$OUT)"
 drop_stub gen-agents
+
+# A list of staged paths grows with the commit, so it is never piped into `grep -q`: that stops at the
+# match, its writer dies of SIGPIPE, and pipefail makes the match read as none.
+piped="$(grep -nE 'printf [^|]*"\$[A-Z_]*(STAGED|RAW|SCAN|PATHS)[A-Z_]*"[^|]*\|(.*\|)? *grep -[a-zA-Z]*q' "$HERE/pre-commit")"
+if [ -z "$piped" ]; then pass "no list of paths is piped into grep -q"; else fail "no list of paths is piped into grep -q ($piped)"; fi
 
 # The always-on budget: a staged rule (or the budget's conf) runs tools/check-rule-budget.sh on an
 # export of the index. Over the budget is a warning, never a refusal - trimming is a decision, not
